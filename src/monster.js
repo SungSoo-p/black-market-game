@@ -81,25 +81,44 @@ export function createMonster(T) {
   for (let i = 0; i < 6; i++) { const x = -0.075 + i * 0.03, ht = 0.038 * tw[i]; up.add(new THREE.BoxGeometry(0.024, ht, 0.02), teethM, h(x, 1.597 - ht / 2, 0.238 - x * x * 2.5, 0, 0, tr[i])); }
   for (let i = 0; i < 5; i++) { const x = -0.06 + i * 0.03, ht = 0.032 * tw[5 - i]; up.add(new THREE.BoxGeometry(0.024, ht, 0.02), teethM, h(x, 1.409 + ht / 2, 0.236 - x * x * 2.5, 0, 0, tr[i + 1])); }
 
-  // 팔: 오른팔은 카메라 쪽으로 높이 뻗고, 왼팔은 낮게 뻗는다
-  const arm = (sh, el, wr, palm, palmRx) => {
-    limb(up, sh, el, 0.04); limb(up, el, wr, 0.035);
-    up.add(sphere(0.045, 7, 5), limbM, h(el.x, el.y, el.z));
-    const mid = sh.clone().lerp(el, 0.55); twig(up, mid, mid.clone().add(V(Math.sign(sh.x) * 0.06, -0.02, -0.05)), 0.014); // 팔에 부러진 잔가지
-    up.add(sphere(0.07, 8, 6), limbM, h(palm.x, palm.y, palm.z, palmRx, 0, 0, 1, 1.15, 0.45));
-    for (const [i, th] of [-0.55, -0.18, 0.18, 0.55].entries()) { // 활짝 편 손가락
-      const base = V(palm.x - 0.048 + i * 0.032, palm.y + 0.07, palm.z + 0.01);
-      const len = [0.1, 0.13, 0.125, 0.095][i];
-      const dir = V(Math.sin(th), Math.cos(th), 0.25).normalize(), tip = base.clone().add(dir.clone().multiplyScalar(len));
-      limb(up, base, tip, 0.016, 5, 1);
-      twig(up, tip, tip.clone().add(dir.multiplyScalar(0.04)), 0.013); // 손끝: 갈라진 나무 가시
-
+  // 팔: 어깨를 축으로 따로 움직이는 두 팔(걸을 때 앞뒤로 흔든다). +x 팔은 나무 방망이를 쥐고, -x 팔은 빈손.
+  // 팔 좌표: 어깨가 원점, 아래(-y)로 늘어진다. rotation.x가 음수면 앞(+z)으로 든다.
+  const batM = std({ color: 0x8a6440, bumpMap: T.bark.bump, bumpScale: 1.2, roughnessMap: T.bark.rough, roughness: 1, emissive: 0x120804 }); // 손때 묻은 낡은 방망이
+  const arms = {}, grip = new THREE.Group();
+  for (const s of [1, -1]) {
+    const pivot = new THREE.Group(); pivot.position.set(s * 0.27, 1.45 - HIP, 0.02); head.add(pivot);
+    const am = new Merger(), A = (geo, mat, m) => am.add(geo, mat, m);
+    const cap = (a, b, r, seg = 6, c = 2) => { const { len, matrix } = limbMatrix(a, b); A(new THREE.CapsuleGeometry(r, len, c, seg), limbM, matrix); };
+    const sh = V(0, 0, 0), el = V(s * 0.04, -0.32, 0.02), wr = V(s * 0.03, -0.6, 0.07);
+    cap(sh, el, 0.04); cap(el, wr, 0.035); A(sphere(0.045, 7, 5), limbM, M(el.x, el.y, el.z));
+    const mid = sh.clone().lerp(el, 0.55), tw = limbMatrix(mid, mid.clone().add(V(s * 0.06, -0.02, -0.05)));
+    A(new THREE.ConeGeometry(0.014, tw.len, 5, 1), limbM, tw.matrix);                        // 팔에 부러진 잔가지
+    if (s === 1) { // 방망이 쥔 주먹
+      A(sphere(0.062, 8, 6), limbM, M(wr.x, wr.y - 0.05, wr.z + 0.01, 0, 0, 0, 1, 1.15, 1));
+      grip.position.set(wr.x, wr.y - 0.05, wr.z + 0.01); pivot.add(grip);
+      const bm = new Merger();                                                                   // 방망이: 손잡이(위)→굵은 끝(아래)
+      bm.add(new THREE.CylinderGeometry(0.022, 0.05, 0.86, 8, 1), batM, M(0, -0.37, 0));
+      bm.add(new THREE.CylinderGeometry(0.032, 0.032, 0.02, 8), batM, M(0, 0.07, 0));          // 손잡이 끝 마개
+      bm.add(sphere(0.05, 8, 4), batM, M(0, -0.8, 0, 0, 0, 0, 1, 0.45, 1));                       // 둥근 끝
+      bm.build(grip);
+    } else { // 빈손: 축 늘어진 손가락
+      const palm = V(wr.x, wr.y - 0.07, wr.z + 0.01);
+      A(sphere(0.07, 8, 6), limbM, M(palm.x, palm.y, palm.z, 0, 0, 0, 0.45, 1.15, 1));
+      for (const [i, th] of [-0.3, -0.1, 0.1, 0.3].entries()) {
+        const base = V(palm.x, palm.y - 0.06, palm.z - 0.035 + i * 0.023), len = [0.1, 0.13, 0.125, 0.095][i];
+        const dir = V(-s * 0.15, -1, th + 0.25).normalize(), tip = base.clone().add(dir.clone().multiplyScalar(len));
+        cap(base, tip, 0.016, 5, 1);
+        const sp = limbMatrix(tip, tip.clone().add(dir.multiplyScalar(0.04))); A(new THREE.ConeGeometry(0.013, sp.len, 5, 1), limbM, sp.matrix); // 손끝 나무 가시
+      }
+      const tb = V(palm.x + s * 0.05, palm.y - 0.02, palm.z + 0.04); cap(tb, tb.clone().add(V(s * 0.03, -0.06, 0.04)), 0.018, 5, 1); // 엄지
     }
-    const tb = V(palm.x - Math.sign(palm.x) * 0.06, palm.y - 0.01, palm.z + 0.01); // 엄지
-    limb(up, tb, tb.clone().add(V(-Math.sign(palm.x) * 0.075, 0.035, 0.03)), 0.018, 5, 1);
+    am.build(pivot); arms[s === 1 ? 'bat' : 'free'] = pivot;
+  }
+  // 팔 자세: bat/free = 어깨 앞뒤 각도(rotation.x), g = 방망이 각도(팔 기준, 음수면 앞으로 기운다), spread = 겨드랑이 벌림
+  const setArms = (bat, free, g = -0.55, spread = 0.12, spreadFree = spread) => {
+    arms.bat.rotation.set(bat, 0, spread); arms.free.rotation.set(free, 0, -spreadFree); grip.rotation.x = g;
   };
-  arm(V(0.27, 1.45, 0.02), V(0.42, 1.56, 0.2), V(0.45, 1.84, 0.4), V(0.46, 1.92, 0.44), -0.35);
-  arm(V(-0.27, 1.45, 0.02), V(-0.42, 1.22, 0.16), V(-0.45, 1.3, 0.4), V(-0.46, 1.37, 0.45), -0.2);
+  setArms(0, 0);
 
   // 다리 (가늘고 무릎이 살짝 굽음) + 발
   for (const s of [-1, 1]) {
@@ -123,8 +142,8 @@ export function createMonster(T) {
   // CCTV(적외선 카메라) 시점: 어두운 몸통에도 윤곽이 보이도록 몸을 밝히고 눈 광채를 키운다
   const glows = head.children.filter((c) => c.isSprite);
   const setIR = (on) => {
-    bodyM.emissive.setHex(on ? 0x6a4a3a : 0x1e0803); limbM.emissive.setHex(on ? 0x5a4030 : 0x160502); lipM.emissive.setHex(on ? 0x3a2a22 : 0x0d0201);
+    bodyM.emissive.setHex(on ? 0x6a4a3a : 0x1e0803); batM.emissive.setHex(on ? 0x6a5030 : 0x120804); limbM.emissive.setHex(on ? 0x5a4030 : 0x160502); lipM.emissive.setHex(on ? 0x3a2a22 : 0x0d0201);
     for (const g of glows) { g.scale.set(on ? 0.7 : 0.34, on ? 0.5 : 0.26, 1); g.material.opacity = on ? 1 : 0.75; }
   };
-  return { group, head, setIR };
+  return { group, head, setIR, setArms };
 }

@@ -424,7 +424,7 @@ export function createOffice(canvas) {
   const corridorLamp = new THREE.PointLight(0xff3020, 0, 16, 1.4); corridorLamp.position.set(3, 2.2, -8); scene.add(corridorLamp);
 
   // ── 퉁퉁퉁사후르
-  const { group: monster, head, setIR } = createMonster(T);
+  const { group: monster, head, setIR, setArms } = createMonster(T);
   monster.visible = false; scene.add(monster);
 
   // ── 상태
@@ -438,6 +438,7 @@ export function createOffice(canvas) {
     let show = false;
     const sx = DOOR_X[monSide] || 0;
     head.rotation.x = 0; head.rotation.y = 0; // 걷거나 고개를 돌릴 때만 아래에서 다시 정한다
+    let swing = 0.07, swingPh = t * 1.3;   // 팔 흔들기: 서 있을 때는 축 늘어져 미세하게 흔들린다(진폭 rad, 위상)
     if (jumping) show = true;
     else if (hiding) { // 사물함 안: 문 앞까지 온 괴물이 사무실로 들어와 사물함 바로 앞까지 다가온다 (환기구 틈 너머로만 보인다)
       show = monPos >= 3 && (monPhase === 'inside' || monPhase === 'hunt' || monPhase === 'locker');
@@ -445,6 +446,7 @@ export function createOffice(canvas) {
         if (!huntT0) huntT0 = t;
         const k = Math.min(1, (t - huntT0) / 1.8), e = k * (2 - k);
         monsterPos.set(THREE.MathUtils.lerp(sx * 0.8, LOCKER_X, e), 0, THREE.MathUtils.lerp(-3.2, -2.75, e));
+        if (k < 1) { swing = 0.5 * (1 - k * k); swingPh = (t - huntT0) * 7; }
         monster.rotation.y = Math.PI + (1 - e) * Math.sign(sx) * 0.6;
       } else if (show) {
         // 못 찾은 채 지나간다: 문으로 들어와(시야 밖) → 사물함 앞을 가로질러 걸어가며 한 번 고개를 이쪽으로 돌린다 → 반대편으로 빠져 시야 밖에서 뒤진다
@@ -464,7 +466,7 @@ export function createOffice(canvas) {
           monsterPos.set(bx + Math.sin(u * 0.9) * 0.05, 0, z - 0.1);
           monster.rotation.y = Math.PI / 2 * dir + Math.sin(u * 0.7) * 0.2;
         }
-        if (walk) { const ph = u * 7.5; monsterPos.y = Math.abs(Math.sin(ph)) * 0.035 - 0.02; head.rotation.x = 0.06 + Math.sin(ph * 2) * 0.015; } // 걸음마다 들썩임
+        if (walk) { const ph = u * 7.5; monsterPos.y = Math.abs(Math.sin(ph)) * 0.035 - 0.02; head.rotation.x = 0.06 + Math.sin(ph * 2) * 0.015; swing = 0.5; swingPh = ph; } // 걸음마다 들썩이고 팔을 앞뒤로 흔든다
       }
       if (!show || monPhase !== 'inside') insideT0 = 0;
     } else if (monPos > 0) { // 복도: 사무실에서는 벽·문에 가려지고, 문이 열리면 틈으로 보인다. CCTV로는 먼저 보인다.
@@ -473,6 +475,7 @@ export function createOffice(canvas) {
         if (!burstT0) burstT0 = t;
         const k = Math.min(1, (t - burstT0) / 0.75), e = k * k;
         monsterPos.set(sx - Math.sign(sx) * e * 0.9, 0, -4.6 + e * 2.2);
+        swing = 0.95; swingPh = (t - burstT0) * 13;   // 달려들며 팔을 크게 휘두른다
       } else burstT0 = 0;
       monster.rotation.y = monPos < 3 ? Math.PI : 0; // 접근 중에는 카메라 쪽을 바라본다
     }
@@ -482,6 +485,8 @@ export function createOffice(canvas) {
       if (!hiding && monPos >= 3) monster.rotation.y = 0;
       monster.rotation.z = Math.sin(t * 1.7) * 0.04;
       head.rotation.z = Math.sin(t * 2.3) * 0.05;
+      const sw = Math.sin(swingPh) * swing;
+      setArms(-sw, sw, -0.55 - sw * 0.4);   // 방망이 든 팔과 빈손이 엇갈려 앞뒤로 흔들린다. 방망이는 손끝에서 늘어져 따라 흔들린다
     }
     // 문 앞에 온 쪽 문은 시간이 지나면 조금씩 열린다
     // 문: 손잡이 덜컥(흔들림·살짝 열림) → 들어옴(열림) / 철문 벌컥(활짝, 빠르게)
@@ -493,17 +498,36 @@ export function createOffice(canvas) {
     }
   }
 
+  // 점프스케어: 달려들며 방망이를 머리 위로 치켜들고(0~0.35초) → 한 번 더 젖혔다가(~0.8초) → 카메라를 향해 내려친다(0.8~0.95초).
+  // 빈손은 앞으로 뻗어 붙잡으려 한다. 맞는 순간(0.95초) 시야가 기울며 흔들린다(main.js가 소리·암전).
+  const JUMP_HIT = 0.95;
+  function jumpPose() {
+    const j = jumpT, ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    let bat, out;   // 방망이 팔: 머리 옆 대각선 위로 치켜들었다가(out = 바깥으로 벌림) 가운데로 비스듬히 내려친다
+    if (j < 0.35) { const e = ease(j / 0.35); bat = -3.1 * e; out = 0.12 + 0.5 * e; }
+    else if (j < 0.8) { bat = -3.1 - 0.3 * ease((j - 0.35) / 0.45); out = 0.62; }
+    else { const e = Math.min(1, (j - 0.8) / (JUMP_HIT - 0.8)); bat = -3.4 + 2.3 * e * e; out = 0.62 - 0.55 * e; }
+    setArms(bat, -1.35 - Math.sin(j * 9) * 0.08, j < 0.8 ? 0.3 : 0.05, out, 0.18);
+    head.rotation.x = j < 0.8 ? -0.12 : 0.15;   // 치켜들 때 고개를 젖히고, 내려칠 때 숙인다
+  }
+  function hitJolt() {
+    if (jumpT < JUMP_HIT) return;
+    const d = jumpT - JUMP_HIT, k = Math.exp(-d * 5);
+    camera.rotateZ(0.32 * (1 - Math.exp(-d * 30)) * (0.6 + 0.4 * k) + Math.sin(d * 40) * 0.05 * k);   // 맞아서 고개가 꺾인다
+    camera.rotateX(-0.18 * (1 - Math.exp(-d * 20)));
+  }
   function updateCamera() {
+    if (jumping) jumpPose();
     if (jumping && jumpLocker) { // 사물함 안에서: 열린 철문 너머로 얼굴이 들이닥친다
-      const k = Math.min(1, jumpT * 2.6), sc = 1.05 + k * 0.15, z = THREE.MathUtils.lerp(-2.75, -3.05, k);
-      monster.scale.setScalar(sc); monster.position.set(LOCKER_X, -0.25 - k * 0.1, z); monster.rotation.set(0, Math.PI, 0);
-      camera.position.copy(CAM_LOCKER); camera.lookAt(LOCKER_X, 1.75 * sc - 0.3, z + 0.4);
+      const k = Math.min(1, jumpT * 2.6), sc = 1.0 + k * 0.1, z = THREE.MathUtils.lerp(-2.2, -2.55, k); // 치켜든 방망이가 보이도록 1m 남짓 떨어져 선다
+      monster.scale.setScalar(sc); monster.position.set(LOCKER_X, -0.2 - k * 0.1, z); monster.rotation.set(0, Math.PI, 0);
+      camera.position.copy(CAM_LOCKER); camera.lookAt(LOCKER_X, 1.95 * sc - 0.2, z + 0.4); hitJolt();
       return;
     }
     if (jumping) {
       const k = Math.min(1, jumpT * 2.2), z = THREE.MathUtils.lerp(CAM_HOME.z - 6, CAM_HOME.z - 1.7, k), sc = 1.1 + k * 0.3;
       monster.scale.setScalar(sc); monster.position.set(0, -0.3, z); monster.rotation.set(0, 0, 0);
-      camera.position.copy(CAM_HOME); camera.lookAt(0, 1.9 * sc - 0.3 - 0.1, z);
+      camera.position.copy(CAM_HOME); camera.lookAt(0, 1.9 * sc - 0.3 - 0.1, z); hitJolt();
       return;
     }
     if (peep) { // 문구멍: 문 바로 바깥 눈높이에서 복도 끝을 본다(넓은 화각 + 셰이더 어안 렌즈). 살짝 숨 쉬듯 흔들린다
