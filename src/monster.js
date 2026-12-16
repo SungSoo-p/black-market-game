@@ -110,7 +110,11 @@ export function createMonster(T) {
         cap(base, tip, 0.016, 5, 1);
         const sp = limbMatrix(tip, tip.clone().add(dir.multiplyScalar(0.04))); A(new THREE.ConeGeometry(0.013, sp.len, 5, 1), limbM, sp.matrix); // 손끝 나무 가시
       }
-      const tb = V(palm.x + s * 0.05, palm.y - 0.02, palm.z + 0.04); cap(tb, tb.clone().add(V(s * 0.03, -0.06, 0.04)), 0.018, 5, 1); // 엄지
+      { // 엄지: 네 손가락 줄의 끝에서 옆으로 벌어져 있어 다섯 손가락으로 보인다
+        const tb = V(palm.x, palm.y - 0.03, palm.z + 0.055), td = V(-s * 0.1, -0.5, 1).normalize(), tt = tb.clone().add(td.clone().multiplyScalar(0.09));
+        cap(tb, tt, 0.018, 5, 1);
+        const sp = limbMatrix(tt, tt.clone().add(td.multiplyScalar(0.04))); A(new THREE.ConeGeometry(0.014, sp.len, 5, 1), limbM, sp.matrix);
+      }
     }
     am.build(pivot); arms[s === 1 ? 'bat' : 'free'] = pivot;
   }
