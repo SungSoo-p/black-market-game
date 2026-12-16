@@ -606,7 +606,7 @@ function openStory(open, then = null, forced = false) {   // forced: 첫 접속 
   if (open) { $('t-story').scrollTop = 0; if (sfx.audioOn()) sfx.blip('order'); storyType(); } else storyFinish(false);
 }
 // 계약서 타자 효과: 조항을 한 글자씩 친다(굵게·색 강조 태그는 유지). 타이머는 이 체인 하나만, 닫거나 끝나면 지운다.
-const SY_LI = [...document.querySelectorAll('#t-story .sy-l li')], SY_HTML = SY_LI.map((li) => li.innerHTML);
+const SY_LI = [...document.querySelectorAll('#t-story .sy-ty')], SY_HTML = SY_LI.map((li) => li.innerHTML);
 const SY_CHAR = 0.015, SY_LINE = 0.2; // 글자당·줄 사이 초
 let syTimer = 0, syQueue = [], syCur = null;
 function storyType() {
@@ -628,6 +628,7 @@ function syTick() {
   while (q && q.at >= q.full.length) { syQueue.shift(); const nx = syQueue[0]; if (nx && nx.li !== q.li) { syTimer = setTimeout(syTick, SY_LINE * 1000); return; } q = nx; }
   if (!q) { storyFinish(true); return; }
   const ch = q.full[q.at++]; q.n.textContent += ch; q.n.after(syCur);
+  if (q.at % 8 === 1) syCur.scrollIntoView({ block: 'nearest' });   // 상자가 화면보다 길면 치는 곳을 따라 내려간다
   if (ch.trim() && sfx.audioOn()) sfx.typeKey();   // 첫 클릭 전(오디오 잠김)에는 소리를 예약하지 않는다: 풀릴 때 한꺼번에 터지지 않게
   syTimer = setTimeout(syTick, SY_CHAR * 1000 * (/[.,…]/.test(ch) ? 5 : 1));
 }
