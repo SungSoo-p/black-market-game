@@ -618,7 +618,7 @@ function menuAct(act) {
   if (act === 'start') openStages(true);
   else if (act === 'continue') { const sv = hasSave() && loadSave(); if (sv && sv.market) start(sv); else { sfx.blip('err'); tmsg('저장된 기록이 없습니다.'); } }
   else if (act === 'settings') { $('t-set').classList.toggle('hidden'); $('menu').classList.toggle('hidden'); tmsg(''); }
-  else if (act === 'quit') { tmsg(''); document.body.classList.add('off'); setTimeout(() => sfx.suspendAudio(true), 600); }
+  else if (act === 'quit') { tmsg(''); document.body.classList.add('off'); sfx.powerOff(); setTimeout(() => { if (document.body.classList.contains('off')) sfx.suspendAudio(true); }, 1100); }
 }
 MENU.forEach((b, k) => { b.onmouseenter = () => menuSel(k); b.onclick = () => menuAct(b.dataset.act); });
 $('poweroff').onclick = () => {
