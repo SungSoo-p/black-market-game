@@ -65,7 +65,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 #three.on{display:block}
 #gl{width:100%;height:100%;display:block;cursor:crosshair;image-rendering:auto}
 #vignette{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.85) 100%)}
-#slit{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;display:none;background:#000;clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,46% 18%,54% 18%,54% 82%,46% 82%,46% 18%)}
+#slit{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;display:none;background:#000;clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,41% 10%,59% 10%,59% 90%,41% 90%,41% 10%)}
 #flash{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;background:#fff;opacity:0}
 #hud{position:absolute;left:0;right:0;top:0;padding:12px 16px;pointer-events:none;text-shadow:0 0 6px #000}
 .hrow{display:flex;align-items:center;gap:22px;font-family:ui-monospace,Consolas,monospace;font-size:15px}
@@ -281,3 +281,4 @@ body.off #poweroff{display:flex;animation:poin .3s .55s both}
 #chart{flex:1 1 0;height:0;min-height:0}
 *{scrollbar-width:thin;scrollbar-color:#2a343c #07090b}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:#07090b}::-webkit-scrollbar-thumb{background:#2a343c}
+#h-hide{top:auto;bottom:42px;font-size:22px}

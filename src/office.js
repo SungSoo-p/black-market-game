@@ -215,7 +215,7 @@ export function createOffice(canvas) {
     if (jumping) show = true;
     else if (hiding) { // 사물함 안: 문 앞까지 온 괴물이 사무실로 들어와 서성인다
       // 사물함 틈(시야 좁음) 앞을 천천히 오가며 문 쪽을 노려본다: 틈 중심이 LOCKER_X-0.15 근처
-      show = monPos >= 3 && monPhase === 'inside'; monsterPos.set(LOCKER_X - 0.15 + Math.sin(t * 0.6) * 0.3, 0, -2.1 + Math.sin(t * 0.4) * 0.35);
+      show = monPos >= 3 && monPhase === 'inside'; monsterPos.set(LOCKER_X - 0.1 + Math.sin(t * 0.7) * 0.35, 0, -1.0 + Math.sin(t * 0.45) * 0.55); // 사물함 틈 앞 2~3m를 서성이며 뒤진다
       monster.rotation.y = Math.PI + Math.sin(t * 1.3) * 0.3; // 사물함(카메라) 쪽을 바라본다
     } else if (monPos > 0) { // 복도: 사무실에서는 벽·문에 가려지고, 문이 열리면 틈으로 보인다. CCTV로는 먼저 보인다.
       show = true; monsterPos.set(sx, 0, MON_Z[monPos]);
@@ -277,7 +277,7 @@ export function createOffice(canvas) {
     else { // 문 앞에 괴물이 서면 그쪽 문 주변이 붉게 깜빡인다
       corridorLamp.color.setHex(0xff3020);
       corridorLamp.position.set(DOOR_X[monSide] || 0, 2.0, -3.0);
-      corridorLamp.intensity = monPos >= 3 && !hiding ? 24 + Math.sin(t * 9) * 18 : 0;
+      corridorLamp.intensity = monPos >= 3 && !hiding ? 24 + Math.sin(t * 9) * 18 : hiding && monPos >= 3 && monPhase === 'inside' ? 9 + Math.sin(t * 5) * 4 : 0; // 열린 문으로 붉은 빛이 새어 들어온다
     }
     scene.fog.color.setRGB(0.012 + risk / 2500, 0.018, 0.02); scene.background.copy(scene.fog.color);
   }
