@@ -506,7 +506,7 @@ export function createOffice(canvas) {
     let bat, out;   // 방망이 팔: 머리 옆 대각선 위로 치켜들었다가(out = 바깥으로 벌림) 가운데로 비스듬히 내려친다
     if (j < 0.35) { const e = ease(j / 0.35); bat = -3.1 * e; out = 0.12 + 0.5 * e; }
     else if (j < 0.8) { bat = -3.1 - 0.3 * ease((j - 0.35) / 0.45); out = 0.62; }
-    else { const e = Math.min(1, (j - 0.8) / (JUMP_HIT - 0.8)), e2 = e * (0.4 + 0.6 * e); bat = -3.4 + 2.0 * e2; out = 0.62 - 1.25 * e; }   // 머리 위에서 화면 정면(카메라)으로 내려친다: 바깥→몸 안쪽으로 모이며 가운데를 가른다
+    else { const e = Math.min(1, (j - 0.8) / (JUMP_HIT - 0.8)), e2 = e * (0.4 + 0.6 * e); bat = -3.4 + 2.0 * e2; out = 0.62 - (jumpLocker ? 1.7 : 1.25) * e; }   // 사물함은 얼굴이 더 가까워 더 안쪽으로 모아야 화면 가운데를 지난다   // 머리 위에서 화면 정면(카메라)으로 내려친다: 바깥→몸 안쪽으로 모이며 가운데를 가른다
     setArms(bat, -1.35 - Math.sin(j * 9) * 0.08, j < 0.8 ? 0.3 : 0.3 - 0.9 * Math.min(1, (j - 0.8) / (JUMP_HIT - 0.8)), out, 0.18);
     head.rotation.x = j < 0.8 ? -0.12 : 0.15;   // 치켜들 때 고개를 젖히고, 내려칠 때 숙인다
   }
