@@ -409,6 +409,11 @@ kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid #3a4a55;border-bo
 .tab{padding:9px;font-weight:700;font-size:15px;color:var(--dim);background:#0b1015}
 .tab.buy.on{color:#04140b;background:#1fc46a;border-color:#1fc46a}
 .tab.sell.on{color:#1a0505;background:#ff5a5a;border-color:#ff5a5a}
+.tab small{font-size:11px;font-weight:500;margin-left:6px;opacity:.75}
+#ticket .acts{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px}
+.act{padding:6px 4px;font-size:12.5px;color:#8a98a2;background:#0b1015}
+.act.on{color:#e8eef2;background:#16222c;border-color:#5a7a8a;font-weight:700}
+.act.has:not(.on){color:#d8b46a}
 .what{font-size:12.5px;padding:6px 8px;background:#0b1015;border-left:3px solid;line-height:1.4}
 .what.buy{border-color:#1fc46a}.what.short{border-color:#a855f7}.what.sell{border-color:#ff5a5a}.what.cover{border-color:#4fd1ff}
 #ticket .row{display:flex;align-items:center;gap:6px}

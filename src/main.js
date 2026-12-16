@@ -18,7 +18,7 @@ const SCREEN_BEND = 0.05; // 거래 화면·공지·계약서 휨 정도 (SVG �
 
 let S = createState();
 let office = null;
-let sel = 'ORION', tab = 'buy', feedF = 'all', fillSeen = new WeakSet();
+let sel = 'ORION', side = 'long', act = 'open', feedF = 'all', fillSeen = new WeakSet();
 let quality = { scale: 1, fps: 60 };
 let lastUi = 0, lastTick = -1, forceChart = true, lastFrame = performance.now(), jumpT = 0, lastStage = 0;
 let timers = { drum: 2, knock: 3, step: 2 };
@@ -150,11 +150,16 @@ function renderTrade(force) {
     redrawChart();
   }
 }
-// ── 주문 티켓: [매수]/[매도] 두 탭이 보유 상태에 맞춰 롱·숏 진입/청산을 고른다
-//   매수 탭: 숏 보유 중이면 환매, 아니면 롱 매수 / 매도 탭: 롱 보유 중이면 매도, 아니면 공매도
-function action(sym = sel) { const h = S.market.holdings[sym]; return tab === 'buy' ? (h.sq > 0 ? 'cover' : 'buy') : (h.qty > 0 ? 'sell' : 'short'); }
+// ── 주문 티켓: 먼저 [롱]/[숏]을 고르고, 그 안에서 진입/청산을 고른다 (보유 상태로 자동 전환하지 않는다)
+//   롱: 매수(진입) / 매도(청산) · 숏: 공매도(진입) / 환매(청산)
+function action() { return side === 'long' ? (act === 'open' ? 'buy' : 'sell') : (act === 'open' ? 'short' : 'cover'); }
 const opening = (a) => a === 'buy' || a === 'short';
-function setTab(t) { tab = t; $('tab-buy').classList.toggle('on', t === 'buy'); $('tab-sell').classList.toggle('on', t === 'sell'); renderTicket(); }
+function setSide(s, a = 'open') {
+  side = s; act = a;
+  $('tab-long').classList.toggle('on', s === 'long'); $('tab-short').classList.toggle('on', s === 'short');
+  $('act-open').classList.toggle('on', a === 'open'); $('act-close').classList.toggle('on', a === 'close');
+  renderTicket();
+}
 const WHAT = {
   buy: () => '<b>롱 진입</b> — 가격이 <b class="up">오르면</b> 이익',
   sell: (h) => `<b>보유 롱 ${fe(h.qty)}주 매도</b> (롱 청산)`,
@@ -186,8 +191,12 @@ function renderTicket() {
     if (opening(a) && sim.liq) rows.push(['청산가', `<span class="liq">${fe(sim.liq)}원 (${(Math.abs(sim.liq / price - 1) * 100).toFixed(1)}% ${a === 'buy' ? '하락' : '상승'} 시)</span>`]);
   }
   $('preview').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  const held = side === 'long' ? h.qty : h.sq;
+  $('act-open').textContent = side === 'long' ? '매수 (진입)' : '공매도 (진입)';
+  $('act-close').textContent = `${side === 'long' ? '매도' : '환매'} (청산${held ? ` · 보유 ${fe(held)}주` : ''})`;
+  $('act-close').classList.toggle('has', held > 0);
   const sb = $('btn-submit');
-  sb.className = 'submit ' + (tab === 'buy' ? 'buy' : 'sell');
+  sb.className = 'submit ' + (a === 'buy' || a === 'cover' ? 'buy' : 'sell');
   sb.textContent = `${sel} ${fe(q)}주 ${LABEL[a]}${opening(a) && lev() > 1 ? ' ' + lev() + 'x' : ''} · ${otype === 'limit' ? '지정가 ' + fe(price) + '원' : '시장가'}`;
   sb.disabled = !!S.ending || S.hiding || !listed;
   $('btn-panic').disabled = !!S.ending || S.hiding;
@@ -411,7 +420,7 @@ function start(loaded, stage = 1, perks = {}) {
   for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.transition = 'none'; $('flash').style.opacity = 0; document.body.classList.remove('shaking');
   $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
-  for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; ordKey = ''; posKey = ''; hoverY = null; closeMenu(); setFeed('all'); tab = 'buy'; setTab('buy'); setOtype('market'); $('lprice').value = ''; buildList(); setMode('office');
+  for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; ordKey = ''; posKey = ''; hoverY = null; closeMenu(); setFeed('all'); setSide('long'); setOtype('market'); $('lprice').value = ''; buildList(); setMode('office');
   sysLog(loaded ? `[${clockText(S.elapsedTime)}] STAGE ${S.stage}: 저장된 지점부터 이어서 진행합니다.` : S.stage > 1 ? `[00:00] STAGE ${S.stage}/${CFG.STAGE.COUNT}. 현금 ${fe(S.market.cash)}원으로 다시 시작합니다. 오늘 밤은 퉁퉁퉁사후르가 더 자주, 더 빨리 옵니다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
   const own = perkText(S.perks); if (own) sysLog(`[보상] ${own}`);
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
@@ -602,8 +611,10 @@ document.querySelectorAll('.pct').forEach((b) => b.addEventListener('click', () 
   $('qty').value = Math.max(base > 0 ? 1 : 0, p === 1 ? base : Math.floor(base * p)); renderTicket();
 }));
 $('levs').onclick = (e) => { const b = e.target.closest('[data-lev]'); if (!b) return; $('lev').value = b.dataset.lev; markLev(); renderTicket(); };
-$('tab-buy').onclick = () => setTab('buy');
-$('tab-sell').onclick = () => setTab('sell');
+$('tab-long').onclick = () => setSide('long', side === 'long' ? act : 'open');
+$('tab-short').onclick = () => setSide('short', side === 'short' ? act : 'open');
+$('act-open').onclick = () => setSide(side, 'open');
+$('act-close').onclick = () => setSide(side, 'close');
 $('btn-submit').onclick = submit;
 $('lp-now').onclick = () => { $('lprice').value = S.market.prices[sel]; renderTicket(); };
 document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
