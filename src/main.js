@@ -578,7 +578,7 @@ function goTitle() {
   for (const id of ['end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.opacity = 0; document.body.classList.remove('shaking'); closeMenu();
   office.reset(); office.updateScreen(['TIME  00:00', 'ASSET 10,000,000', 'CASH  10,000,000', 'HIDE  READY']); S.mode = 'end'; setMode('title');
-  $('title').classList.remove('hidden'); $('t-set').classList.add('hidden'); $('menu').classList.remove('hidden'); tmsg('');
+  $('title').classList.remove('hidden'); $('t-set').classList.add('hidden'); $('t-stage').classList.add('hidden'); $('menu').classList.remove('hidden'); tmsg('');
   MENU[1].classList.toggle('dim', !hasSave()); menuSel(hasSave() ? 1 : 0); showBest();
 }
 $('btn-menu').onclick = goTitle;
@@ -592,9 +592,30 @@ const MENU = [...document.querySelectorAll('#menu .mi')];
 let mi = 0;
 const tmsg = (t) => { $('t-msg').textContent = t; };
 function menuSel(i) { mi = (i + MENU.length) % MENU.length; MENU.forEach((b, k) => b.classList.toggle('sel', k === mi)); }
+// 스테이지 선택: 최고 클리어 단계 + 1까지 열린다 (최고 기록의 maxStage 기준). 열린 단계는 언제든 다시 고를 수 있다.
+const bestStage = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY) || '{}').maxStage || 0; } catch { return 0; } };
+const unlockedStage = () => Math.min(CFG.STAGE.COUNT, bestStage() + 1);
+let si = 0;
+const stageOpen = () => !$('t-stage').classList.contains('hidden');
+function openStages(open) {
+  $('t-stage').classList.toggle('hidden', !open); $('menu').classList.toggle('hidden', open); tmsg('');
+  if (open) { si = unlockedStage() - 1; renderStages(); }
+}
+function renderStages() {
+  const u = unlockedStage(), done = bestStage();
+  $('st-list').innerHTML = Array.from({ length: CFG.STAGE.COUNT }, (_, i) => {
+    const n = i + 1, lock = n > u;
+    const s = lock ? '<span class="st-s"><i class="lk"></i>잠김</span>' : n <= done ? '<span class="st-s ok">CLEAR</span>' : '<span class="st-s">도전 가능</span>';
+    return `<button class="st${lock ? ' lock' : ''}${i === si ? ' sel' : ''}" data-st="${n}"${lock ? ' disabled' : ''}><span>STAGE ${n}</span>${s}</button>`;
+  }).join('');
+}
+function stageSel(i) { const u = unlockedStage(); si = ((i % u) + u) % u; renderStages(); }
+$('st-list').addEventListener('click', (e) => { const b = e.target.closest('.st'); if (!b || b.disabled) return; start(null, Number(b.dataset.st)); });
+$('st-list').addEventListener('mouseover', (e) => { const b = e.target.closest('.st'); if (b && !b.disabled && Number(b.dataset.st) - 1 !== si) stageSel(Number(b.dataset.st) - 1); });
+$('btn-st-back').onclick = () => openStages(false);
 function menuAct(act) {
   sfx.initAudio();
-  if (act === 'start') start();
+  if (act === 'start') openStages(true);
   else if (act === 'continue') { const sv = hasSave() && loadSave(); if (sv && sv.market) start(sv); else { sfx.blip('err'); tmsg('저장된 기록이 없습니다.'); } }
   else if (act === 'settings') { $('t-set').classList.toggle('hidden'); $('menu').classList.toggle('hidden'); tmsg(''); }
   else if (act === 'quit') { tmsg(''); document.body.classList.add('off'); setTimeout(() => sfx.suspendAudio(true), 600); }
@@ -612,6 +633,13 @@ addEventListener('keydown', (e) => {
   if (document.body.classList.contains('off')) { if (e.code === 'Enter' || e.code === 'Space') $('poweroff').onclick(); return; }
   if (inTitle()) {
     const k = e.code, open = !$('t-set').classList.contains('hidden');
+    if (stageOpen()) {
+      if (k === 'ArrowDown' || k === 'KeyS') { sfx.blip('buy'); stageSel(si + 1); }
+      else if (k === 'ArrowUp' || k === 'KeyW') { sfx.blip('buy'); stageSel(si - 1); }
+      else if (k === 'Enter' || k === 'Space') { if (!(e.target && e.target.id === 'btn-st-back')) { e.preventDefault(); start(null, si + 1); } }
+      else if (k === 'Escape') openStages(false);
+      return;
+    }
     if (k === 'ArrowDown' || k === 'KeyS') { sfx.initAudio(); sfx.blip('buy'); menuSel(mi + 1); }
     else if (k === 'ArrowUp' || k === 'KeyW') { sfx.initAudio(); sfx.blip('buy'); menuSel(mi - 1); }
     else if (k === 'Enter' || k === 'Space') { if (!open && !(e.target && e.target.tagName === 'BUTTON' && e.target.closest('#t-set'))) { e.preventDefault(); menuAct(MENU[mi].dataset.act); } }
