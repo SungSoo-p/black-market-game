@@ -307,7 +307,7 @@ function tryHide() {
   if (!playing() || S.paused || S.mode === 'hide') return;
   const r = startHide(S);
   if (!r.ok) { if (r.msg) toast(r.msg); return; }
-  sfx.hideSound(); setMode('hide');
+  sfx.hideSound(); setMode('hide'); toast(''); // 숨었으니 "지금 숨어라" 같은 지난 안내를 지운다
 }
 function toggleLook() {
   if (!playing() || S.paused) return;
