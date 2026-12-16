@@ -68,7 +68,6 @@ function setMode(m) {
   $('three').classList.toggle('on', showThree);
   $('hud').style.display = m === 'title' ? 'none' : '';
   office.setTitleView(m === 'title'); titleMode(m === 'title');
-  $('slit').style.display = m === 'hide' ? 'block' : 'none';
   $('cctv').style.display = m === 'cctv' ? 'block' : 'none'; $('gl').classList.toggle('cctv', m === 'cctv');
   setBend();
   office.setCctv(m === 'cctv' ? cctvSide : null); setCamLabel();
@@ -543,7 +542,7 @@ function handle(events) {
     else if (e.type === 'doorRattle') { sysLog('[!!] 노크가 멈췄다… 손잡이가 돌아간다. 지금 숨어라!', 'horror'); toast('…노크가 멈췄다. 손잡이가 돌아간다 — 지금 숨어라! [E]'); sfx.warnSound(); crtShake(200); }
     else if (e.type === 'monEnter') { sysLog(e.hunting ? '문이 열렸다… 발소리가 곧장 이쪽으로 온다.' : '문이 열렸다… 숨을 죽여라.', 'horror'); sfx.creak(); if (e.hunting) sfx.growl(); if (e.hunting) { timers.step = 0; } }
     else if (e.type === 'lockerBurst') { // 너무 일찍 숨었다: 사물함 철문이 벌컥
-      $('slit').style.display = 'none'; sfx.lockerBurst(); crtShake(600); document.body.classList.add('shaking');
+      sfx.lockerBurst(); crtShake(600); document.body.classList.add('shaking');
       const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.75; requestAnimationFrame(() => { f.style.transition = 'opacity .4s'; f.style.opacity = 0; });
       sysLog('쾅! 사물함 철문이 벌컥 열렸다. …찾았다.', 'horror'); $('h-hide').textContent = '';
     }

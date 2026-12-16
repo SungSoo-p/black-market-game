@@ -383,23 +383,41 @@ export function createOffice(canvas) {
   const locker = new THREE.Mesh(new RoundedBoxGeometry(0.8, 2, 0.55, 1, 0.02), metalM);
   locker.position.set(LOCKER_X, 1, -3.72); locker.userData.tag = 'locker'; scene.add(locker);
   // 사물함 철문 (은신 실패 장면 전용): 경첩은 왼쪽 모서리. 평소에는 숨겨 두고(틈은 CSS로 표현) 벌컥 열릴 때만 보인다.
+  // 사물함 앞면 장식(문 틈은 몸체에 남고, 나머지는 문에 붙어 있으므로 철문이 벌컥 열릴 때 함께 숨긴다)
+  const lockerFront = new THREE.Group(); scene.add(lockerFront);
   {
-    const fz = -3.443, L = LOCKER_X;
+    const fz = -3.443, L = LOCKER_X, lf = new Merger();
+    const fb = (w, h, d, x, y, z, m, rx = 0) => lf.add(boxGeo(w, h, d, 0), m, M(x, y, z, rx));
     for (const [x, y, w, h] of [[L - 0.375, 1, 0.006, 1.94], [L + 0.375, 1, 0.006, 1.94], [L, 1.97, 0.76, 0.006], [L, 0.03, 0.76, 0.006]]) box(w, h, 0.004, x, y, fz, plasticM, 0); // 문 틈
-    for (let i = 0; i < 6; i++) { box(0.4, 0.012, 0.03, L, 1.9 - i * 0.025, fz + 0.006, metalM, 0, 0.6); box(0.4, 0.012, 0.03, L, 0.36 - i * 0.025, fz + 0.006, metalM, 0, 0.6); } // 위·아래 환기구
-    box(0.03, 0.15, 0.03, L + 0.29, 1.02, fz + 0.012, metalM, 0.2);                       // 손잡이
-    box(0.05, 0.07, 0.008, L + 0.29, 1.15, fz + 0.004, brassM, 0);                        // 자물쇠 고리판
-    box(0.08, 0.035, 0.004, L, 1.95, fz + 0.003, paperM, 0);                               // 번호표
+    for (let i = 0; i < 6; i++) { fb(0.4, 0.012, 0.03, L, 1.9 - i * 0.025, fz + 0.006, metalM, 0.6); fb(0.4, 0.012, 0.03, L, 0.36 - i * 0.025, fz + 0.006, metalM, 0.6); } // 위·아래 환기구
+    fb(0.03, 0.15, 0.03, L + 0.29, 1.02, fz + 0.012, metalM);                             // 손잡이
+    fb(0.05, 0.07, 0.008, L + 0.29, 1.15, fz + 0.004, brassM);                            // 자물쇠 고리판
+    fb(0.08, 0.035, 0.004, L, 1.95, fz + 0.003, paperM);                                   // 번호표
     for (const hy of [0.3, 1.0, 1.7]) st.add(new THREE.CylinderGeometry(0.01, 0.01, 0.08, 6), metalM, M(L - 0.395, hy, fz));
+    for (let i = 0; i < 6; i++) lf.add(boxGeo(0.4, 0.014, 0.012, 0), plasticM, M(L, 1.82 - i * 0.04, -3.44));
+    lf.add(boxGeo(0.035, 0.16, 0.035, 0), brassM, M(L - 0.25, 1.0, -3.43));
+    lf.build(lockerFront);
   }
   const lockerDoor = new THREE.Group(); lockerDoor.position.set(LOCKER_X - 0.39, 1, -3.44); lockerDoor.visible = false; scene.add(lockerDoor);
   { const dm = new Merger(); dm.add(boxGeo(0.78, 1.96, 0.025, 0), metalM, M(0.39, 0, 0));
     for (let i = 0; i < 6; i++) dm.add(boxGeo(0.4, 0.014, 0.03, 0), plasticM, M(0.39, 0.82 - i * 0.04, 0));
     dm.add(boxGeo(0.035, 0.16, 0.05, 0), brassM, M(0.64, 0, -0.02)); dm.build(lockerDoor); }
   let lockerAngle = 0;
-  const lk = new Merger();
-  for (let i = 0; i < 6; i++) lk.add(boxGeo(0.4, 0.014, 0.012, 0), plasticM, M(LOCKER_X, 1.82 - i * 0.04, -3.44));
-  lk.add(boxGeo(0.035, 0.16, 0.035, 0), brassM, M(LOCKER_X - 0.25, 1.0, -3.43)).build(scene);
+  // 사물함 안쪽(은신 화면 전용): 철문 안쪽 면에 뚫린 환기구와 기울어진 날개(루버). 눈은 날개 사이 틈으로만 밖을 본다.
+  // 안쪽 면은 조명을 등져 어둡고, 날개 윗면·구멍 테두리만 형광등 빛을 받아 희미하게 빛난다. 숨어 있을 때만 보인다.
+  const lockerIn = new THREE.Group(); lockerIn.visible = false; scene.add(lockerIn);
+  {
+    const innerM = std({ map: T.metal.map, bumpMap: T.metal.bump, bumpScale: 1.4, color: 0x6a6f70, roughness: 0.62, metalness: 0.4 });
+    const li = new Merger(), L = LOCKER_X, z = -3.455, VW = 0.064, VB = 1.452, VT = 1.548; // 구멍: 가로 ±VW, 세로 VB~VT (카메라 높이 1.5 가운데)
+    const plate = (x0, x1, y0, y1) => li.add(boxGeo(x1 - x0, y1 - y0, 0.003, 0), innerM, M((x0 + x1) / 2, (y0 + y1) / 2, z));
+    plate(L - 0.38, L - VW, 0.04, 1.96); plate(L + VW, L + 0.38, 0.04, 1.96); plate(L - VW, L + VW, VT, 1.96); plate(L - VW, L + VW, 0.04, VB);
+    for (const [x, y, w, h] of [[L, VT + 0.004, VW * 2 + 0.016, 0.008], [L, VB - 0.004, VW * 2 + 0.016, 0.008], [L - VW - 0.004, 1.5, 0.008, VT - VB], [L + VW + 0.004, 1.5, 0.008, VT - VB]])
+      li.add(boxGeo(w, h, 0.012, 0), innerM, M(x, y, z - 0.006));                            // 구멍 둘레 접힌 테두리
+    for (let i = 0; i < 7; i++) li.add(boxGeo(VW * 2, 0.006, 0.007, 0), innerM, M(L, VB + 0.008 + i * 0.0135, z + 0.002, 0.25)); // 바깥쪽이 아래로 기운 날개
+    for (const [x, y] of [[-0.1, 0.075], [0.1, 0.075], [-0.1, -0.075], [0.1, -0.075]]) li.add(new THREE.CylinderGeometry(0.005, 0.006, 0.004, 8), innerM, M(L + x, 1.5 + y, z - 0.003, Math.PI / 2)); // 리벳
+    li.add(boxGeo(0.03, 0.5, 0.018, 0), innerM, M(L - 0.17, 1.45, z - 0.01));               // 세로 보강대
+    li.build(lockerIn);
+  }
 
   // ── 조명 (그림자 없음): 하늘/바닥 반사광 + 형광등 1 + 복도/문 앞 1
   const ambient = new THREE.HemisphereLight(0x6d8490, 0x0c0907, 0.2); scene.add(ambient);
@@ -505,7 +523,7 @@ export function createOffice(canvas) {
     }
     camera.position.copy(hiding ? CAM_LOCKER : CAM_HOME);
     const d = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    if (hiding) d.set(Math.sin(yaw) * 0.3 - 0.1, -0.02, 1).normalize();
+    if (hiding) { d.set(Math.sin(yaw) * 0.12, Math.sin(t * 1.7) * 0.01, 1).normalize(); camera.position.y += Math.sin(t * 1.7) * 0.002; } // 숨죽인 숨: 아주 미세하게 들썩인다
     camera.lookAt(camera.position.clone().add(d));
   }
 
@@ -681,7 +699,7 @@ export function createOffice(canvas) {
       dust.rotation.y = Math.sin(t * 0.03) * 0.15; dust.position.y = Math.sin(t * 0.11) * 0.08;
       // 사물함 철문: 'locker' 단계에서 벌컥(빠르게) 열린다
       const lockOpen = hiding && monPhase === 'locker' || jumpLocker;
-      lockerDoor.visible = lockOpen; lockerAngle = lockOpen ? lockerAngle + (2.1 - lockerAngle) * Math.min(1, dt * 14) : 0;
+      lockerDoor.visible = lockOpen; lockerIn.visible = hiding && !lockOpen && !titleView; lockerFront.visible = !lockOpen; lockerAngle = lockOpen ? lockerAngle + (2.1 - lockerAngle) * Math.min(1, dt * 14) : 0;
       lockerDoor.rotation.y = -lockerAngle;
       for (const d of Object.values(doors)) {
         d.angle += (d.target - d.angle) * Math.min(1, dt * (d.fast ? 16 : 5));

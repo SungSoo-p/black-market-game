@@ -78,12 +78,6 @@ button:disabled{opacity:.4;cursor:not-allowed}
 #vignette{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.85) 100%)}
 /* 사물함 안: 철문은 다 막혀 있고 눈높이 환기구의 가로 틈(루버) 사이로만 밖이 보인다.
    ::before = 환기구 판. 바깥은 큰 box-shadow로 전부 검게 막고, 안쪽은 철판 살(어두운 금속 + 위쪽 모서리 반사)과 좁은 틈이 번갈아 난다. */
-#slit{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;display:none;overflow:hidden}
-#slit::before{content:'';position:absolute;left:50%;top:50%;width:46vh;height:42vh;transform:translate(-50%,-54%);border-radius:2px;
-  box-shadow:0 0 0 200vmax #000,inset 0 0 3vh 1vh #000;
-  background:repeating-linear-gradient(to bottom,transparent 0,transparent 2.3vh,#1d1f21 2.3vh,#0a0b0c 2.55vh,#040404 3.6vh,#000 5.4vh)}
-#slit::after{content:'';position:absolute;left:50%;top:50%;width:46vh;height:42vh;transform:translate(-50%,-54%);
-  background:linear-gradient(to right,#000 0,transparent 14%,transparent 86%,#000 100%)}
 #flash{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;background:#fff;opacity:0}
 #hud{position:absolute;left:0;right:0;top:0;padding:12px 16px;pointer-events:none;text-shadow:0 0 6px #000}
 .hrow{display:flex;align-items:center;gap:22px;font-family:ui-monospace,Consolas,monospace;font-size:15px}
