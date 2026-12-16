@@ -1,7 +1,7 @@
 import './style.css';
 import { CFG, STOCKS } from './config.js';
 import { createState, newMon, advance, startHide, hideCooldownLeft, clockText } from './events.js';
-import { buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
+import { maxLevOf, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
 import * as sfx from './audio.js';
@@ -69,7 +69,14 @@ function toggleCctv() {
 const resize3d = () => office && office.setSize(innerWidth, innerHeight, quality.scale);
 
 // ── 2D 거래 화면
+// 선택 종목에 맞춰 레버리지 선택지를 다시 만든다 (종목별 최대 배율)
+function syncLev() {
+  const el = $('lev'), mx = maxLevOf(sel), cur = Math.min(Number(el.value) || 1, mx);
+  el.innerHTML = ''; for (let i = 1; i <= mx; i++) el.add(new Option(i + 'x', i)); el.value = cur;
+  el.title = `이 종목 최대 ${mx}배 · 이자 매초 ${(CFG.LEV_INTEREST * 100).toFixed(2)}% (오래 들수록 불리)`;
+}
 function buildList() {
+  syncLev();
   $('list').innerHTML = STOCKS.map((s) => `
     <div class="stock ${s.special ? 'sp' : ''} ${s.sym === sel ? 'sel' : ''}" data-sym="${s.sym}">
       <div class="nm"><span>${s.name}</span>${s.risky ? `<span class="tag ${s.special ? 'sp' : ''}">고변동</span>` : ''}</div>
@@ -304,7 +311,6 @@ document.querySelectorAll('.pct').forEach((b) => b.addEventListener('click', () 
   const p = Number(b.dataset.p), hh = S.market.holdings[sel], base = side === 'buy' ? maxBuy(S.market, sel, lev()) : side === 'short' ? maxShort(S.market, sel, lev()) : side === 'cover' ? hh.sq : hh.qty;
   $('qty').value = Math.max(base > 0 ? 1 : 0, p === 1 ? base : Math.floor(base * p));
 }));
-for (let i = 1; i <= CFG.MAX_LEV; i++) $('lev').add(new Option(i + 'x', i));
 $('lev').onchange = () => renderTrade(true);
 $('btn-buy').onclick = () => trade('buy');
 $('btn-sell').onclick = () => trade('sell');

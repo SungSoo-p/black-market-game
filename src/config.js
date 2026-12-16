@@ -10,7 +10,8 @@ export const CFG = {
   FAKE_HINT_P: 0.25,        // 내부자 제보가 가짜일 확률: 뒤따르는 뉴스가 반대 방향(alt)으로 나온다
   SHORT_MARGIN: 1.5,        // 숏 증거금율: 진입 금액의 150%를 현금에서 묶는다 (손실 여유분 포함)
   LIQ_WARN: 0.08,           // 청산가까지 8% 이내면 청산 경고
-  MAX_LEV: 10,              // 레버리지 최대 배율 (롱·숏 공통)
+  MAX_LEV: 10,              // 레버리지 최대 배율 상한 (종목별 maxLev가 더 낮을 수 있다)
+  LEV_INTEREST: 0.0015,     // 레버리지 이자: 매초 차입금의 0.15%가 쌓인다 (롱=차입금 증가, 숏=증거금 감소)
   BROKE_BELOW: 100_000,     // 총자산이 이 값 미만이면 '전 재산 상실' → 퉁퉁퉁사후르 습격
   DOOM_SECONDS: 3.5,        // 파산 후 습격까지(은신 불가)
   HIDE: { SECONDS: 5, COOLDOWN: 15 }, // 사물함 은신 지속 / 재사용 대기(초)
@@ -35,10 +36,10 @@ export const CFG = {
 };
 
 export const STOCKS = [
-  { sym: 'ORION', name: 'ORION', kind: '에너지 · 안정형', vol: 0.0035, base: 52_000 },
-  { sym: 'NEXUS', name: 'NEXUS AI', kind: '성장형 · 뉴스 민감', vol: 0.008, base: 81_000 },
-  { sym: 'HELIX', name: 'HELIX BIO', kind: '바이오 · 고변동', vol: 0.014, base: 34_000, risky: true },
-  { sym: 'TUNG', name: 'TUNG TUNG CORP', kind: '미등록 · 초고변동', vol: 0.02, base: 5_000, risky: true, special: true },
+  { sym: 'ORION', name: 'ORION', kind: '에너지 · 안정형', vol: 0.0035, base: 52_000, maxLev: 10 },
+  { sym: 'NEXUS', name: 'NEXUS AI', kind: '성장형 · 뉴스 민감', vol: 0.008, base: 81_000, maxLev: 10 },
+  { sym: 'HELIX', name: 'HELIX BIO', kind: '바이오 · 고변동', vol: 0.014, base: 34_000, risky: true, maxLev: 5 },
+  { sym: 'TUNG', name: 'TUNG TUNG CORP', kind: '미등록 · 초고변동', vol: 0.02, base: 5_000, risky: true, special: true, maxLev: 3 },
 ];
 
 // t: 실제 경과 초. alt: 직전 제보가 가짜일 때 대신 나오는 반대 뉴스. shock: 몇 틱에 걸쳐 pct 만큼 가격 이동. 

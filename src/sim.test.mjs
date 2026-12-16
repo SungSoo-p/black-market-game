@@ -1,6 +1,6 @@
 // node src/sim.test.mjs  — 로직만 헤드리스로 검증
 import { createState, advance, startHide } from './events.js';
-import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy } from './market.js';
+import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy, accrueInterest } from './market.js';
 import assert from 'node:assert';
 let x = 7; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
 function run(name, plan) {
@@ -73,4 +73,15 @@ console.log('정확성 검사 통과');
   assert(s3.mon.doomed && s3.mon.pos === 3); assert.equal(startHide(s3).ok, false);
   let end = null; for (let i = 0; i < 6 && !end; i++) for (const e of advance(s3, 1, rnd)) if (e.type === 'ending') end = e.ending;
   assert.equal(end, 'BAD'); console.log('레버리지·파산 검사 통과');
+}
+
+{ // 종목별 최대 배율 · 레버리지 이자
+  const s = createState(rnd), m = s.market;
+  assert.equal(buy(m, 'HELIX', 1, 6).ok, false, 'HELIX 5x 초과 불가'); assert.equal(buy(m, 'HELIX', 1, 5).ok, true);
+  assert.equal(shortOpen(m, 'NEXUS', 1, 10).ok, true);
+  m.listed.TUNG = true; assert.equal(buy(m, 'TUNG', 1, 4).ok, false, 'TUNG 3x 초과 불가'); assert.equal(buy(m, 'TUNG', 1, 3).ok, true);
+  const d0 = m.holdings.HELIX.debt, sl0 = m.holdings.NEXUS.sl; accrueInterest(m);
+  assert(m.holdings.HELIX.debt > d0, '롱 이자: 차입금 증가'); assert(m.holdings.NEXUS.sl < sl0, '숏 이자: 증거금 감소');
+  const m3 = createState(rnd).market; shortOpen(m3, 'ORION', 5, 1); const sl1 = m3.holdings.ORION.sl; accrueInterest(m3); assert.equal(m3.holdings.ORION.sl, sl1, '1x 숏은 이자 없음');
+  console.log('종목별 배율·이자 검사 통과');
 }
