@@ -5,7 +5,7 @@ import { createMarket, tickPrices, addShock, listStock, liquidate, totalAssets, 
 const H = CFG.HIDE, M = CFG.MON;
 const night = (s) => Math.min(1, s.elapsedTime / CFG.GAME_SECONDS); // 0(00:00)~1(04:00)
 
-export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0 }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
+export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0, rattled: false, inside: false, burstAt: 0 }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
 
 // 제보(hint) 바로 뒤에 오는 충격 뉴스 중 일부는 '가짜 제보'로 정해져, 반대 방향(alt)으로 나온다.
 function rollFakeHints(rnd) {
@@ -32,7 +32,7 @@ export const hideCooldownLeft = (s) => Math.max(0, s.hideCooldownUntil - s.elaps
 
 export function startHide(s) {
   if (s.ending) return { ok: false, msg: '' };
-  if (s.mon.doomed) return { ok: false, msg: '너무 늦었습니다. 숨을 수 없습니다.' };
+  if (s.mon.doomed || s.mon.burstAt) return { ok: false, msg: '너무 늦었습니다. 숨을 수 없습니다.' };
   if (s.hiding) return { ok: false, msg: '이미 은신 중입니다.' };
   const cd = hideCooldownLeft(s);
   if (cd > 0) return { ok: false, msg: `은신 재사용 대기 ${Math.ceil(cd)}초` };
@@ -51,7 +51,7 @@ const between = (a, rnd) => a[0] + rnd() * (a[1] - a[0]);
 const arrive = (s, t, rnd) => { s.mon.graceLen = between(M.DOOR_GRACE, rnd); s.mon.attackAt = t + s.mon.graceLen; }; // 문 앞 도착: 유예 시간은 매번 다르다
 function maybeGlitch(s, t, rnd) { if (s.mon.pos < 3 && rnd() < M.GLITCH_P) s.mon.glitchUntil = t + between(M.GLITCH_SEC, rnd); }
 const monStep = (s, rnd) => (M.STEP_MIN + rnd() * (M.STEP_MAX - M.STEP_MIN)) * (1 - M.SPEEDUP * night(s));
-function monLeave(s, t, ev) { const from = s.mon.pos; s.mon.pos = 0; s.mon.side = null; s.mon.cooldownUntil = t + M.MIN_GAP; ev.push({ type: 'monLeave', from }); }
+function monLeave(s, t, ev) { const from = s.mon.pos; s.mon.pos = 0; s.mon.rattled = s.mon.inside = false; s.mon.burstAt = 0; s.mon.side = null; s.mon.cooldownUntil = t + M.MIN_GAP; ev.push({ type: 'monLeave', from }); }
 
 // 매초: 무작위 출현 판정 (밤이 깊을수록 확률 상승)
 function monsterSpawn(s, t, rnd, ev) {
@@ -64,7 +64,10 @@ function monsterSpawn(s, t, rnd, ev) {
   ev.push({ type: 'monMove', pos: m.pos, side: m.side });
 }
 
-// 매 프레임: 이동·습격. 은신 중에는 습격 타이머가 멈춘다.
+// 매 프레임: 이동·습격.
+// 문 앞(3): 노크 → (DOOR_CUE초 전) 노크가 멈추고 손잡이가 돌아감 → attackAt에 문을 연다.
+//   그 순간 사물함 안이면 들어와 뒤지다가 은신이 끝날 때 떠난다. 아니면 철문을 벌컥 열고(BURST초 뒤) 덮친다.
+//   너무 일찍 숨으면 은신이 문 열기 전에 끝나 버려 들킨다 → 타이밍이 중요하다.
 function monsterMove(s, t, dt, rnd, ev) {
   const m = s.mon;
   if (m.pos === 0) return;
@@ -74,8 +77,13 @@ function monsterMove(s, t, dt, rnd, ev) {
     if (m.pos === 3) arrive(s, t, rnd); else maybeGlitch(s, t, rnd);
     ev.push({ type: 'monMove', pos: m.pos, side: m.side });
   } else if (m.pos === 3) {
-    if (s.hiding && !m.doomed) m.attackAt += dt;
-    else if (t >= m.attackAt) { m.attacked = true; ev.push({ type: 'monAttack' }); }
+    if (m.burstAt) { if (t >= m.burstAt && !m.attacked) { m.attacked = true; ev.push({ type: 'monAttack' }); } return; }
+    if (m.inside) return;
+    if (!m.rattled && !m.doomed && t >= m.attackAt - M.DOOR_CUE) { m.rattled = true; ev.push({ type: 'doorRattle', side: m.side }); }
+    if (t >= m.attackAt) {
+      if (s.hiding && !m.doomed) { m.inside = true; ev.push({ type: 'monEnter', side: m.side }); }
+      else { m.burstAt = t + M.BURST; ev.push({ type: 'doorBurst', side: m.side }); }
+    }
   }
 }
 
@@ -103,8 +111,9 @@ export function advance(s, dt, rnd = Math.random) {
   if (s.hiding && t >= s.hiddenUntil) {
     s.hiding = false;
     s.hideCooldownUntil = t + H.COOLDOWN;
-    ev.push({ type: 'hideEnd' });
-    if (s.mon.pos >= 3 && !s.mon.doomed) monLeave(s, t, ev); // 숨어 있는 동안 문 앞에 온 괴물은 포기하고 떠난다
+    const m = s.mon, found = m.inside;
+    ev.push({ type: 'hideEnd', early: m.pos >= 3 && !m.inside && !m.burstAt }); // early: 문을 열기 전에 은신이 끝났다(너무 일찍 숨음)
+    if (found) monLeave(s, t, ev); // 사무실을 뒤지던 괴물은 아무도 못 찾고 떠난다
   }
 
   // 전 재산 상실: 퉁퉁퉁사후르가 곧장 문 앞에 나타나 습격한다 (은신 불가)

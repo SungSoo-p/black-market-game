@@ -12,7 +12,7 @@ function run(name, plan) {
   console.log(name.padEnd(22), end, 'cash', Math.round(s.market.cash));
   return { s, end };
 }
-const autoHide = (s) => { if (s.mon.pos >= 3) startHide(s); };
+const autoHide = (s) => { if (s.mon.pos >= 3 && s.mon.rattled) startHide(s); }; // 손잡이 신호에 맞춰 숨는다
 run('현금만', () => {});
 run('현금만+자동은신', autoHide);
 run('HELIX 풀매수', (s, t) => { if (t === 1) buy(s.market, 'HELIX', Math.floor(s.market.cash / s.market.prices.HELIX)); });
@@ -31,7 +31,7 @@ console.log('정확성 검사 통과');
 // 괴물: 위험 0이어도 무작위로 나타나고, 문 앞에서 숨지 않으면 BAD, 숨으면 물러간다
 {
   const a = run('괴물 무대응', () => {}); assert.equal(a.end, 'BAD');
-  const b = run('괴물 은신 대응', (s) => { if (s.mon.pos >= 3) startHide(s); }); assert.notEqual(b.end, 'BAD');
+  const b = run('괴물 은신 대응', autoHide); assert.notEqual(b.end, 'BAD');
   const c = createState(rnd); c.elapsedTime = 30; c.mon.cooldownUntil = 0; c.nextMonTick = 30; let seen = 0;
   for (let i = 0; i < 200 && !seen; i++) { for (const e of advance(c, 1, rnd)) if (e.type === 'monMove') seen++; if (c.ending) break; }
   assert(seen > 0, '위험 요소 없이도 무작위 출현'); assert.equal('risk' in c, false, '위험 게이지 제거');
@@ -109,4 +109,19 @@ console.log('정확성 검사 통과');
   const o2 = placeLimit(m2, 'ORION', 'short', 1, m2.prices.ORION * 2).order; assert(cancelOrder(m2, o2.id)); assert.equal(m2.orders.length, 0);
   assert.equal(placeLimit(m2, 'HELIX', 'sell', 1, 99999).ok, false, '보유 없이 지정가 매도 불가');
   console.log('수수료·지정가 검사 통과');
+}
+
+{ // 은신 타이밍: 문을 여는 순간 사물함 안이어야 산다
+  const at = (hideAt) => { const s = createState(rnd); s.elapsedTime = 100; s.nextTick = 101; s.nextMonTick = 101; s.newsIdx = 99;
+    Object.assign(s.mon, { side: 'L', pos: 3, attackAt: 108, graceLen: 8, cooldownUntil: 1e9 }); let end = null, burst = 0, enter = 0;
+    for (let i = 0; i < 200 && !end; i++) { if (Math.abs(s.elapsedTime - hideAt) < 0.06) startHide(s);
+      for (const e of advance(s, 0.1, rnd)) { if (e.type === 'ending') end = e.ending; if (e.type === 'doorBurst') burst++; if (e.type === 'monEnter') enter++; }
+      if (s.mon.pos === 0 && !s.mon.cooldownUntil) break; if (s.elapsedTime > 118) break; }
+    return { end, burst, enter, pos: s.mon.pos };
+  };
+  const early = at(101), good = at(105), none = at(-1);
+  assert.equal(early.end, 'BAD', '너무 일찍 숨으면 들킨다'); assert.equal(early.burst, 1, '철문이 벌컥');
+  assert.equal(good.end, null, '신호(손잡이) 뒤에 숨으면 산다'); assert.equal(good.enter, 1); assert.equal(good.pos, 0, '뒤지다 떠남');
+  assert.equal(none.end, 'BAD', '안 숨으면 죽음'); assert.equal(none.burst, 1);
+  console.log('은신 타이밍 검사 통과');
 }

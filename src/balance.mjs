@@ -5,7 +5,7 @@ import { NEWS, CFG } from './config.js';
 
 const N = Number(process.argv[2] || 300);
 const REACT = Number(process.argv[3] || 1); // 문 앞 도착 후 매초 은신을 알아채는 확률 (1=완벽, 0.25≈평균 4초 지연)
-const react = (s, rnd) => { if (s.mon.pos >= 3 && !s.hiding && rnd() < REACT) startHide(s); };
+const react = (s, rnd) => { if (s.mon.pos >= 3 && s.mon.rattled && !s.hiding && rnd() < REACT) startHide(s); }; // 손잡이가 돌아가는 신호 뒤에 숨는다
 const mkRnd = (seed) => { let x = seed % 2147483647 || 1; return () => (x = (x * 16807) % 2147483647) / 2147483647; };
 
 // 힌트 → 직후 뉴스 충격을 짝지은 일정표: {open:힌트 시각, close:뉴스 시각+지속, sym, dir}

@@ -204,7 +204,7 @@ export function createOffice(canvas) {
 
   // ── 상태
   let titleView = false, stage = 0, hiding = false, jumping = false, jumpT = 0, t = 0;
-  let cctv = null, monSide = null, monPos = 0, monFrac = 0; // cctv: null | 'L' | 'R'
+  let cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0; // cctv: null | 'L' | 'R'
   let yaw = 0, pitch = 0, tyaw = 0, tpitch = 0;
   let fpsCap = 60, lastRender = 0;
   const monsterPos = new THREE.Vector3();
@@ -215,10 +215,15 @@ export function createOffice(canvas) {
     if (jumping) show = true;
     else if (hiding) { // 사물함 안: 문 앞까지 온 괴물이 사무실로 들어와 서성인다
       // 사물함 틈(시야 좁음) 앞을 천천히 오가며 문 쪽을 노려본다: 틈 중심이 LOCKER_X-0.15 근처
-      show = monPos >= 3; monsterPos.set(LOCKER_X - 0.15 + Math.sin(t * 0.6) * 0.3, 0, -2.1 + Math.sin(t * 0.4) * 0.35);
+      show = monPos >= 3 && monPhase === 'inside'; monsterPos.set(LOCKER_X - 0.15 + Math.sin(t * 0.6) * 0.3, 0, -2.1 + Math.sin(t * 0.4) * 0.35);
       monster.rotation.y = Math.PI + Math.sin(t * 1.3) * 0.3; // 사물함(카메라) 쪽을 바라본다
     } else if (monPos > 0) { // 복도: 사무실에서는 벽·문에 가려지고, 문이 열리면 틈으로 보인다. CCTV로는 먼저 보인다.
       show = true; monsterPos.set(sx, 0, MON_Z[monPos]);
+      if (monPos >= 3 && monPhase === 'burst') { // 철문을 박차고 사무실 안으로 달려든다
+        if (!burstT0) burstT0 = t;
+        const k = Math.min(1, (t - burstT0) / 0.75), e = k * k;
+        monsterPos.set(sx - Math.sign(sx) * e * 0.9, 0, -4.6 + e * 2.2);
+      } else burstT0 = 0;
       monster.rotation.y = monPos < 3 ? Math.PI : 0; // 접근 중에는 카메라 쪽을 바라본다
     }
     monster.visible = show;
@@ -229,7 +234,13 @@ export function createOffice(canvas) {
       head.rotation.z = Math.sin(t * 2.3) * 0.05;
     }
     // 문 앞에 온 쪽 문은 시간이 지나면 조금씩 열린다
-    for (const k of ['L', 'R']) doors[k].target = !hiding && monSide === k && monPos === 3 && monFrac > 0.45 ? 1.3 : 0;
+    // 문: 손잡이 덜컥(흔들림·살짝 열림) → 들어옴(열림) / 철문 벌컥(활짝, 빠르게)
+    for (const k of ['L', 'R']) {
+      const d = doors[k], mine = monSide === k && monPos === 3;
+      d.target = !mine ? 0 : monPhase === 'burst' ? 1.95 : monPhase === 'inside' ? 1.3 : monPhase === 'rattle' ? 0.05 : 0;
+      d.fast = mine && monPhase === 'burst';
+      if (mine && monPhase === 'rattle') d.shake = Math.max(d.shake, 0.18);
+    }
   }
 
   function updateCamera() {
@@ -360,7 +371,7 @@ export function createOffice(canvas) {
     setFpsCap(f) { fpsCap = f; },
     setStage(s, risk) { stage = s; this._risk = risk; },
     doorAngle(k) { return doors[k].angle; },
-    setMonster(side, pos, frac) { monSide = side; monPos = pos; monFrac = frac; },
+    setMonster(side, pos, phase = 'wait') { monSide = side; monPos = pos; monPhase = phase; },
     setCctv(side) { cctv = side; setIR(!!side); camera.fov = side ? 70 : 65; camera.updateProjectionMatrix(); },
     setHide(v) { hiding = v; },
     setTitleView(v) { titleView = v; camera.fov = v ? 72 : 65; camera.updateProjectionMatrix(); },
@@ -368,9 +379,9 @@ export function createOffice(canvas) {
     knockDoor() { if (doors[monSide]) doors[monSide].shake = 0.5; },
     // 새 판 시작·메인 메뉴 복귀: 점프 스케어·은신·문·괴물 상태를 처음으로 되돌린다
     reset() {
-      jumping = false; jumpT = 0; hiding = false; cctv = null; monSide = null; monPos = 0; monFrac = 0; stage = 0;
+      jumping = false; jumpT = 0; hiding = false; cctv = null; monSide = null; monPos = 0; monPhase = 'wait'; burstT0 = 0; stage = 0;
       monster.visible = false; monster.scale.set(1, 1, 1); monster.rotation.set(0, 0, 0); setIR(false);
-      for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.pivot.rotation.y = 0; }
+      for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.fast = false; d.pivot.rotation.y = 0; }
       yaw = pitch = tyaw = tpitch = 0;
     },
     debug() { return { jumping, hiding, monsterVisible: monster.visible, monPos, doors: Object.fromEntries(Object.entries(doors).map(([k, d]) => [k, +d.angle.toFixed(2)])) }; },
@@ -396,7 +407,7 @@ export function createOffice(canvas) {
       if ((camNoiseT -= dt) <= 0) { camNoiseT = 0.12; drawCamNoise(); }
       dust.rotation.y = Math.sin(t * 0.03) * 0.15; dust.position.y = Math.sin(t * 0.11) * 0.08;
       for (const d of Object.values(doors)) {
-        d.angle += (d.target - d.angle) * Math.min(1, dt * 5);
+        d.angle += (d.target - d.angle) * Math.min(1, dt * (d.fast ? 16 : 5));
         d.shake = Math.max(0, d.shake - dt);
         d.pivot.rotation.y = d.dir * (d.angle + (d.shake > 0 ? Math.sin(t * 70) * 0.03 * (d.shake / 0.5) : 0));
       }

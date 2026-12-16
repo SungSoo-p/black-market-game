@@ -37,6 +37,9 @@ export function drum(v = 1) {
     tone('sine', 110, 40, 0.5, k, d); tone('triangle', 240, 90, 0.3, 0.5 * k, d); noise(0.08, 0.5 * k, 1800, d);
   });
 }
+export function rattle() { for (let i = 0; i < 5; i++) { noise(0.05, 0.35, 2600, i * 0.09); tone('square', 520 + i * 40, 300, 0.04, 0.06, i * 0.09); } } // 손잡이 덜컥덜컥
+export function bang() { noise(0.6, 1, 3000); tone('sawtooth', 90, 30, 0.7, 0.9); tone('square', 160, 50, 0.4, 0.5); noise(0.3, 0.8, 600, 0.05); } // 철문이 벌컥 열림
+export function creak() { tone('sawtooth', 140, 260, 1.4, 0.12); tone('sine', 300, 180, 1.2, 0.1, 0.2); } // 천천히 열리는 문
 export function knock() { for (let i = 0; i < 3; i++) { noise(0.09, 0.8, 900, i * 0.22); tone('square', 180, 90, 0.08, 0.25, i * 0.22); } }
 export function step(v = 1) { noise(0.12, 0.5 * v, 300); tone('sine', 70, 40, 0.15, 0.4 * v); }
 export function hideSound() { noise(0.25, 0.4, 600); tone('sine', 220, 110, 0.3, 0.2); }
