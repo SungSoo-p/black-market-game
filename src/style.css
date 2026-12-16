@@ -282,3 +282,81 @@ body.off #poweroff{display:flex;animation:poin .3s .55s both}
 *{scrollbar-width:thin;scrollbar-color:#2a343c #07090b}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:#07090b}::-webkit-scrollbar-thumb{background:#2a343c}
 #h-hide{top:auto;bottom:42px;font-size:22px}
+
+/* ───── 거래 화면 v3: 주문 티켓 · 내 포지션 · 알림 탭 ───── */
+#trade{grid-template-columns:236px minmax(0,1fr) 330px;grid-template-rows:64px minmax(0,1fr)}
+#top .cell{padding:6px 14px}
+#top .lb{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top .lb em{font-style:normal;color:#8a7a55}
+#top .lb em.urgent{color:#ff6b6b;animation:blink .8s infinite}
+#top .gauge{height:4px;margin-top:4px;border:0;background:#141c22}
+.timebar i{background:#4f6b7d}
+#top .goal{min-width:260px;flex:1.4}
+#top .acts{flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;border-right:0}
+#top .acts button{padding:8px 10px;font-size:13px;white-space:nowrap}
+kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid #3a4a55;border-bottom-width:2px;padding:0 4px;margin-left:5px;color:#9fb0bc;background:#0b1015}
+#list{display:flex;flex-direction:column;min-height:0}
+#list h3{font-size:11px;padding:7px 12px;color:#5d6d78;background:#060809;letter-spacing:.08em;border-bottom:1px solid var(--line)}
+#list h3 small{float:right;font:12px ui-monospace,Consolas,monospace}
+#stocks{flex:0 0 auto}
+#positions{flex:1;overflow:auto;min-height:0}
+.posrow{padding:8px 10px 8px 12px;border-left:3px solid transparent;border-bottom:1px dashed #1a2530;cursor:pointer}
+.posrow:hover{background:#0e1419}
+.posrow.long{border-left-color:#1d6f8a}.posrow.short{border-left-color:#6b3fa0}.posrow.sel{background:#10161b}
+.posrow .pl1,.posrow .pl2{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.posrow .side{font-size:12px}.posrow.long .side{color:#4fd1ff}.posrow.short .side{color:#d9b8ff}
+.posrow .pl2{font:13px ui-monospace,Consolas,monospace;margin-top:4px}
+.posrow button{padding:2px 9px;font:12px Malgun Gothic,system-ui,sans-serif;color:#ffb0b0;border-color:#5a2020;background:#1a0b0b}
+#positions .empty{color:var(--dim);font-size:12px;padding:12px}
+#chint{font-size:11px;color:#4e5a62;padding-top:4px}
+#side{overflow:hidden}
+#side #ticket{flex:0 1 auto;overflow:auto;padding:10px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
+#ticket .tabs{display:grid;grid-template-columns:1fr 1fr}
+.tab{padding:9px;font-weight:700;font-size:15px;color:var(--dim);background:#0b1015}
+.tab.buy.on{color:#04140b;background:#1fc46a;border-color:#1fc46a}
+.tab.sell.on{color:#1a0505;background:#ff5a5a;border-color:#ff5a5a}
+.what{font-size:12.5px;padding:6px 8px;background:#0b1015;border-left:3px solid;line-height:1.4}
+.what.buy{border-color:#1fc46a}.what.short{border-color:#a855f7}.what.sell{border-color:#ff5a5a}.what.cover{border-color:#4fd1ff}
+#ticket .row{display:flex;align-items:center;gap:6px}
+#ticket .lb{width:56px;flex:0 0 56px;font-size:12px;color:var(--dim)}
+.segs{display:flex;flex:1}.segs .seg{flex:1;padding:6px 4px;font-size:13px}
+.seg.on{background:#1d3b4a;border-color:#4fd1ff;color:#e8f8ff;font-weight:700}
+.stepper{display:flex;flex:1;min-width:0}
+.stepper button{width:30px;flex:0 0 30px;padding:6px 0;font-size:15px}
+.stepper input{flex:1;min-width:0;width:0;background:#0b1218;color:var(--txt);border:1px solid var(--line);border-left:0;border-right:0;padding:6px 8px;font-size:15px;text-align:right}
+.stepper input:disabled{color:#5d6d78}
+.mini{padding:6px 8px;font-size:12px;flex:0 0 50px}
+.unit{font-size:12px;color:var(--dim);flex:0 0 50px}
+.pcts button{flex:1;padding:4px 0;font-size:12px}
+#lev-row.off{opacity:.3;pointer-events:none}
+#preview{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12.5px;padding:7px 9px;background:#0a0e12;border:1px solid #182129}
+#preview dt{color:var(--dim)}
+#preview dd{text-align:right;font-family:ui-monospace,Consolas,monospace}
+#preview .err{color:#ffb000;font-family:Malgun Gothic,system-ui,sans-serif}
+.submit{padding:11px 8px;font-size:14.5px;font-weight:700}
+.submit.buy{background:#0f5a32;border-color:#1fc46a;color:#eafff2}.submit.buy:hover{background:#13703f}
+.submit.sell{background:#6a1414;border-color:#ff5a5a;color:#fff0f0}.submit.sell:hover{background:#821a1a}
+#ticket #status{position:static;font-size:11.5px;color:#9aa8b2;min-height:15px;line-height:1.35}
+#ticket .panic{padding:6px;font-size:12px;color:#ff9a9a;border-color:#4a1a1a;background:#140808}
+#side #feed{flex:1 1 140px;min-height:120px;display:flex;flex-direction:column;border-bottom:0}
+.ftabs{display:flex}
+.ftabs button{flex:1;padding:7px 2px;font-size:12px;border-width:0 0 2px;border-color:transparent;background:#060809;color:#6d7a83;position:relative}
+.ftabs button.on{color:#e8eef2;border-bottom-color:var(--warn)}
+.ftabs button.new::after{content:"";position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:#4fd1ff}
+.ftabs button.alert::after{background:#ff4040;box-shadow:0 0 6px #ff4040}
+#fee-total{font-size:11px;color:#7a6a4a;padding:3px 10px;text-align:right}
+#warnbar{left:238px;right:332px;top:66px}
+.mini{flex:0 0 58px;white-space:nowrap;padding:6px 4px}
+/* 낮은 화면(노트북 배율 125~150%): 주문 버튼이 접히지 않게 티켓을 촘촘하게 */
+@media (max-height:760px){
+  #side #ticket{gap:4px;padding:6px 10px}
+  .tab{padding:6px;font-size:14px}
+  .what{font-size:11.5px;padding:3px 7px}
+  .stepper button,.stepper input,.segs .seg,.mini{padding-top:4px;padding-bottom:4px}
+  .pcts button{padding:2px 0}
+  #preview{gap:0 10px;padding:4px 8px;font-size:12px}
+  .submit{padding:8px}
+  #ticket .panic{padding:4px}
+  #ticket #status{min-height:0}
+  #side #feed{min-height:90px}
+}

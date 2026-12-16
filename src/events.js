@@ -3,7 +3,7 @@ import { CFG, NEWS } from './config.js';
 import { createMarket, tickPrices, addShock, listStock, liquidate, totalAssets, checkLimits } from './market.js';
 
 const H = CFG.HIDE, M = CFG.MON;
-const night = (s) => Math.min(1, s.elapsedTime / CFG.GAME_SECONDS); // 0(00:00)~1(04:00)
+const night = (s) => Math.min(1, s.elapsedTime / CFG.GAME_SECONDS); // 0(00:00)~1(06:00)
 
 export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0, rattled: false, inside: false, burstAt: 0, heard: false, hunting: false, lockerAt: 0, lockerBurst: false }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
 
@@ -136,6 +136,6 @@ export function advance(s, dt, rnd = Math.random) {
 }
 
 export function clockText(sec) {
-  const m = Math.floor((sec / CFG.GAME_SECONDS) * 240);
+  const m = Math.floor((sec / CFG.GAME_SECONDS) * 360);
   return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 }
