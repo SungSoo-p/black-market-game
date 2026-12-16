@@ -11,6 +11,12 @@
   <filter id="crt-barrel" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB" x="0" y="0" width="1280" height="720">
     <feImage id="barrel-map" x="0" y="0" width="1280" height="720" preserveAspectRatio="none" result="map" />
     <feDisplacementMap in="SourceGraphic" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" />
+    <feGaussianBlur stdDeviation="0.4" />
+  </filter>
+  <filter id="crt-bend" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB" x="0" y="0" width="1280" height="720">
+    <feImage id="bend-map" x="0" y="0" width="1280" height="720" preserveAspectRatio="none" result="map" />
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" />
+    <feGaussianBlur stdDeviation="0.4" />
   </filter>
 </svg>
 <div id="poweroff"><p><span class="po-off">전원이 꺼졌습니다</span><span class="po-boot po-t">BLACK MARKET</span><span class="po-boot po-s">괴물의 비밀</span><br><small class="po-off">클릭하면 다시 켜집니다</small><small class="po-boot">클릭 시 시작됩니다</small></p></div>
@@ -120,7 +126,8 @@
         <div class="keys">↑↓ 선택 · ENTER 확인</div>
       </div>
     </div></div>
-    <!-- 작은 글씨 패널(공지·계약서·스테이지 선택)은 배럴 필터 밖에 둔다: 휘면 글자가 1픽셀씩 끊겨 읽기 어렵다 -->
+    <!-- 공지·계약서는 타이틀 로고(0.13)보다 약한 휨(#crt-bend, 거래 화면과 같은 값)으로: 작은 글씨는 많이 휠수록 픽셀이 끊긴다 -->
+    <div class="tv-ui tv-soft">
     <div class="notice">
       <div class="nh">[ SYSTEM NOTICE ]</div>
       <ul><li>새벽 00:00 ~ 06:00</li><li>목표: 현금 2,000만 원 달성 후 생존</li><li>'퉁퉁퉁사후르'가 무작위로 복도에 나타납니다</li><li>CCTV(C)로 접근을 미리 확인하세요</li><li>문 앞까지 오면 사물함(E)에 은신</li></ul>
@@ -144,6 +151,7 @@
       <div class="sy-sign">서명 <span></span></div>
       <button id="btn-sy-ok" class="st sel">서명하고 출근하기 [ENTER]</button>
       <button id="btn-sy-back" class="mi2">뒤로 [ESC]</button>
+    </div>
     </div>
     <div id="t-stage" class="hidden">
       <div class="st-h">STAGE SELECT</div>
