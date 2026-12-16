@@ -236,7 +236,15 @@ function pause(v) {
   S.paused = v; $('pause').classList.toggle('hidden', !v); sfx.suspendAudio(v);
   if (!v) lastFrame = performance.now();
 }
-function toggleMute() { sfx.setMuted(!sfx.isMuted()); $('btn-mute').textContent = sfx.isMuted() ? '효과음 켜기 [M]' : '효과음 끄기 [M]'; }
+function toggleMute(v = !sfx.isMuted()) { sfx.setMuted(v); soundLabels(); saveSound(); }
+function toggleMusic(v = !sfx.isMusicMuted()) { sfx.setMusicMuted(v); soundLabels(); saveSound(); }
+function soundLabels() {
+  const fx = sfx.isMuted() ? '효과음 켜기 [M]' : '효과음 끄기 [M]', bg = sfx.isMusicMuted() ? '배경음악 켜기 [B]' : '배경음악 끄기 [B]';
+  $('btn-mute').textContent = $('btn-mute-t').textContent = fx; $('btn-music').textContent = $('btn-music-t').textContent = bg;
+}
+// 소리 설정은 다음 접속에도 유지
+function saveSound() { try { localStorage.setItem('bm_sound', JSON.stringify({ fx: sfx.isMuted(), bg: sfx.isMusicMuted() })); } catch { /* 저장 불가 환경 무시 */ } }
+try { const v = JSON.parse(localStorage.getItem('bm_sound') || '{}'); sfx.setMuted(!!v.fx); sfx.setMusicMuted(!!v.bg); } catch { /* 무시 */ }
 
 // ── 시작 · 종료
 const SAVE_KEY = 'blackmarket-v2-save';
@@ -441,7 +449,8 @@ function goTitle() {
 $('btn-menu').onclick = goTitle;
 $('btn-end-menu').onclick = goTitle;
 $('btn-resume').onclick = () => pause(false);
-$('btn-mute').onclick = toggleMute;
+$('btn-mute').onclick = () => toggleMute();
+$('btn-music').onclick = () => toggleMusic();
 $('quality').onchange = (e) => { const v = e.target.value; quality = { scale: Number(v), fps: v === '0.4' ? 30 : 60 }; document.body.classList.toggle('lowfx', v === '0.4'); office.setFpsCap(quality.fps); resize3d(); };
 // ── 타이틀 메뉴
 const MENU = [...document.querySelectorAll('#menu .mi')];
@@ -459,7 +468,9 @@ MENU.forEach((b, k) => { b.onmouseenter = () => menuSel(k); b.onclick = () => me
 $('poweroff').onclick = () => { document.body.classList.remove('off'); sfx.suspendAudio(false); };
 const inTitle = () => S.mode === 'title' && !$('title').classList.contains('hidden');
 $('quality-t').onchange = (e) => { $('quality').value = e.target.value; $('quality').onchange({ target: e.target }); };
-$('btn-mute-t').onclick = () => { toggleMute(); $('btn-mute-t').textContent = $('btn-mute').textContent; };
+$('btn-mute-t').onclick = () => toggleMute();
+$('btn-music-t').onclick = () => toggleMusic();
+soundLabels();
 $('btn-set-back').onclick = () => menuAct('settings');
 
 addEventListener('keydown', (e) => {
@@ -470,12 +481,14 @@ addEventListener('keydown', (e) => {
     else if (k === 'ArrowUp' || k === 'KeyW') { sfx.initAudio(); sfx.blip('buy'); menuSel(mi - 1); }
     else if (k === 'Enter' || k === 'Space') { if (!open && !(e.target && e.target.tagName === 'BUTTON' && e.target.closest('#t-set'))) { e.preventDefault(); menuAct(MENU[mi].dataset.act); } }
     else if (k === 'Escape' && open) menuAct('settings');
-    else if (k === 'KeyM') { toggleMute(); $('btn-mute-t').textContent = $('btn-mute').textContent; }
+    else if (k === 'KeyM') toggleMute();
+    else if (k === 'KeyB') toggleMusic();
     return;
   }
   const typing = e.target && e.target.tagName === 'INPUT';
   if (e.code === 'Escape') { if (!$('cmenu').classList.contains('hidden')) { closeMenu(); return; } pause(!S.paused); e.preventDefault(); }
   else if (e.code === 'KeyM' && !typing) toggleMute();
+  else if (e.code === 'KeyB' && !typing) toggleMusic();
   else if (e.code === 'Space' && !typing) { e.preventDefault(); toggleLook(); }
   else if (e.code === 'KeyE' && !typing) tryHide();
   else if (e.code === 'KeyC' && !typing) toggleCctv();

@@ -1,5 +1,5 @@
 // Web Audio 합성음 (외부 파일 없음). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
-let A = null, out = null, rev = null, WN = null, BN = null, muted = false;
+let A = null, out = null, fxOut = null, musicOut = null, rev = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false;
 const busCache = {};
 const ok = () => !!A;
 
@@ -9,14 +9,20 @@ function ensure() {
   if (!AC) return null;
   A = new AC();
   const comp = A.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
-  out = A.createGain(); out.gain.value = muted ? 0 : 0.8; out.connect(comp).connect(A.destination);
-  rev = A.createConvolver(); rev.buffer = ir(3.4, 2.4);
-  const rg = A.createGain(); rg.gain.value = 0.6; rev.connect(rg).connect(out);
+  out = A.createGain(); out.gain.value = 0.8; out.connect(comp).connect(A.destination);
+  // 효과음과 배경음악은 각자 출력·잔향을 따로 가져 따로 끌 수 있다
+  fxOut = A.createGain(); fxOut.gain.value = muted ? 0 : 1; fxOut.connect(out);
+  musicOut = A.createGain(); musicOut.gain.value = musicMuted ? 0 : 1; musicOut.connect(out);
+  const buf = ir(3.4, 2.4);
+  rev = A.createConvolver(); rev.buffer = buf; const rg = A.createGain(); rg.gain.value = 0.6; rev.connect(rg).connect(fxOut);
+  mrev = A.createConvolver(); mrev.buffer = buf; const mg = A.createGain(); mg.gain.value = 0.6; mrev.connect(mg).connect(musicOut);
   return A;
 }
 export function initAudio() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); }
 export const isMuted = () => muted;
-export function setMuted(v) { muted = v; if (out) out.gain.value = v ? 0 : 0.8; }
+export function setMuted(v) { muted = v; if (fxOut) fxOut.gain.value = v ? 0 : 1; }
+export const isMusicMuted = () => musicMuted;
+export function setMusicMuted(v) { musicMuted = v; if (musicOut) musicOut.gain.value = v ? 0 : 1; }
 export function suspendAudio(on) { if (A) (on ? A.suspend() : A.resume()); }
 
 // ── 재료
@@ -38,7 +44,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 function sfx(wet = 0.25) {
   const k = wet.toFixed(2); if (busCache[k]) return busCache[k];
-  const g = A.createGain(); g.connect(out);
+  const g = A.createGain(); g.connect(fxOut);
   if (wet) { const s = A.createGain(); s.gain.value = wet; g.connect(s).connect(rev); }
   return (busCache[k] = g);
 }
@@ -111,8 +117,8 @@ const TUNG = [['n', 0.03, 't'], ['v', 0.15, 'u'], ['v', 0.2, 'ng', 0.92], ['x', 
 // ── 배경음악: 하나만 재생, 바뀔 때 교차 페이드
 let bgm = null;
 function mkBgm(name, vol) {
-  const g = A.createGain(); g.gain.setValueAtTime(0.0001, now()); g.gain.exponentialRampToValueAtTime(vol * 2.6, now() + 2.5); g.connect(out);
-  const w = A.createGain(); w.gain.value = 0.5; g.connect(w).connect(rev);
+  const g = A.createGain(); g.gain.setValueAtTime(0.0001, now()); g.gain.exponentialRampToValueAtTime(vol * 2.6, now() + 2.5); g.connect(musicOut);
+  const w = A.createGain(); w.gain.value = 0.5; g.connect(w).connect(mrev);
   return { name, g, nodes: [], jobs: [] };
 }
 function stopBgm(b) {
