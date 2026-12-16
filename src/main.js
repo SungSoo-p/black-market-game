@@ -22,7 +22,7 @@ let sel = 'ORION', side = 'long', act = 'open', feedF = 'all', fillSeen = new We
 let quality = { scale: 1, fps: 60 };
 let lastUi = 0, lastTick = -1, forceChart = true, lastFrame = performance.now(), jumpT = 0, lastStage = 0;
 let timers = { drum: 2, knock: 3, step: 2 };
-let cctvSide = 'L', cctvFrom = 'office';
+let cctvSide = 'L', cctvFrom = 'office', peepSide = null; // peepSide: 문구멍으로 보고 있는 문('L'|'R'|null, 사무실 화면 안의 상태)
 const playing = () => S.mode !== 'title' && !S.ending;
 
 // ── 로그 · 토스트
@@ -48,8 +48,17 @@ function markFeed(k, alert) { if (feedF === 'all' || feedF === k) return; const 
 const toast = (t) => { $('status').textContent = t; $('h-toast').textContent = t; };
 
 // ── 모드 전환 (2D 거래 ↔ 3D 사무실 ↔ 은신)
+// 문구멍: 사무실에서 문을 클릭하면 렌즈 너머로 그쪽 복도를 본다. 클릭·ESC·SPACE·E·C로 나온다. 문이 열리면 저절로 빠진다.
+const OFFICE_HELP = '모니터 클릭 / SPACE: 거래 · 작은 모니터 클릭 / C: CCTV · 사물함 클릭 / E: 은신 · 문 클릭: 문구멍 · 마우스: 주변 보기';
+function setPeep(side) {
+  if (side && (S.mode !== 'office' || office.doorAngle(side) > 0.3)) return; // 손잡이 덜컥(약 0.05)은 열림이 아니다
+  if (side === peepSide) return;
+  peepSide = side; office.setPeep(side); sfx.typeKey(); // 문구멍 덮개 딸깍
+  $('h-help').textContent = side ? `문구멍 · ${side === 'L' ? '왼쪽' : '오른쪽'} 복도 — 클릭 / ESC: 돌아가기 · E: 은신` : OFFICE_HELP;
+}
 function setMode(m) {
   const prev = S.mode;
+  if (peepSide) { peepSide = null; office.setPeep(null); }
   if ((prev === 'trade' && m === 'office') || (prev === 'office' && m === 'trade')) { crtBurst(150); sfx.staticBurst(); }
   S.mode = m;
   if (m === 'cctv' && prev !== 'cctv') { crtBurst(150); sfx.staticBurst(); }
@@ -64,7 +73,7 @@ function setMode(m) {
   setBend();
   office.setCctv(m === 'cctv' ? cctvSide : null); setCamLabel();
   $('h-help').textContent = m === 'cctv' ? '1·2 / ←→: 카메라 전환 · C: CCTV 닫기 · SPACE: 거래 화면 · E: 은신'
-    : '모니터 클릭 / SPACE: 거래 · 작은 모니터 클릭 / C: CCTV · 사물함 클릭 / E: 은신 · 마우스: 주변 보기';
+    : OFFICE_HELP;
   if (showThree) { resize3d(); office.setHide(m === 'hide'); }
   if (m === 'trade') { forceChart = true; renderTrade(true); }
 }
@@ -585,7 +594,7 @@ function frame(now) {
     handle(advance(S, d)); if (!S.ending) { ambience(d); checkLiq(); }
     if (now - lastSave > 5000) { lastSave = now; saveGame(); }
   }
-  crtRisk(playing() ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && (S.mon.inside || S.mon.hunting || S.mon.lockerBurst) ? 22 : [0, 0, 15, 90][S.mon.pos])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가
+  crtRisk(playing() ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && (S.mon.inside || S.mon.hunting || S.mon.lockerBurst) ? 22 : peepSide ? [0, 0, 8, 28][S.mon.pos] : [0, 0, 15, 90][S.mon.pos])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가
   const m = S.mode;
   if (m === 'title') {
     const d = new Date(); office.setClock(d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60); // 타이틀: 실제 현재 시각
@@ -595,6 +604,7 @@ function frame(now) {
     if (S.paused) return;
     office.setClock(S.elapsedTime); // 게임 시각 (실제 1초 = 게임 1분): 00:00에 12시, 06:00에 6시
     office.setStage(S.mon.pos, S.mon.pos * 30); const blind = S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil; // CCTV 신호 끊김: 괴물이 화면에 안 잡힌다
+    if (peepSide) { office.setPeep(peepSide, blind); if (office.doorAngle(peepSide) > 0.3) setPeep(null); } // 문구멍도 복도 불이 꺼지면(신호 끊김) 괴물이 안 보인다. 문이 열리면 빠진다
     const mn = S.mon; office.setMonster(blind ? null : mn.side, blind ? 0 : mn.pos, mn.lockerBurst ? 'locker' : mn.burstAt ? 'burst' : mn.hunting ? 'hunt' : mn.inside ? 'inside' : mn.rattled ? 'rattle' : 'wait'); office.update(dt, now / 1000); office.render(now);
     if (now - lastUi > 250) { lastUi = now; renderHud(); }
   } else if (m === 'jumpscare') {
@@ -829,7 +839,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   const typing = e.target && e.target.tagName === 'INPUT';
-  if (e.code === 'Escape') { if (!$('cmenu').classList.contains('hidden')) { closeMenu(); return; } pause(!S.paused); e.preventDefault(); }
+  if (e.code === 'Escape') { if (!$('cmenu').classList.contains('hidden')) { closeMenu(); return; } if (peepSide && !S.paused) { setPeep(null); e.preventDefault(); return; } pause(!S.paused); e.preventDefault(); }
   else if (e.code === 'KeyM' && !typing) toggleMute();
   else if (e.code === 'KeyB' && !typing) toggleMusic();
   else if (e.code === 'Space' && !typing) { e.preventDefault(); toggleLook(); }
@@ -846,8 +856,10 @@ $('title').addEventListener('mousemove', (e) => office.look((e.clientX / innerWi
 $('gl').addEventListener('mousemove', (e) => office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
 $('gl').addEventListener('click', (e) => {
   if (S.paused || S.mode !== 'office') return;
+  if (peepSide) { setPeep(null); return; }
   const hit = office.pickAt(e.clientX, e.clientY);
-  if (hit === 'monitor') setMode('trade'); else if (hit === 'locker') tryHide(); else if (hit === 'cctv') toggleCctv();
+  if (hit === 'doorL' || hit === 'doorR') setPeep(hit[4]);
+  else if (hit === 'monitor') setMode('trade'); else if (hit === 'locker') tryHide(); else if (hit === 'cctv') toggleCctv();
 });
 
 buildList(); renderTrade(true); showBest();
@@ -860,4 +872,4 @@ MENU[1].classList.toggle('dim', !hasSave());
 let recSec = 0;
 setInterval(() => { if (inTitle()) { recSec++; $('rec-time').textContent = [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); } }, 1000);
 requestAnimationFrame(frame);
-window.__bm = { remapPointer, bendSrc, get state() { return S; }, get office() { return office; }, setMode, start, step: (n) => handle(advance(S, n)) }; // 디버그용
+window.__bm = { remapPointer, bendSrc, get state() { return S; }, get office() { return office; }, setMode, setPeep, start, step: (n) => handle(advance(S, n)) }; // 디버그용

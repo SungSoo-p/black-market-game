@@ -318,7 +318,7 @@ export function createOffice(canvas) {
       dm.add(boxGeo(0.03, 0.06, 0.006, 0), brassM, M(dir * 0.72, 0.9, zs * 0.028));                                     // 열쇠 구멍 판
     }
     for (const hy of [0.3, 1.1, 1.9]) dm.add(new THREE.CylinderGeometry(0.011, 0.011, 0.1, 6), brassM, M(dir * 0.005, hy, 0.03)); // 경첩
-    dm.build(pivot);
+    dm.build(pivot); pivot.traverse((c) => { c.userData.tag = 'door' + side; }); // 문 클릭 = 문구멍으로 복도 보기
     scene.add(pivot);
     doors[side] = { pivot, dir, angle: 0, target: 0, shake: 0 };
   }
@@ -413,7 +413,7 @@ export function createOffice(canvas) {
 
   // ── 상태
   let titleView = false, stage = 0, hiding = false, jumping = false, jumpT = 0, t = 0;
-  let cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0, huntT0 = 0, insideT0 = 0, jumpLocker = false; // cctv: null | 'L' | 'R'
+  let peep = null, peepDark = false, cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0, huntT0 = 0, insideT0 = 0, jumpLocker = false; // cctv: null | 'L' | 'R'
   let yaw = 0, pitch = 0, tyaw = 0, tpitch = 0;
   let fpsCap = 60, lastRender = 0;
   const monsterPos = new THREE.Vector3();
@@ -488,6 +488,11 @@ export function createOffice(canvas) {
       camera.position.copy(CAM_HOME); camera.lookAt(0, 1.9 * sc - 0.3 - 0.1, z);
       return;
     }
+    if (peep) { // 문구멍: 문 바로 바깥 눈높이에서 복도 끝을 본다(넓은 화각 + 셰이더 어안 렌즈). 살짝 숨 쉬듯 흔들린다
+      camera.position.set(DOOR_X[peep] + Math.sin(t * 0.7) * 0.004, 1.6 + Math.sin(t * 1.1) * 0.003, -4.1);
+      camera.lookAt(DOOR_X[peep], 1.45, -14);
+      return;
+    }
     if (cctv) { // CCTV: 복도 끝 천장에서 문 쪽을 내려다본다
       camera.position.set(DOOR_X[cctv], 2.45, -21.5);
       camera.lookAt(DOOR_X[cctv], 1.0, -5);
@@ -515,6 +520,10 @@ export function createOffice(canvas) {
     exitM.color.setScalar(e); washM.opacity = 0.1 * e;
     ambient.intensity = cctv ? 0.35 : 0.24;
     if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, -14); corridorLamp.intensity = 5; }
+    else if (peep) { // 문구멍: 누렇게 바랜 복도 형광등. 괴물이 가까우면 깜빡이고, 신호 끊김(peepDark) 동안은 꺼진다
+      corridorLamp.color.setHex(0xd9d2a8); corridorLamp.position.set(DOOR_X[peep], 2.6, -9);
+      corridorLamp.intensity = peepDark ? 0.15 : (monPos >= 2 && Math.random() < 0.08 ? 0.6 : 5 + Math.sin(t * 60) * 0.25);
+    }
     else { // 문 앞에 괴물이 서면 그쪽 문 주변이 붉게 깜빡인다
       corridorLamp.color.setHex(0xff3020);
       corridorLamp.position.set(DOOR_X[monSide] || 0, 2.0, -3.0);
@@ -555,17 +564,24 @@ export function createOffice(canvas) {
 
   // ── 사무실·CCTV 공포 색보정: 렌즈 왜곡·색수차·빛 번짐·탈색·필름 그레인·비네팅 (CCTV는 흑백 야간 카메라). 패스 1회.
   const gradeMat = new THREE.ShaderMaterial({
-    uniforms: { tDiffuse: { value: rt.texture }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, time: { value: 0 }, cctv: { value: 0 }, danger: { value: 0 } },
+    uniforms: { tDiffuse: { value: rt.texture }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, time: { value: 0 }, cctv: { value: 0 }, danger: { value: 0 }, peep: { value: 0 } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 px; uniform float time, cctv, danger; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 px; uniform float time, cctv, danger, peep; varying vec2 vUv;
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){
         vec2 c = vUv * 2.0 - 1.0; float r2 = dot(c, c);
         vec2 uv = c * (1.0 + mix(0.035, 0.08, cctv) * r2) * 0.5 + 0.5;            // 렌즈 왜곡 (CCTV 볼록 브라운관 0.08)
+        float pd = 0.0;
+        if (peep > 0.5) { // 문구멍: 화면 가운데 둥근 어안 렌즈. 밖은 문 안쪽의 어둠
+          float asp = px.y / px.x; vec2 q = c * vec2(asp, 1.0) / 0.88; pd = length(q);
+          if (pd > 1.0) { float rim = smoothstep(1.12, 1.0, pd) * 0.05; gl_FragColor = vec4(vec3(rim * 0.8, rim * 0.7, rim * 0.5), 1.0); return; }
+          vec2 s = q * (1.0 + 0.6 * pd * pd) * 0.42;                               // 가운데는 크게, 가장자리는 오므라든다
+          uv = vec2(0.5 + s.x / asp, 0.5 + s.y); r2 = pd * pd * 2.0;
+        }
         float line = floor(gl_FragCoord.y / 2.0), fr = floor(time * 24.0);
         uv.x += cctv * ((hash(vec2(line, fr)) - 0.5) * 0.0025 + step(0.985, hash(vec2(floor(gl_FragCoord.y / 18.0), fr))) * 0.012); // 영상 흔들림·찢김
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-        vec2 ca = c * 0.004 * r2 * (1.0 - cctv);
+        vec2 ca = (peep > 0.5 ? (uv - 0.5) * 0.02 * pd * pd : c * 0.004 * r2) * (1.0 - cctv); // 렌즈 가장자리 색 번짐
         vec3 col = vec3(texture2D(tDiffuse, uv + ca).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - ca).b);
         vec3 bl = vec3(0.0);                                                       // 밝은 곳 번짐 (형광등·모니터·눈)
         for (int i = 0; i < 8; i++) { float a = float(i) * 0.785; vec2 o = vec2(cos(a), sin(a)) * px * 9.0; bl += max(texture2D(tDiffuse, uv + o).rgb - 0.55, 0.0) + max(texture2D(tDiffuse, uv + o * 2.4).rgb - 0.55, 0.0); }
@@ -591,6 +607,7 @@ export function createOffice(canvas) {
           float pulse = 0.65 + 0.35 * sin(time * 6.0);
           g = mix(g, g * vec3(1.7, 0.35, 0.3) + vec3(0.05, 0.0, 0.0), danger * pulse * smoothstep(0.2, 1.5, r2)); // 위험: 가장자리 핏빛
           g *= mix(1.0, 0.2, smoothstep(0.45, 2.0, r2));                            // 비네팅
+          if (peep > 0.5) { g *= mix(1.0, 0.0, smoothstep(0.55, 1.0, pd)); g += vec3(0.035, 0.03, 0.02) * smoothstep(0.85, 0.99, pd) * smoothstep(1.0, 0.97, pd); } // 렌즈 테두리 어둠 + 유리 반사 띠
         }
         gl_FragColor = vec4(max(g, 0.0), 1.0);
       }`,
@@ -628,12 +645,14 @@ export function createOffice(canvas) {
     setMonster(side, pos, phase = 'wait') { monSide = side; monPos = pos; monPhase = phase; },
     setCctv(side) { cctv = side; setIR(!!side); camera.fov = side ? 70 : 65; camera.updateProjectionMatrix(); },
     setHide(v) { hiding = v; },
+    // 문구멍(side: 'L'|'R'|null). 화각을 넓혀 셰이더 어안 렌즈가 복도 전체를 담게 한다. dark: 복도 불 꺼짐(괴물이 안 보인다)
+    setPeep(side, dark = false) { if (side !== peep) { peep = side; camera.fov = side ? 100 : cctv ? 70 : 65; camera.updateProjectionMatrix(); } peepDark = dark; },
     setTitleView(v) { titleView = v; camera.fov = v ? 72 : 65; camera.updateProjectionMatrix(); },
     look(nx, ny) { tyaw = nx * 0.6; tpitch = -ny * 0.22; },
     knockDoor() { if (doors[monSide]) doors[monSide].shake = 0.5; },
     // 새 판 시작·메인 메뉴 복귀: 점프 스케어·은신·문·괴물 상태를 처음으로 되돌린다
     reset() {
-      jumping = false; jumpT = 0; hiding = false; cctv = null; monSide = null; monPos = 0; monPhase = 'wait'; burstT0 = 0; huntT0 = 0; insideT0 = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
+      jumping = false; jumpT = 0; hiding = false; peep = null; cctv = null; monSide = null; monPos = 0; monPhase = 'wait'; burstT0 = 0; huntT0 = 0; insideT0 = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
       monster.visible = false; monster.scale.set(1, 1, 1); monster.rotation.set(0, 0, 0); setIR(false);
       for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.fast = false; d.pivot.rotation.y = 0; }
       yaw = pitch = tyaw = tpitch = 0;
@@ -644,8 +663,8 @@ export function createOffice(canvas) {
       const r = canvas.getBoundingClientRect();
       ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
-      const hit = ray.intersectObjects([monitor, screen, locker, camMon, camScreen], false)[0];
-      return hit ? hit.object.userData.tag : null;
+      const hit = ray.intersectObjects([monitor, screen, locker, camMon, camScreen, doors.L.pivot, doors.R.pivot], true)[0];
+      return hit ? hit.object.userData.tag || null : null;
     },
     // 큰 CRT 화면: draw(g, w, h)가 축소판 거래 화면을 그린다(main.js drawMini)
     updateScreen(draw, color = '#00E676') {
@@ -674,8 +693,8 @@ export function createOffice(canvas) {
     render(now) {
       if (now - lastRender < 1000 / fpsCap - 1) return;
       lastRender = now;
-      const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && monPos >= 3 ? 1 : 0;
-      if (!cctv && !hiding && !jumping && now - feedT > (fpsCap > 30 ? 85 : 160)) { feedT = now; renderFeed(); }
+      const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && !peep && monPos >= 3 ? 1 : 0; u.peep.value = peep ? 1 : 0;
+      if (!cctv && !peep && !hiding && !jumping && now - feedT > (fpsCap > 30 ? 85 : 160)) { feedT = now; renderFeed(); }
       camScreen.material.uniforms.time.value = t;
       renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
       renderer.render(titleView ? postScene : gradeScene, postCam);
