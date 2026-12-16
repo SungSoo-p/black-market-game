@@ -210,7 +210,7 @@ export function createOffice(canvas) {
 
   // ── 상태
   let titleView = false, stage = 0, hiding = false, jumping = false, jumpT = 0, t = 0;
-  let cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0, huntT0 = 0, jumpLocker = false; // cctv: null | 'L' | 'R'
+  let cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0, huntT0 = 0, insideT0 = 0, jumpLocker = false; // cctv: null | 'L' | 'R'
   let yaw = 0, pitch = 0, tyaw = 0, tpitch = 0;
   let fpsCap = 60, lastRender = 0;
   const monsterPos = new THREE.Vector3();
@@ -218,20 +218,34 @@ export function createOffice(canvas) {
   function placeMonster() {
     let show = false;
     const sx = DOOR_X[monSide] || 0;
+    head.rotation.x = 0; // 사물함 앞에서 들여다볼 때만 상체를 숙인다(아래에서 다시 정함)
     if (jumping) show = true;
-    else if (hiding) { // 사물함 안: 문 앞까지 온 괴물이 사무실로 들어와 서성인다
-      // 사물함 틈(시야 좁음) 앞을 천천히 오가며 문 쪽을 노려본다: 틈 중심이 LOCKER_X-0.15 근처
+    else if (hiding) { // 사물함 안: 문 앞까지 온 괴물이 사무실로 들어와 사물함 바로 앞까지 다가온다 (환기구 틈 너머로만 보인다)
       show = monPos >= 3 && (monPhase === 'inside' || monPhase === 'hunt' || monPhase === 'locker');
       if (monPhase === 'hunt' || monPhase === 'locker') { // 들켰다: 문에서 사물함 앞까지 곧장 걸어와 멈춘다
         if (!huntT0) huntT0 = t;
         const k = Math.min(1, (t - huntT0) / 1.8), e = k * (2 - k);
         monsterPos.set(THREE.MathUtils.lerp(sx * 0.8, LOCKER_X, e), 0, THREE.MathUtils.lerp(-3.2, -2.75, e));
         monster.rotation.y = Math.PI + (1 - e) * Math.sign(sx) * 0.6;
-      } else {
-        huntT0 = 0;
-        monsterPos.set(LOCKER_X - 0.1 + Math.sin(t * 0.7) * 0.35, 0, -1.0 + Math.sin(t * 0.45) * 0.55); // 사물함 틈 앞 2~3m를 서성이며 뒤진다
-        monster.rotation.y = Math.PI + Math.sin(t * 1.3) * 0.3; // 사물함(카메라) 쪽을 바라본다
+      } else if (show) {
+        // 못 찾은 채 뒤진다: 문으로 들어와(옆에서 시야로 들어옴) → 사물함 바로 앞까지 다가와 → 환기구 틈에 얼굴을 바짝 대고 들여다본다
+        huntT0 = 0; if (!insideT0) insideT0 = t;
+        const u = t - insideT0, side = Math.sign(sx) || 1;
+        // 들어와 있는 시간은 짧다(1단계 ≈ 은신 6.5초 - 신호 4.5초 + 반응 시간). 그래서 1.1초 만에 틈 앞까지 온다.
+        // 상체를 숙이고(LEAN) 무릎을 굽혀(DIP) 얼굴 가운데(눈 1.73m ~ 입 1.33m)를 틈 높이(카메라 1.5m)에 맞춘다.
+        // 숙이면 얼굴이 약 0.4m 앞으로 나온다: 몸 PEER_Z = -2.25 → 얼굴은 틈에서 약 0.95m (눈부터 입까지 환기구 틈 안에 다 들어온다). 들이밀 때는 0.65m.
+        const p1x = LOCKER_X + side * 0.8, p1z = -1.8, PEER_Z = -2.25, LEAN = 0.25, DIP = 0.13;
+        let lean = 0.1, dip = 0;
+        if (u < 0.45) { const e = u / 0.45; monsterPos.set(THREE.MathUtils.lerp(sx * 0.8, p1x, e), 0, THREE.MathUtils.lerp(-3.2, p1z, e)); monster.rotation.y = Math.PI + side * 0.8 * (1 - e); }
+        else if (u < 1.1) { const k = (u - 0.45) / 0.65, e = k * k * (3 - 2 * k); monsterPos.set(THREE.MathUtils.lerp(p1x, LOCKER_X, e), 0, THREE.MathUtils.lerp(p1z, PEER_Z, e)); monster.rotation.y = Math.PI + side * 0.3 * (1 - e); lean = 0.1 + e * (LEAN - 0.1); dip = e * DIP; }
+        else { // 틈 앞에 멈춰 고개를 갸웃거리며 들여다본다. 가끔 확 들이밀었다가 물러난다
+          const v = u - 1.1, sniff = Math.max(0, Math.sin(v * 2.2 + 0.4)) ** 8;
+          monsterPos.set(LOCKER_X + Math.sin(v * 1.1) * 0.07, 0, PEER_Z - sniff * 0.25);
+          monster.rotation.y = Math.PI + Math.sin(v * 0.8) * 0.1; lean = LEAN + sniff * 0.1 + Math.sin(v * 2.6) * 0.025; dip = DIP + sniff * 0.05;
+        }
+        monsterPos.y = -dip; head.rotation.x = lean;
       }
+      if (!show || monPhase !== 'inside') insideT0 = 0;
     } else if (monPos > 0) { // 복도: 사무실에서는 벽·문에 가려지고, 문이 열리면 틈으로 보인다. CCTV로는 먼저 보인다.
       show = true; monsterPos.set(sx, 0, MON_Z[monPos]);
       if (monPos >= 3 && monPhase === 'burst') { // 철문을 박차고 사무실 안으로 달려든다
@@ -400,7 +414,7 @@ export function createOffice(canvas) {
     knockDoor() { if (doors[monSide]) doors[monSide].shake = 0.5; },
     // 새 판 시작·메인 메뉴 복귀: 점프 스케어·은신·문·괴물 상태를 처음으로 되돌린다
     reset() {
-      jumping = false; jumpT = 0; hiding = false; cctv = null; monSide = null; monPos = 0; monPhase = 'wait'; burstT0 = 0; huntT0 = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
+      jumping = false; jumpT = 0; hiding = false; cctv = null; monSide = null; monPos = 0; monPhase = 'wait'; burstT0 = 0; huntT0 = 0; insideT0 = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
       monster.visible = false; monster.scale.set(1, 1, 1); monster.rotation.set(0, 0, 0); setIR(false);
       for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.fast = false; d.pivot.rotation.y = 0; }
       yaw = pitch = tyaw = tpitch = 0;
