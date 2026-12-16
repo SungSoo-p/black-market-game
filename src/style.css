@@ -137,10 +137,12 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 @keyframes tvflick{0%,100%{filter:brightness(1)}41%{filter:brightness(1)}42%{filter:brightness(1.18)}43%{filter:brightness(.92)}44%{filter:brightness(1)}83%{filter:brightness(.94)}84%{filter:brightness(1.1)}85%{filter:brightness(1)}}
 #title *{text-shadow:-1px 0 rgba(255,0,60,.45),1px 0 rgba(0,200,255,.45)}
 /* 브라운관 베젤 + 볼록한 화면 모서리 (곡률은 모서리 마스크와 광택으로 표현) */
-.tv-frame{position:absolute;top:14px;right:14px;bottom:14px;left:14px;border-radius:46px/38px;pointer-events:none;z-index:3;
-  box-shadow:0 0 0 100vmax #000,inset 0 0 0 2px rgba(120,160,140,.18),inset 0 0 130px 30px rgba(0,0,0,.85);
-  background:radial-gradient(ellipse at 28% 14%,rgba(255,255,255,.08),transparent 42%)}
-.tv-left{position:relative;z-index:2;width:min(560px,50vw);height:100%;padding:5vh 4vw 5vh 5vw;display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.tv-frame{position:absolute;top:10px;right:10px;bottom:10px;left:10px;border-radius:12% / 18%;pointer-events:none;z-index:3;overflow:hidden;
+  box-shadow:0 0 0 100vmax #050606,0 0 0 6px #0c0e0d,0 0 0 9px rgba(110,120,112,.22),inset 0 0 0 2px rgba(120,160,140,.25),inset 0 0 120px 24px rgba(0,0,0,.85),inset 0 0 36px 5px rgba(0,0,0,.75);
+  background:radial-gradient(ellipse 60% 45% at 24% 12%,rgba(255,255,255,.16),rgba(255,255,255,.04) 45%,transparent 70%),radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(0,0,0,.35) 100%)}
+.tv-frame:after{content:"";position:absolute;left:0;right:0;top:-20%;height:18%;background:linear-gradient(to bottom,transparent,rgba(190,255,220,.07),transparent);animation:roll 7s linear infinite}
+@keyframes roll{to{transform:translateY(700%)}}
+.tv-left{position:relative;z-index:2;width:min(560px,50vw);height:100%;padding:7vh 4vw 6vh 7vw;display:flex;flex-direction:column;justify-content:space-between;gap:16px}
 .vcr{display:flex;gap:18px;font-family:ui-monospace,Consolas,monospace;font-size:15px;letter-spacing:.08em;margin-bottom:2.2vh}
 .rec{color:#ff4a4a;text-shadow:0 0 6px rgba(255,60,60,.7)}
 .rec i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:#ff3030;box-shadow:0 0 8px #f00;animation:recb 1s steps(2) infinite}
@@ -180,7 +182,8 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #title #best{margin:0;text-align:left;font-size:11px;color:#58806a}
 .keys{font-size:11px;color:#58806a;letter-spacing:.1em;font-family:ui-monospace,Consolas,monospace}
 #crt.title .crt-noise{opacity:.07;-webkit-mask-image:none;mask-image:none}
-#crt.title .crt-scan{background:repeating-linear-gradient(to bottom,rgba(0,0,0,.15) 0,rgba(0,0,0,.15) 1px,transparent 1px,transparent 3px)}
+#crt.title .crt-scan{background:repeating-linear-gradient(to bottom,rgba(0,0,0,.28) 0,rgba(0,0,0,.28) 1px,transparent 1px,transparent 3px)}
+#crt.title .crt-vig{background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.65) 100%)}
 @media (max-width:760px){.tv-left{width:92vw}}
 
 /* ───── 타이틀 글자 배럴 왜곡 / 전원 끄기 ───── */

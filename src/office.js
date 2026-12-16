@@ -272,15 +272,26 @@ export function createOffice(canvas) {
   const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), postScene = new THREE.Scene();
   postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { tDiffuse: { value: rt.texture }, k: { value: 0.09 } },
+    uniforms: { tDiffuse: { value: rt.texture }, k: { value: 0.13 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform float k; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float k; uniform vec2 px; varying vec2 vUv;
       void main(){
         vec2 c = vUv * 2.0 - 1.0; float r2 = dot(c, c);
         vec2 uv = c * (1.0 + k * r2) * 0.5 + 0.5;
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-        vec2 ca = c * 0.003 * r2;
-        gl_FragColor = vec4(texture2D(tDiffuse, uv + ca).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - ca).b, 1.0);
+        vec2 ca = c * 0.006 * r2;                                   // 가장자리 색수차
+        vec2 bl = vec2(px.x * 1.6, 0.0);                             // 가로 번짐(형광체 번짐)
+        vec3 col;
+        col.r = (texture2D(tDiffuse, uv + ca).r * 0.6 + texture2D(tDiffuse, uv + ca + bl).r * 0.2 + texture2D(tDiffuse, uv + ca - bl).r * 0.2);
+        col.g = (texture2D(tDiffuse, uv).g * 0.6 + texture2D(tDiffuse, uv + bl).g * 0.2 + texture2D(tDiffuse, uv - bl).g * 0.2);
+        col.b = (texture2D(tDiffuse, uv - ca).b * 0.6 + texture2D(tDiffuse, uv - ca + bl).b * 0.2 + texture2D(tDiffuse, uv - ca - bl).b * 0.2);
+        float lum = dot(col, vec3(0.3, 0.59, 0.11));
+        col += col * smoothstep(0.35, 0.9, lum) * 0.25;           // 밝은 곳은 살짝 번져 보이게
+        col *= mix(0.55, 1.0, smoothstep(1.5, 0.5, length(c)));  // 가장자리 어두워짐(유리 곡면)
+        float tri = mod(gl_FragCoord.x, 3.0);                      // RGB 형광체 마스크
+        col *= vec3(tri < 1.0 ? 1.0 : 0.86, tri >= 1.0 && tri < 2.0 ? 1.0 : 0.86, tri >= 2.0 ? 1.0 : 0.86);
+        float edge = smoothstep(0.0, 0.012, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
+        gl_FragColor = vec4(col * edge, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -291,6 +302,7 @@ export function createOffice(canvas) {
 
   return {
     setSize(w, h, scale) {
+      postScene.children[0].material.uniforms.px.value.set(1 / Math.round(w * scale), 1 / Math.round(h * scale));
       renderer.setSize(Math.round(w * scale), Math.round(h * scale), false);
       rt.setSize(Math.round(w * scale), Math.round(h * scale));
       camera.aspect = w / h; camera.updateProjectionMatrix();

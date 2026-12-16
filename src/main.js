@@ -11,7 +11,7 @@ const $ = (id) => document.getElementById(id);
 const fe = (n) => Math.round(n).toLocaleString('ko-KR');
 const SIDES = { buy, sell, short: shortOpen, cover: shortCover };
 const LABEL = { buy: '매수(롱)', sell: '매도(롱 청산)', short: '공매도(숏)', cover: '환매(숏 청산)' };
-const TEXT_BEND = 0.05; // 타이틀 글자 휨 정도 (배경 3D는 office.js의 k)
+const TEXT_BEND = 0.13; // 타이틀 글자 휨 정도 (배경 3D는 office.js의 k)
 
 let S = createState();
 let office = null;
