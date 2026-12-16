@@ -607,13 +607,13 @@ function frame(now) {
     const mn = S.mon; office.setMonster(blind ? null : mn.side, blind ? 0 : mn.pos, mn.lockerBurst ? 'locker' : mn.burstAt ? 'burst' : mn.hunting ? 'hunt' : mn.inside ? 'inside' : mn.rattled ? 'rattle' : 'wait'); office.update(dt, now / 1000); office.render(now);
     if (now - lastUi > 250) { lastUi = now; renderHud(); }
   } else if (m === 'jumpscare') {
-    const HIT = 0.95, hitNow = jumpT <= HIT && jumpT + dt > HIT; // 방망이가 내려치는 순간 (office.js JUMP_HIT)
+    const HIT = 1.15, hitNow = jumpT <= HIT && jumpT + dt > HIT; // 방망이가 내려치는 순간 (office.js JUMP_HIT)
     jumpT += dt; office.update(dt, now / 1000); office.render(now);
     if (hitNow) { sfx.lockerBurst(); crtShake(700); }
     const f = $('flash'); f.style.transition = 'none';
     if (jumpT > HIT) { f.style.background = '#000'; f.style.opacity = Math.min(1, 0.5 + (jumpT - HIT) * 0.6); } // 맞는 순간 눈앞이 반쯤 꺼지고 서서히 암전
     else f.style.opacity = Math.max(0, 1 - jumpT * 5);
-    if (jumpT > 2.2) { f.style.background = ''; f.style.opacity = 0; showEnding(); }
+    if (jumpT > 2.4) { f.style.background = ''; f.style.opacity = 0; showEnding(); }
   }
 }
 

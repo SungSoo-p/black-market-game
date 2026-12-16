@@ -500,14 +500,14 @@ export function createOffice(canvas) {
 
   // 점프스케어: 달려들며 방망이를 머리 위로 치켜들고(0~0.35초) → 한 번 더 젖혔다가(~0.8초) → 카메라를 향해 내려친다(0.8~0.95초).
   // 빈손은 앞으로 뻗어 붙잡으려 한다. 맞는 순간(0.95초) 시야가 기울며 흔들린다(main.js가 소리·암전).
-  const JUMP_HIT = 0.95;
+  const JUMP_HIT = 1.15;
   function jumpPose() {
     const j = jumpT, ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
     let bat, out;   // 방망이 팔: 머리 옆 대각선 위로 치켜들었다가(out = 바깥으로 벌림) 가운데로 비스듬히 내려친다
     if (j < 0.35) { const e = ease(j / 0.35); bat = -3.1 * e; out = 0.12 + 0.5 * e; }
     else if (j < 0.8) { bat = -3.1 - 0.3 * ease((j - 0.35) / 0.45); out = 0.62; }
-    else { const e = Math.min(1, (j - 0.8) / (JUMP_HIT - 0.8)); bat = -3.4 + 2.3 * e * e; out = 0.62 - 0.55 * e; }
-    setArms(bat, -1.35 - Math.sin(j * 9) * 0.08, j < 0.8 ? 0.3 : 0.05, out, 0.18);
+    else { const e = Math.min(1, (j - 0.8) / (JUMP_HIT - 0.8)), e2 = e * (0.4 + 0.6 * e); bat = -3.4 + 2.0 * e2; out = 0.62 - 1.25 * e; }   // 머리 위에서 화면 정면(카메라)으로 내려친다: 바깥→몸 안쪽으로 모이며 가운데를 가른다
+    setArms(bat, -1.35 - Math.sin(j * 9) * 0.08, j < 0.8 ? 0.3 : 0.3 - 0.9 * Math.min(1, (j - 0.8) / (JUMP_HIT - 0.8)), out, 0.18);
     head.rotation.x = j < 0.8 ? -0.12 : 0.15;   // 치켜들 때 고개를 젖히고, 내려칠 때 숙인다
   }
   function hitJolt() {
