@@ -71,7 +71,7 @@ export function shake(ms = 200) {
 export function titleMode(on) { root.classList.toggle('title', on); runNoise(on || level > 0 || burstUntil > 0); if (on) drawNoise(); }
 
 // 타이틀 글자용 배럴 왜곡: 3D 셰이더(k)와 같은 식으로 변위 맵을 만들어 SVG 필터에 넣는다. 화면 크기가 바뀔 때만 재생성.
-export function updateBarrelMap(k = 0.09) {
+export function updateBarrelMap(k = 0.09, fid = 'crt-barrel', mid = 'barrel-map') {
   const W = innerWidth, H = innerHeight, mw = 192, mh = Math.max(2, Math.round((mw * H) / W));
   const scale = 2 * k * 2 * Math.max(W, H) / 2 + 2; // 최대 변위의 2배
   const cv = document.createElement('canvas'); cv.width = mw; cv.height = mh;
@@ -84,7 +84,7 @@ export function updateBarrelMap(k = 0.09) {
     d[i + 2] = 0; d[i + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  const f = document.getElementById('crt-barrel'), m = document.getElementById('barrel-map');
+  const f = document.getElementById(fid), m = document.getElementById(mid);
   for (const el of [f, m]) { el.setAttribute('width', W); el.setAttribute('height', H); }
   m.setAttribute('href', cv.toDataURL());
   f.querySelector('feDisplacementMap').setAttribute('scale', scale.toFixed(1));

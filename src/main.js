@@ -14,6 +14,7 @@ let otype = 'market', hoverY = null, ordKey = ''; // 주문 방식 · 차트 십
 const SIDES = { buy, sell, short: shortOpen, cover: shortCover };
 const LABEL = { buy: '매수(롱)', sell: '매도(롱 청산)', short: '공매도(숏)', cover: '환매(숏 청산)' };
 const TEXT_BEND = 0.13; // 타이틀 글자 휨 정도 (배경 3D는 office.js의 k)
+const SCREEN_BEND = 0.08; // 거래 화면·CCTV 휨 정도 (SVG 필터 #crt-bend, CCTV 영상은 office.js 색보정 셰이더의 같은 값)
 
 let S = createState();
 let office = null;
@@ -694,13 +695,13 @@ $('poweroff').onclick = () => {
 };
 // 브라우저는 첫 클릭·키 입력 전에는 소리를 막는다. 어떤 입력이든 처음 들어오면 오디오를 깨운다.
 addEventListener('pointerdown', () => sfx.initAudio(), { once: true });
-// ── 볼록 화면(거래·CCTV): 타이틀과 같은 배럴 왜곡(SVG 필터 #crt-barrel, TEXT_BEND)과 브라운관 베젤. '매우 낮음' 화질에서는 끈다.
+// ── 볼록 화면(거래·CCTV): 타이틀보다 약한 배럴 왜곡(SVG 필터 #crt-bend, SCREEN_BEND)과 브라운관 베젤. '매우 낮음' 화질에서는 끈다.
 // 필터는 그림만 옮기고 클릭 판정은 원래 자리에 남으므로, 보이는 위치의 마우스 입력을 원래 요소 위치로 옮겨 다시 보낸다.
 function setBend() {
   const b = document.body.classList, on = !b.contains('lowfx');
   b.toggle('bent-trade', on && S.mode === 'trade'); b.toggle('bent-cctv', on && S.mode === 'cctv');
 }
-const bendK = () => (document.body.classList.contains('bent-trade') || document.body.classList.contains('bent-cctv') ? TEXT_BEND : 0);
+const bendK = () => (document.body.classList.contains('bent-trade') || document.body.classList.contains('bent-cctv') ? SCREEN_BEND : 0);
 function bendSrc(x, y, k) {   // crt.js updateBarrelMap과 같은 식: 화면 (x,y)에 보이는 것은 원래 (x+dx, y+dy)에 있다
   const W = innerWidth, H = innerHeight, cx = (x / W) * 2 - 1, cy = (y / H) * 2 - 1, r2 = cx * cx + cy * cy;
   return [x + (cx * k * r2 * W) / 2, y + (cy * k * r2 * H) / 2];
@@ -766,7 +767,7 @@ addEventListener('keydown', (e) => {
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit1' || e.code === 'ArrowLeft')) setCam('L');
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit2' || e.code === 'ArrowRight')) setCam('R');
 });
-addEventListener('resize', () => { updateBarrelMap(TEXT_BEND); if (S.mode === 'office' || S.mode === 'hide' || S.mode === 'cctv' || S.mode === 'title') resize3d(); forceChart = true; });
+addEventListener('resize', () => { updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map'); if (S.mode === 'office' || S.mode === 'hide' || S.mode === 'cctv' || S.mode === 'title') resize3d(); forceChart = true; });
 
 initCrt();
 office = createOffice($('gl'));
@@ -782,7 +783,7 @@ buildList(); renderTrade(true); showBest();
 office.setFpsCap(30);
 office.updateScreen(['TIME  00:00', 'ASSET 10,000,000', 'CASH  10,000,000', 'HIDE  READY']);
 setMode('title');
-updateBarrelMap(TEXT_BEND);
+updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map');
 MENU[1].classList.toggle('dim', !hasSave());
 // 사이트에 들어오면 꺼진 TV(body.off.boot) 시작 화면: 클릭(또는 Enter/Space)하면 켜지는 소리와 함께 켜지고 계약서가 나온다
 let recSec = 0;
