@@ -62,7 +62,7 @@ export function createMonster(T) {
   // 튀어나온 눈 + 붉은 눈가 + 작은 눈동자 + 반사광
   for (const s of [-1, 1]) {
     const x = s * 0.105;
-    up.add(sphere(0.066, 12, 8), eyeM, h(x, 1.855, 0.19, 0, 0, 0, 1, 0.85, 0.78));
+    up.add(sphere(0.066, 10, 6), eyeM, h(x, 1.855, 0.19, 0, 0, 0, 1, 0.85, 0.78));
     up.add(new THREE.TorusGeometry(0.07, 0.02, 5, 14), mouthM, h(x, 1.855, 0.21, 0, 0, 0, 1, 0.85, 1));
     up.add(sphere(0.026, 8, 6), pupilM, h(x - s * 0.004, 1.85, 0.245, 0, 0, 0, 0.55, 1.3, 0.5));
     up.add(sphere(0.007, 6, 4), hiM, h(x - s * 0.004 + 0.012, 1.864, 0.255));
@@ -73,7 +73,7 @@ export function createMonster(T) {
   up.add(sphere(0.046, 8, 6), limbM, h(0, 1.668, 0.24, 0, 0, 0, 1.2, 0.9, 0.9));
 
   // 비명 지르는 입: 어두운 입속 + 혀 + 입술 + 위·아래 이빨
-  up.add(sphere(0.1, 12, 8), mouthM, h(0, 1.5, 0.2, 0, 0, 0, 1.15, 1.05, 0.45));
+  up.add(sphere(0.1, 10, 6), mouthM, h(0, 1.5, 0.2, 0, 0, 0, 1.15, 1.05, 0.45));
   up.add(sphere(0.05, 8, 5), tongueM, h(0, 1.43, 0.215, 0, 0, 0, 1.3, 0.45, 0.8));
   up.add(new THREE.TorusGeometry(0.105, 0.024, 6, 16), lipM, h(0, 1.5, 0.222, 0, 0, 0, 1.15, 1.05, 1));
   // 이빨: 길이·기울기가 제각각인 쪼개진 나무 조각
@@ -90,7 +90,7 @@ export function createMonster(T) {
     const am = new Merger(), A = (geo, mat, m) => am.add(geo, mat, m);
     const cap = (a, b, r, seg = 6, c = 2) => { const { len, matrix } = limbMatrix(a, b); A(new THREE.CapsuleGeometry(r, len, c, seg), limbM, matrix); };
     const sh = V(0, 0, 0), el = V(s * 0.04, -0.32, 0.02), wr = V(s * 0.03, -0.6, 0.07);
-    cap(sh, el, 0.04); cap(el, wr, 0.035); A(sphere(0.045, 7, 5), limbM, M(el.x, el.y, el.z));
+    cap(sh, el, 0.04, 6, 1); cap(el, wr, 0.035, 6, 1); A(sphere(0.045, 7, 5), limbM, M(el.x, el.y, el.z));
     const mid = sh.clone().lerp(el, 0.55), tw = limbMatrix(mid, mid.clone().add(V(s * 0.06, -0.02, -0.05)));
     A(new THREE.ConeGeometry(0.014, tw.len, 5, 1), limbM, tw.matrix);                        // 팔에 부러진 잔가지
     if (s === 1) { // 방망이 쥔 주먹
@@ -100,16 +100,16 @@ export function createMonster(T) {
         const hcap = (a, b, r) => { const { len, matrix } = limbMatrix(a, b); H(new THREE.CapsuleGeometry(r, len, 1, 5), matrix); };
         const rAt = (y) => 0.03 + 0.05 * (0.06 - y) / 1.12;                                   // 그 높이의 손잡이 반지름
         const around = (y, deg, out) => { const t = deg * Math.PI / 180, R = rAt(y) + out; return V(R * Math.cos(t), y, R * Math.sin(t)); };
-        H(sphere(0.05, 8, 6), M(0.05, -0.035, -0.005, 0, 0, 0, 0.55, 1.25, 0.95));            // 손바닥·손등 덩어리
-        H(sphere(0.04, 7, 5), M(0.03, 0.03, 0, 0, 0, 0, 0.8, 0.8, 0.8));                     // 손목과 이어지는 부분
+        H(sphere(0.05, 7, 5), M(0.05, -0.035, -0.005, 0, 0, 0, 0.55, 1.25, 0.95));            // 손바닥·손등 덩어리
+        H(sphere(0.04, 6, 4), M(0.03, 0.03, 0, 0, 0, 0, 0.8, 0.8, 0.8));                     // 손목과 이어지는 부분
         [0.012, -0.018, -0.047, -0.074].forEach((y, i) => {                                    // 검지(위)~새끼(아래)
           const r = [0.0145, 0.015, 0.0145, 0.013][i], o = r * 0.9, end = [255, 265, 262, 250][i];
           const pts = [20, 95, 175, end].map((d) => around(y, d, o));                         // 너클 → 첫마디 → 가운데마디 → 끝마디
-          H(sphere(r * 1.25, 6, 4), M(pts[0].x, pts[0].y, pts[0].z));                           // 너클
-          for (let k = 0; k < 3; k++) { hcap(pts[k], pts[k + 1], r * (1 - k * 0.1)); if (k) H(sphere(r * 1.12, 6, 4), M(pts[k].x, pts[k].y, pts[k].z)); }
+          H(sphere(r * 1.25, 5, 3), M(pts[0].x, pts[0].y, pts[0].z));                           // 너클
+          for (let k = 0; k < 3; k++) hcap(pts[k], pts[k + 1], r * (1 - k * 0.1));   // 마디 사이 관절은 캡슐의 둥근 끝이 겹쳐 만든다
         });
         const tp = [V(0.055, 0.0, -0.045), around(0.03, -85, 0.016), around(0.03, -150, 0.015)];   // 엄지: 손바닥 뒤쪽에서 반대로 감아 검지 위를 누른다
-        hcap(tp[0], tp[1], 0.017); H(sphere(0.019, 6, 4), M(tp[1].x, tp[1].y, tp[1].z)); hcap(tp[1], tp[2], 0.015);
+        hcap(tp[0], tp[1], 0.017); hcap(tp[1], tp[2], 0.015);
         hm.build(grip);
       }
       const bm = new Merger();                                                                   // 방망이: 손잡이(위)→굵은 끝(아래)
@@ -119,7 +119,7 @@ export function createMonster(T) {
       bm.build(grip);
     } else { // 빈손: 축 늘어진 손가락
       const palm = V(wr.x, wr.y - 0.07, wr.z + 0.01);
-      A(sphere(0.07, 8, 6), limbM, M(palm.x, palm.y, palm.z, 0, 0, 0, 0.45, 1.15, 1));
+      A(sphere(0.07, 7, 5), limbM, M(palm.x, palm.y, palm.z, 0, 0, 0, 0.45, 1.15, 1));
       // 손가락: 마디 세 개(첫마디·가운데마디·끝마디)가 관절마다 손바닥 쪽으로 조금씩 더 굽는다. 관절은 옹이처럼 불룩하다
       const curlDir = V(-s, 0, 0);   // 손바닥이 향하는 쪽(몸 안쪽)으로 굽는다
       const finger = (base, dir, lens, r0, bends) => {
@@ -128,14 +128,13 @@ export function createMonster(T) {
           d = d.clone().add(curlDir.clone().multiplyScalar(Math.tan(bends[k]))).normalize();
           const q = p.clone().add(d.clone().multiplyScalar(len));
           cap(p, q, r, 5, 1);
-          if (k < lens.length - 1) A(sphere(r * 1.18, 6, 4), limbM, M(q.x, q.y, q.z));   // 관절 마디
           p = q; r *= 0.84;
         });
         const nail = limbMatrix(p, p.clone().add(d.multiplyScalar(0.018))); A(new THREE.ConeGeometry(r * 0.9, nail.len, 5, 1), limbM, nail.matrix); // 끝은 짧은 나무 손톱
       };
       [[-0.26, 0.9], [-0.08, 1.0], [0.1, 0.97], [0.28, 0.8]].forEach(([th, k], i) => {   // 검지~새끼: 가운데 손가락이 가장 길다
         const base = V(palm.x, palm.y - 0.065, palm.z - 0.036 + i * 0.024);
-        A(sphere(0.018, 6, 4), limbM, M(base.x, base.y, base.z));                               // 손등 관절(너클)
+        A(sphere(0.018, 5, 3), limbM, M(base.x, base.y, base.z));                               // 손등 관절(너클)
         finger(base, V(-s * 0.1, -1, th), [0.05 * k, 0.038 * k, 0.03 * k], 0.016, [0.12, 0.32, 0.38]);
       });
       finger(V(palm.x - s * 0.01, palm.y - 0.02, palm.z + 0.05), V(-s * 0.25, -0.55, 1), [0.045, 0.036], 0.018, [0.1, 0.35]);   // 엄지: 두 마디, 옆으로 벌어졌다가 손바닥 쪽으로 굽는다
@@ -151,7 +150,7 @@ export function createMonster(T) {
   // 다리 (가늘고 무릎이 살짝 굽음) + 발
   for (const s of [-1, 1]) {
     const hip = V(s * 0.12, 1.0, 0), knee = V(s * 0.15, 0.55, 0.07), ank = V(s * 0.13, 0.09, 0);
-    limb(low, hip, knee, 0.05); limb(low, knee, ank, 0.042);
+    limb(low, hip, knee, 0.05, 6, 1); limb(low, knee, ank, 0.042, 6, 1);
     low.add(sphere(0.05, 7, 5), limbM, M(knee.x, knee.y, knee.z));
     const mid = knee.clone().lerp(ank, 0.4); twig(low, mid, mid.clone().add(V(s * 0.07, 0.03, 0.02)), 0.016); // 정강이 잔가지
     low.add(sphere(0.07, 8, 5), limbM, M(s * 0.13, 0.045, 0.07, 0, 0, 0, 0.9, 0.5, 1.6));
