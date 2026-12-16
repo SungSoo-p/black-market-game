@@ -14,7 +14,6 @@ let otype = 'market', hoverY = null, ordKey = ''; // 주문 방식 · 차트 십
 const SIDES = { buy, sell, short: shortOpen, cover: shortCover };
 const LABEL = { buy: '매수(롱)', sell: '매도(롱 청산)', short: '공매도(숏)', cover: '환매(숏 청산)' };
 const TEXT_BEND = 0.13; // 타이틀 글자 휨 정도 (배경 3D는 office.js의 k)
-const SCREEN_BEND = 0.08; // 거래 화면·CCTV 휨 정도 (SVG 필터 #crt-bend, CCTV 영상은 office.js 색보정 셰이더의 같은 값)
 
 let S = createState();
 let office = null;
@@ -746,35 +745,12 @@ $('poweroff').onclick = () => {
 };
 // 브라우저는 첫 클릭·키 입력 전에는 소리를 막는다. 어떤 입력이든 처음 들어오면 오디오를 깨운다.
 addEventListener('pointerdown', () => sfx.initAudio(), { once: true });
-// ── 볼록 화면(거래·CCTV): 타이틀보다 약한 배럴 왜곡(SVG 필터 #crt-bend, SCREEN_BEND)과 브라운관 베젤. '매우 낮음' 화질에서는 끈다.
-// 필터는 그림만 옮기고 클릭 판정은 원래 자리에 남으므로, 보이는 위치의 마우스 입력을 원래 요소 위치로 옮겨 다시 보낸다.
+// ── 볼록 화면(거래·CCTV): 브라운관 베젤을 씌운다. 글자는 휘지 않는다(SVG 필터로 휘면 작은 글자가 1픽셀씩 끊겨 읽기 어렵다).
+// CCTV 영상 자체는 office.js 셰이더가 부드럽게 휜다. '매우 낮음' 화질에서는 끈다.
 function setBend() {
   const b = document.body.classList, on = !b.contains('lowfx');
   b.toggle('bent-trade', on && S.mode === 'trade'); b.toggle('bent-cctv', on && S.mode === 'cctv');
 }
-const bendK = () => (document.body.classList.contains('bent-trade') || document.body.classList.contains('bent-cctv') ? SCREEN_BEND : 0);
-function bendSrc(x, y, k) {   // crt.js updateBarrelMap과 같은 식: 화면 (x,y)에 보이는 것은 원래 (x+dx, y+dy)에 있다
-  const W = innerWidth, H = innerHeight, cx = (x / W) * 2 - 1, cy = (y / H) * 2 - 1, r2 = cx * cx + cy * cy;
-  return [x + (cx * k * r2 * W) / 2, y + (cy * k * r2 * H) / 2];
-}
-function remapPointer(e) {
-  const k = bendK();
-  if (!k || (e.target && e.target.closest && e.target.closest('.overlay, #poweroff'))) return false; // 위에 뜬 창(일시정지·엔딩 등)은 휘지 않는다
-  const [sx, sy] = bendSrc(e.clientX, e.clientY, k), t = document.elementFromPoint(sx, sy);
-  if (t && !t.closest('#trade, #cctv')) return false;
-  e.stopImmediatePropagation(); if (e.cancelable && e.type !== 'pointermove' && e.type !== 'mousemove') e.preventDefault();
-  if (!t) return true;
-  const init = { bubbles: true, cancelable: true, composed: true, view: window, clientX: sx, clientY: sy, screenX: e.screenX, screenY: e.screenY, button: e.button, buttons: e.buttons, detail: e.detail,
-    ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey };
-  if (typeof PointerEvent !== 'undefined' && e instanceof PointerEvent) Object.assign(init, { pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary });
-  if (e.type === 'pointerdown') {   // 기본 동작을 막았으니 포커스는 직접: 입력칸이면 포커스, 아니면 입력칸에서 빠져나온다
-    if (t.matches('input, select, textarea')) t.focus(); else if (document.activeElement && document.activeElement.matches('input, textarea')) document.activeElement.blur();
-  }
-  t.dispatchEvent(new e.constructor(e.type, init));
-  return true;
-}
-for (const type of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu'])
-  addEventListener(type, (e) => { if (e.isTrusted) remapPointer(e); }, { capture: true });
 addEventListener('keydown', () => sfx.initAudio(), { once: true });
 const inTitle = () => S.mode === 'title' && !$('title').classList.contains('hidden');
 $('quality-t').onchange = (e) => { $('quality').value = e.target.value; $('quality').onchange({ target: e.target }); };
@@ -818,7 +794,7 @@ addEventListener('keydown', (e) => {
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit1' || e.code === 'ArrowLeft')) setCam('L');
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit2' || e.code === 'ArrowRight')) setCam('R');
 });
-addEventListener('resize', () => { updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map'); if (S.mode === 'office' || S.mode === 'hide' || S.mode === 'cctv' || S.mode === 'title') resize3d(); forceChart = true; });
+addEventListener('resize', () => { updateBarrelMap(TEXT_BEND); if (S.mode === 'office' || S.mode === 'hide' || S.mode === 'cctv' || S.mode === 'title') resize3d(); forceChart = true; });
 
 initCrt();
 office = createOffice($('gl'));
@@ -834,10 +810,10 @@ buildList(); renderTrade(true); showBest();
 office.setFpsCap(30);
 office.updateScreen(drawMini);
 setMode('title');
-updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map');
+updateBarrelMap(TEXT_BEND);
 MENU[1].classList.toggle('dim', !hasSave());
 // 사이트에 들어오면 꺼진 TV(body.off.boot) 시작 화면: 클릭(또는 Enter/Space)하면 켜지는 소리와 함께 켜지고 계약서가 나온다
 let recSec = 0;
 setInterval(() => { if (inTitle()) { recSec++; $('rec-time').textContent = [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); } }, 1000);
 requestAnimationFrame(frame);
-window.__bm = { remapPointer, bendSrc, get state() { return S; }, get office() { return office; }, setMode, start, step: (n) => handle(advance(S, n)) }; // 디버그용
+window.__bm = { get state() { return S; }, get office() { return office; }, setMode, start, step: (n) => handle(advance(S, n)) }; // 디버그용

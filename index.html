@@ -12,10 +12,6 @@
     <feImage id="barrel-map" x="0" y="0" width="1280" height="720" preserveAspectRatio="none" result="map" />
     <feDisplacementMap in="SourceGraphic" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" />
   </filter>
-  <filter id="crt-bend" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB" x="0" y="0" width="1280" height="720">
-    <feImage id="bend-map" x="0" y="0" width="1280" height="720" preserveAspectRatio="none" result="map" />
-    <feDisplacementMap in="SourceGraphic" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" />
-  </filter>
 </svg>
 <div id="poweroff"><p><span class="po-off">전원이 꺼졌습니다</span><span class="po-boot po-t">BLACK MARKET</span><span class="po-boot po-s">괴물의 비밀</span><br><small class="po-off">클릭하면 다시 켜집니다</small><small class="po-boot">클릭 시 시작됩니다</small></p></div>
 <div id="app">
@@ -97,6 +93,34 @@
   <div id="title" class="overlay">
     <div class="tv-frame"></div>
     <div class="tv-ui">
+    <div class="tv-left">
+      <div class="tv-top">
+        <div class="vcr"><span class="rec"><i></i>REC <b id="rec-time">00:00:00</b></span><span class="ch">VCR CH 03</span></div>
+        <h1 class="t-main">BLACK MARKET</h1>
+        <h2 class="t-sub" data-t="괴물의 비밀">괴물의 비밀</h2>
+        <ul id="menu">
+          <li><button id="btn-start" class="mi sel" data-act="start"><span class="ar">▶</span>게임 시작</button></li>
+          <li><button class="mi dim" data-act="continue"><span class="ar">▶</span>이어하기</button></li>
+          <li><button class="mi" data-act="story"><span class="ar">▶</span>스토리</button></li>
+          <li><button class="mi" data-act="settings"><span class="ar">▶</span>설정</button></li>
+          <li><button class="mi" data-act="quit"><span class="ar">▶</span>종료</button></li>
+        </ul>
+        <div id="t-set" class="hidden">
+          <label>화질
+            <select id="quality-t"><option value="1">보통 (100%)</option><option value="0.6">낮음 (60%)</option><option value="0.4">매우 낮음 (40%)</option></select>
+          </label>
+          <button id="btn-mute-t" class="mi2">효과음 끄기 [M]</button>
+          <button id="btn-music-t" class="mi2">배경음악 끄기 [B]</button>
+          <button id="btn-set-back" class="mi2">뒤로</button>
+        </div>
+        <div id="t-msg"></div>
+      </div>
+      <div class="tv-bottom">
+        <div id="best"></div>
+        <div class="keys">↑↓ 선택 · ENTER 확인</div>
+      </div>
+    </div></div>
+    <!-- 작은 글씨 패널(공지·계약서·스테이지 선택)은 배럴 필터 밖에 둔다: 휘면 글자가 1픽셀씩 끊겨 읽기 어렵다 -->
     <div class="notice">
       <div class="nh">[ SYSTEM NOTICE ]</div>
       <ul><li>새벽 00:00 ~ 06:00</li><li>목표: 현금 2,000만 원 달성 후 생존</li><li>'퉁퉁퉁사후르'가 무작위로 복도에 나타납니다</li><li>CCTV(C)로 접근을 미리 확인하세요</li><li>문 앞까지 오면 사물함(E)에 은신</li></ul>
@@ -126,33 +150,6 @@
       <div id="st-list"></div>
       <button id="btn-st-back" class="mi2">뒤로 [ESC]</button>
     </div>
-    <div class="tv-left">
-      <div class="tv-top">
-        <div class="vcr"><span class="rec"><i></i>REC <b id="rec-time">00:00:00</b></span><span class="ch">VCR CH 03</span></div>
-        <h1 class="t-main">BLACK MARKET</h1>
-        <h2 class="t-sub" data-t="괴물의 비밀">괴물의 비밀</h2>
-        <ul id="menu">
-          <li><button id="btn-start" class="mi sel" data-act="start"><span class="ar">▶</span>게임 시작</button></li>
-          <li><button class="mi dim" data-act="continue"><span class="ar">▶</span>이어하기</button></li>
-          <li><button class="mi" data-act="story"><span class="ar">▶</span>스토리</button></li>
-          <li><button class="mi" data-act="settings"><span class="ar">▶</span>설정</button></li>
-          <li><button class="mi" data-act="quit"><span class="ar">▶</span>종료</button></li>
-        </ul>
-        <div id="t-set" class="hidden">
-          <label>화질
-            <select id="quality-t"><option value="1">보통 (100%)</option><option value="0.6">낮음 (60%)</option><option value="0.4">매우 낮음 (40%)</option></select>
-          </label>
-          <button id="btn-mute-t" class="mi2">효과음 끄기 [M]</button>
-          <button id="btn-music-t" class="mi2">배경음악 끄기 [B]</button>
-          <button id="btn-set-back" class="mi2">뒤로</button>
-        </div>
-        <div id="t-msg"></div>
-      </div>
-      <div class="tv-bottom">
-        <div id="best"></div>
-        <div class="keys">↑↓ 선택 · ENTER 확인</div>
-      </div>
-    </div></div>
   </div>
   <div id="pause" class="overlay hidden">
     <div class="card small">

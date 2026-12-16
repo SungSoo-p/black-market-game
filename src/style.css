@@ -265,8 +265,8 @@ body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
 @keyframes tvon{0%{transform:scale(0,.006);filter:brightness(6)}12%{transform:scale(.08,.006);filter:brightness(7)}32%{transform:scale(1,.006);filter:brightness(5)}55%{transform:scale(1,1.035);filter:brightness(2.4) contrast(1.5)}68%{transform:scale(1,.985);filter:brightness(.7)}78%{transform:scale(1,1.005);filter:brightness(1.6)}88%{filter:brightness(.9)}100%{transform:scale(1,1);filter:brightness(1)}}
 
 /* 시스템 공지: 타이틀 우측 상단 */
-.tv-ui .notice{position:absolute;top:6vh;right:6vw;max-width:340px;z-index:3}
-@media (max-width:760px){.tv-ui .notice{top:2vh;right:3vw;max-width:60vw}}
+#title .notice{position:absolute;top:6vh;right:6vw;max-width:340px;z-index:2}
+@media (max-width:760px){#title .notice{top:2vh;right:3vw;max-width:60vw}}
 
 /* CCTV */
 /* CCTV 색감은 office.js 셰이더가 처리 */
@@ -303,13 +303,13 @@ body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
 @keyframes scanroll{from{background-position:0 120%,0 0}to{background-position:0 -120%,0 0}}
 @keyframes termflick{0%,100%{opacity:1}43%{opacity:1}44%{opacity:.55}45%{opacity:1}46%{opacity:.7}47%{opacity:1}81%{opacity:.85}82%{opacity:1}}
 #trade{animation:dim 11s infinite}
-/* 볼록 화면: 거래 화면은 기존 깜빡임(dim)과 필터를 함께 쓰므로 배럴 필터를 앞에 붙인 dimb로 바꾼다 */
-body.bent-trade #trade{filter:url(#crt-bend) brightness(.92) contrast(1.05);animation-name:dimb}
-@keyframes dimb{0%,100%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}60%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}61%{filter:url(#crt-bend) brightness(.6) contrast(1.15)}62%{filter:url(#crt-bend) brightness(.95)}63%{filter:url(#crt-bend) brightness(.7)}64%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}}
-body.bent-cctv #cctv,body.bent-cctv #hud{filter:url(#crt-bend)}
-body.bent-cctv #hud{bottom:0}   /* 필터가 걸리면 #hud가 고정 위치 자식(#h-help)의 기준 상자가 되므로 화면 전체로 늘린다 */
+/* 볼록 화면(거래·CCTV): 글자는 휘지 않고(필터로 휘면 글자가 깨진다) 둥근 브라운관 베젤로 감싼다. 내용은 베젤 모서리에 가리지 않게 안쪽으로 들인다. */
+body.bent-trade #trade{top:22px;bottom:22px;left:30px;right:30px}
+body.bent-cctv #hud{padding:30px 42px}
+body.bent-cctv #h-help{bottom:28px}
+body.bent-cctv #cctv .cc-top{top:76px;left:44px;right:44px}
 #bezel{position:fixed;z-index:15;display:none}
-body.bent-trade #bezel,body.bent-cctv #bezel{display:block}
+body.bent-trade #bezel,body.bent-cctv #bezel{display:block;border-radius:4% / 6%}
 body.bent-trade #bezel{box-shadow:0 0 0 100vmax #050606,0 0 0 6px #0c0e0d,0 0 0 9px rgba(110,120,112,.22),inset 0 0 0 2px rgba(120,160,140,.25),inset 0 0 60px 10px rgba(0,0,0,.7)}
 body.bent-trade #bezel:after{display:none}
 @keyframes dim{0%,100%{filter:brightness(.92) contrast(1.05)}60%{filter:brightness(.92) contrast(1.05)}61%{filter:brightness(.6) contrast(1.15)}62%{filter:brightness(.95)}63%{filter:brightness(.7)}64%{filter:brightness(.92) contrast(1.05)}}

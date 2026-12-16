@@ -70,10 +70,13 @@ export function shake(ms = 200) {
 // 타이틀 화면: 약한 상시 노이즈
 export function titleMode(on) { root.classList.toggle('title', on); runNoise(on || level > 0 || burstUntil > 0); if (on) drawNoise(); }
 
-// 타이틀 글자용 배럴 왜곡: 3D 셰이더(k)와 같은 식으로 변위 맵을 만들어 SVG 필터에 넣는다. 화면 크기가 바뀔 때만 재생성.
+// 배럴 왜곡(볼록 화면): 3D 셰이더(k)와 같은 식으로 변위 맵을 만들어 SVG 필터에 넣는다. 화면 크기가 바뀔 때만 재생성.
+// 글자가 깨지지 않게: 맵은 실제 화면 픽셀 해상도로 만들고(작은 맵을 늘리면 칸마다 변위가 계단처럼 튀어 글자가 끊긴다),
+// 8비트 값의 범위는 베젤 안쪽(r² ≤ 1.3)에서 실제로 쓰는 최대 변위에만 맞춰 한 단계를 1픽셀보다 작게 한다.
 export function updateBarrelMap(k = 0.09, fid = 'crt-barrel', mid = 'barrel-map') {
-  const W = innerWidth, H = innerHeight, mw = 192, mh = Math.max(2, Math.round((mw * H) / W));
-  const scale = 2 * k * 2 * Math.max(W, H) / 2 + 2; // 최대 변위의 2배
+  const W = innerWidth, H = innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const mw = Math.max(2, Math.round(W * dpr)), mh = Math.max(2, Math.round(H * dpr));
+  const R2 = 1.3, scale = 2 * k * R2 * Math.max(W, H) / 2 + 2; // 쓰는 최대 변위의 2배 (베젤에 가려지는 모서리는 잘라 낸다)
   const cv = document.createElement('canvas'); cv.width = mw; cv.height = mh;
   const g = cv.getContext('2d'), img = g.createImageData(mw, mh), d = img.data;
   for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
