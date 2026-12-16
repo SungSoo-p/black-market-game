@@ -486,7 +486,7 @@ export function createOffice(canvas) {
       monster.rotation.z = Math.sin(t * 1.7) * 0.04;
       head.rotation.z = Math.sin(t * 2.3) * 0.05;
       const sw = Math.sin(swingPh) * swing;
-      setArms(-sw, sw, -0.55 - sw * 0.4);   // 방망이 든 팔과 빈손이 엇갈려 앞뒤로 흔들린다. 방망이는 손끝에서 늘어져 따라 흔들린다
+      setArms(-sw, sw, -0.95 - sw * 0.3);   // 방망이 든 팔과 빈손이 엇갈려 앞뒤로 흔들린다. 방망이는 손끝에서 늘어져 따라 흔들린다
     }
     // 문 앞에 온 쪽 문은 시간이 지나면 조금씩 열린다
     // 문: 손잡이 덜컥(흔들림·살짝 열림) → 들어옴(열림) / 철문 벌컥(활짝, 빠르게)

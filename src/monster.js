@@ -97,9 +97,9 @@ export function createMonster(T) {
       A(sphere(0.062, 8, 6), limbM, M(wr.x, wr.y - 0.05, wr.z + 0.01, 0, 0, 0, 1, 1.15, 1));
       grip.position.set(wr.x, wr.y - 0.05, wr.z + 0.01); pivot.add(grip);
       const bm = new Merger();                                                                   // 방망이: 손잡이(위)→굵은 끝(아래)
-      bm.add(new THREE.CylinderGeometry(0.022, 0.05, 0.86, 8, 1), batM, M(0, -0.37, 0));
-      bm.add(new THREE.CylinderGeometry(0.032, 0.032, 0.02, 8), batM, M(0, 0.07, 0));          // 손잡이 끝 마개
-      bm.add(sphere(0.05, 8, 4), batM, M(0, -0.8, 0, 0, 0, 0, 1, 0.45, 1));                       // 둥근 끝
+      bm.add(new THREE.CylinderGeometry(0.03, 0.08, 1.12, 8, 1), batM, M(0, -0.5, 0));
+      bm.add(new THREE.CylinderGeometry(0.044, 0.044, 0.025, 8), batM, M(0, 0.07, 0));          // 손잡이 끝 마개
+      bm.add(sphere(0.08, 8, 4), batM, M(0, -1.06, 0, 0, 0, 0, 1, 0.45, 1));                       // 둥근 끝
       bm.build(grip);
     } else { // 빈손: 축 늘어진 손가락
       const palm = V(wr.x, wr.y - 0.07, wr.z + 0.01);
@@ -115,7 +115,7 @@ export function createMonster(T) {
     am.build(pivot); arms[s === 1 ? 'bat' : 'free'] = pivot;
   }
   // 팔 자세: bat/free = 어깨 앞뒤 각도(rotation.x), g = 방망이 각도(팔 기준, 음수면 앞으로 기운다), spread = 겨드랑이 벌림
-  const setArms = (bat, free, g = -0.55, spread = 0.12, spreadFree = spread) => {
+  const setArms = (bat, free, g = -0.95, spread = 0.12, spreadFree = spread) => {
     arms.bat.rotation.set(bat, 0, spread); arms.free.rotation.set(free, 0, -spreadFree); grip.rotation.x = g;
   };
   setArms(0, 0);
