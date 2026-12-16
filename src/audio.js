@@ -233,7 +233,16 @@ export const drag = guard(() => {
   s.connect(f).connect(g).connect(sfx(0.4)); s.start(t); s.stop(tt + 0.3);
   wood(0.9, 0.4, 0.7, { wet: 0.4 }); wood(2.0, 0.35, 0.75, { wet: 0.4 });
 });
-export const step = guard((v = 1) => { wood(0, 0.15 + 0.6 * v, 0.55, { wet: 0.55 }); N(0.05, 0.25, 0.12 * v, { brown: true, type: 'lowpass', f: 600, wet: 0.5 }); });
+export const step = guard((v = 1) => {   // 무거운 발걸음 한 번: 뒤꿈치 쿵 + 굽 딱 → 앞꿈치 → 바닥 쓸림. 멀수록(v 작을수록) 먹먹하고 울림이 큼
+  const k = 0.2 + 0.8 * v, w = 0.65 - 0.3 * v, lp = 350 + 1500 * v, p = rnd(0.9, 1.1), t2 = rnd(0.07, 0.11);
+  O('sine', 95 * p, 0, 0.13, 0.8 * k, { to: 50, glide: 0.1, wet: w });
+  N(0, 0.07, 0.5 * k, { brown: true, type: 'lowpass', f: lp * 0.6, wet: w });
+  N(0.004, 0.03, 0.3 * k, { f: 600 * p, q: 1.5, wet: w });
+  O('sine', 120 * p, t2, 0.06, 0.25 * k, { to: 70, wet: w });
+  N(t2, 0.06, 0.22 * k, { brown: true, type: 'lowpass', f: lp * 0.5, wet: w });
+  N(t2 + 0.02, rnd(0.08, 0.14), 0.07 * k, { f: Math.min(lp * 1.4, 2500), q: 0.8, a: 0.02, wet: w });
+  if (Math.random() < 0.2 * v) O('sawtooth', rnd(200, 260), 0.05, 0.25, 0.012 * k, { to: rnd(150, 190), bp: 700, q: 14, wet: w });   // 가끔 바닥 삐걱
+});
 export const knock = guard(() => {   // 나무 문을 주먹으로 쿵쿵쿵: 묵직한 저음 + 문판 울림 + 손마디 딱
   const gap = rnd(0.17, 0.22), times = Math.random() < 0.3 ? [0, gap, gap * 2.3] : [0, gap, gap * 2];
   times.forEach((t, i) => {
