@@ -14,7 +14,7 @@ const MON_Z = [0, -17, -10, -4.7];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);               // 괴물 단계별 복도 위치 (1 복도 끝, 2 문 근처, 3 문 앞)
 
 export function createOffice(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'low-power' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
   renderer.setPixelRatio(1);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; // 영화 같은 명암 (후처리 패스 아님)
   const scene = new THREE.Scene();
@@ -139,7 +139,7 @@ export function createOffice(canvas) {
   const glow = (color, x, y, z, s, o) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), color, opacity: o, ...add(true) })); sp.position.set(x, y, z); sp.scale.set(s, s * 0.6, 1); scene.add(sp); return sp; };
   const cone = (color, x, y, z, r, h, o) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 20, 1, true), new THREE.MeshBasicMaterial({ map: beam(), color, opacity: o, side: THREE.DoubleSide, ...add(true) })); c.position.set(x, y, z); scene.add(c); return c; };
   const lampGlow = glow(0xd8f0e6, 0, 2.86, -1, 2.4, 0.3), lampCone = cone(0xcfe8dc, 0, 1.5, -1, 1.7, 2.9, 0.022);
-  for (const cx of [-3, 3]) { glow(0x9fe8cf, cx, 2.68, -14, 1.6, 0.55); cone(0x9fe8cf, cx, 1.35, -14, 1.0, 2.75, 0.06); }
+  for (const cx of [-3, 3]) { glow(0x9fe8cf, cx, 2.68, -14, 1.6, 0.3); cone(0x9fe8cf, cx, 1.35, -14, 1.0, 2.75, 0.03); }
 
   // ── 떠다니는 먼지
   const dustN = 260, dp = new Float32Array(dustN * 3);
@@ -258,8 +258,8 @@ export function createOffice(canvas) {
     if (stage >= 1) k = Math.random() < 0.04 * stage ? 0.12 : 1 - stage * 0.12; // 괴물이 가까울수록 형광등이 깜빡인다
     lamp.intensity = 20 * k; tubeM.emissiveIntensity = 2.2 * k;
     lampGlow.material.opacity = 0.3 * k; lampCone.material.opacity = 0.022 * k;
-    ambient.intensity = cctv ? 1.1 : 0.5;
-    if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, -14); corridorLamp.intensity = 16; }
+    ambient.intensity = cctv ? 0.55 : 0.5;
+    if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, -14); corridorLamp.intensity = 6; }
     else { // 문 앞에 괴물이 서면 그쪽 문 주변이 붉게 깜빡인다
       corridorLamp.color.setHex(0xff3020);
       corridorLamp.position.set(DOOR_X[monSide] || 0, 2.0, -3.0);
@@ -300,6 +300,7 @@ export function createOffice(canvas) {
 
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
+  try { renderer.compile(scene, camera); } catch (e) {}
   return {
     setSize(w, h, scale) {
       postScene.children[0].material.uniforms.px.value.set(1 / Math.round(w * scale), 1 / Math.round(h * scale));

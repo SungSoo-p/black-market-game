@@ -202,7 +202,7 @@ body.off #poweroff{display:flex;animation:poin .3s .55s both}
 @media (max-width:760px){.tv-ui .notice{top:2vh;right:3vw;max-width:60vw}}
 
 /* CCTV */
-#gl.cctv{filter:grayscale(1) sepia(.35) hue-rotate(70deg) contrast(1.25) brightness(1.15)}
+#gl.cctv{filter:grayscale(1) sepia(.35) hue-rotate(70deg) contrast(1.2) brightness(.8)}
 #cctv{position:absolute;inset:0;pointer-events:none;z-index:2;background:repeating-linear-gradient(to bottom,rgba(0,0,0,.14) 0,rgba(0,0,0,.14) 1px,transparent 1px,transparent 3px);box-shadow:inset 0 0 0 3px #1c4a2d,inset 0 0 120px rgba(0,0,0,.75);animation:flick 3.7s infinite}
 #cctv .cc-top{position:absolute;top:56px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;font-family:ui-monospace,Consolas,monospace;font-size:18px;color:#8dffb0;text-shadow:0 0 6px #3cff82}
 #cctv .rec{color:#ff4a4a}#cctv .rec i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:#ff3030;animation:recb 1s steps(2) infinite}
