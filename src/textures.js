@@ -51,67 +51,102 @@ function woodGrain(g, x, y, w, h, base, dark, n) {
   }
 }
 
-// ── 벽지: 낡은 다마스크 무늬 + 세로 줄 + 얼룩 + 위·아래 그을음 (이미지 2 분위기)
+// 색 캔버스와 같은 크기의 높이(요철)·거칠기 캔버스: 회색 바탕에서 시작
+function grayCv(S, v, H = S) { const [c, g] = cv(S, H); g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, 0, S, H); return [c, g]; }
+const gray = (v, a = 1) => `rgba(${v},${v},${v},${a})`;
+
+// ── 벽지: 낡은 다마스크 무늬 + 이음매(0.5m) + 물 얼룩·곰팡이. (반복되면 티 나는 큰 특징물은 넣지 않는다) 요철은 종이 섬유·이음매·기포, 광택은 얼룩이 더 거칠다.
 function wallpaper() {
-  const S = 512, [c, g] = cv(S);
+  const S = 512, [c, g] = cv(S), [hc, h] = grayCv(S, 128), [rc, r] = grayCv(S, 205);
   g.fillStyle = '#3d3f35'; g.fillRect(0, 0, S, S);
   for (let x = 0; x < S; x += 64) { g.fillStyle = 'rgba(255,240,200,0.035)'; g.fillRect(x, 0, 30, S); }
-  g.strokeStyle = 'rgba(190,175,130,0.13)'; g.lineWidth = 2.5;
+  g.strokeStyle = 'rgba(190,175,130,0.13)'; g.lineWidth = 2.5; h.strokeStyle = gray(150, 0.5); h.lineWidth = 2.5;
   for (let y = 0; y < S; y += 128) for (let x = 0; x < S; x += 128) {
     const ox = (y / 128) % 2 ? 64 : 0, cx = x + ox + 32, cy = y + 64;
-    g.beginPath(); g.ellipse(cx, cy, 18, 40, 0, 0, Math.PI * 2); g.stroke();
-    g.beginPath(); g.moveTo(cx, cy - 52); g.bezierCurveTo(cx + 30, cy - 30, cx + 30, cy + 30, cx, cy + 52);
-    g.moveTo(cx, cy - 52); g.bezierCurveTo(cx - 30, cy - 30, cx - 30, cy + 30, cx, cy + 52); g.stroke();
-    g.beginPath(); g.arc(cx, cy, 6, 0, Math.PI * 2); g.stroke();
+    for (const k of [g, h]) {   // 다마스크: 색으로 인쇄 + 살짝 도톰한 엠보싱
+      k.beginPath(); k.ellipse(cx, cy, 18, 40, 0, 0, Math.PI * 2); k.stroke();
+      k.beginPath(); k.moveTo(cx, cy - 52); k.bezierCurveTo(cx + 30, cy - 30, cx + 30, cy + 30, cx, cy + 52);
+      k.moveTo(cx, cy - 52); k.bezierCurveTo(cx - 30, cy - 30, cx - 30, cy + 30, cx, cy + 52); k.stroke();
+      k.beginPath(); k.arc(cx, cy, 6, 0, Math.PI * 2); k.stroke();
+    }
   }
-  grain(g, S, S, 9000, 0.06);
+  grain(g, S, S, 9000, 0.06); grain(h, S, S, 16000, 0.18, 2);
+  for (const x of [0, 256]) {   // 벽지 이음매: 살짝 겹쳐 붙은 턱 + 그림자
+    g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x, 0, 2, S); g.fillStyle = 'rgba(255,240,210,0.06)'; g.fillRect(x + 2, 0, 2, S);
+    h.fillStyle = gray(60); h.fillRect(x, 0, 2, S); h.fillStyle = gray(185); h.fillRect(x + 2, 0, 3, S);
+  }
+  for (let i = 0; i < 9; i++) {   // 습기로 부푼 기포
+    const x = R(0, S), y = R(0, S), rr = R(6, 18), gr = h.createRadialGradient(x, y, 0, x, y, rr);
+    gr.addColorStop(0, gray(210, 0.9)); gr.addColorStop(1, gray(128, 0)); h.fillStyle = gr; h.beginPath(); h.arc(x, y, rr, 0, 7); h.fill();
+  }
   stains(g, S, S, 7, '60,45,20', 0.22, 20, 90);
-  drips(g, S, S, 30, '25,20,10', 0.25);
-  return { map: tex(c), bump: tex(c, false) };
+  for (let i = 0; i < 260; i++) { const x = R(0, S), y = S - R(0, 120) * R(0, 1); g.fillStyle = `rgba(12,14,8,${R(0.15, 0.5)})`; g.beginPath(); g.arc(x, y, R(0.5, 2.2), 0, 7); g.fill(); } // 곰팡이 점
+  drips(g, S, S, 30, '25,20,10', 0.25); drips(r, S, S, 30, '250,250,250', 0.4);
+  return { map: tex(c), bump: tex(hc, false), rough: tex(rc, false) };
 }
 
-// ── 징두리 판벽: 짙은 나무 + 액자형 판 (하단 1m)
+// ── 징두리 판벽: 짙은 나무 + 액자형 판 (하단 1m). 요철: 판 둘레 홈과 볼록한 경사면.
 function wainscot() {
-  const W = 512, H = 512, [c, g] = cv(W, H);
+  const W = 512, H = 512, [c, g] = cv(W, H), [hc, h] = grayCv(W, 140, H);
   woodGrain(g, 0, 0, W, H, '#2b1c12', '10,6,3', 140);
   for (let i = 0; i < 2; i++) {
-    const x = 26 + i * 256, y = 60, w = 204, h = 380;
-    g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 8; g.strokeRect(x, y, w, h);
-    g.strokeStyle = 'rgba(150,110,70,0.25)'; g.lineWidth = 3; g.strokeRect(x + 7, y + 7, w - 14, h - 14);
+    const x = 26 + i * 256, y = 60, w = 204, hh = 380;
+    g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 8; g.strokeRect(x, y, w, hh);
+    g.strokeStyle = 'rgba(150,110,70,0.25)'; g.lineWidth = 3; g.strokeRect(x + 7, y + 7, w - 14, hh - 14);
+    h.strokeStyle = gray(40); h.lineWidth = 8; h.strokeRect(x, y, w, hh);           // 홈
+    h.strokeStyle = gray(200); h.lineWidth = 5; h.strokeRect(x + 7, y + 7, w - 14, hh - 14); // 볼록한 판 가장자리
+    h.fillStyle = gray(175); h.fillRect(x + 10, y + 10, w - 20, hh - 20);
   }
-  grain(g, W, H, 4000, 0.07);
+  grain(g, W, H, 4000, 0.07); grain(h, W, H, 6000, 0.12);
   stains(g, W, H, 4, '0,0,0', 0.25, 30, 80);
-  return { map: tex(c), bump: tex(c, false) };
+  return { map: tex(c), bump: tex(hc, false) };
 }
 
-// ── 바닥: 낡은 마룻바닥(쪽마루) + 때·긁힘
+// ── 바닥: 니스 칠한 낡은 쪽마루 + 때·긁힘. 요철: 판 사이 홈·결·긁힘. 광택: 판마다 다르고 닳은 길·얼룩은 거칠다.
 function parquet() {
-  const S = 512, [c, g] = cv(S), pw = 64;
+  const S = 512, [c, g] = cv(S), pw = 64, [hc, h] = grayCv(S, 170), [rc, r] = grayCv(S, 110);
   for (let col = 0; col < S / pw; col++) {
     let y = -R(0, 200);
     while (y < S) {
       const len = R(140, 300), t = R(0.75, 1.15);
       const base = `rgb(${Math.round(62 * t)},${Math.round(42 * t)},${Math.round(27 * t)})`;
       woodGrain(g, col * pw, y, pw, len, base, '15,8,4', 10);
+      woodGrain(h, col * pw, y, pw, len, gray(Math.round(R(160, 180))), '90,90,90', 8);
+      r.fillStyle = gray(Math.round(R(85, 140))); r.fillRect(col * pw, y, pw, len);
       g.fillStyle = 'rgba(0,0,0,0.75)'; g.fillRect(col * pw, y, pw, 2); g.fillRect(col * pw, y, 2, len);
+      h.fillStyle = gray(20); h.fillRect(col * pw, y, pw, 3); h.fillRect(col * pw, y, 3, len);
+      r.fillStyle = gray(240); r.fillRect(col * pw, y, pw, 3); r.fillRect(col * pw, y, 3, len);
       y += len;
     }
   }
   grain(g, S, S, 9000, 0.08);
-  stains(g, S, S, 6, '10,8,6', 0.35, 30, 110);
-  for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(200,180,150,${R(0.03, 0.09)})`; g.lineWidth = 1; g.beginPath(); const x = R(0, S), y = R(0, S); g.moveTo(x, y); g.lineTo(x + R(-60, 60), y + R(-20, 20)); g.stroke(); }
-  return { map: tex(c), bump: tex(c, false) };
+  for (let i = 0; i < 5; i++) {   // 닳은 자리: 니스가 벗겨져 밝고 거칠다
+    const x = R(0, S), y = R(0, S), rr = R(40, 110);
+    for (const [k, col] of [[g, 'rgba(120,95,70,0.12)'], [r, gray(220, 0.6)]]) { const gr = k.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); k.fillStyle = gr; k.beginPath(); k.arc(x, y, rr, 0, 7); k.fill(); }
+  }
+  stains(g, S, S, 6, '10,8,6', 0.35, 30, 110); stains(r, S, S, 4, '235,235,235', 0.5, 30, 90);
+  for (let i = 0; i < 60; i++) {   // 긁힘
+    const x = R(0, S), y = R(0, S), dx = R(-60, 60), dy = R(-20, 20);
+    g.strokeStyle = `rgba(200,180,150,${R(0.03, 0.09)})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx, y + dy); g.stroke();
+    h.strokeStyle = gray(90, 0.8); h.lineWidth = 1; h.beginPath(); h.moveTo(x, y); h.lineTo(x + dx, y + dy); h.stroke();
+    r.strokeStyle = gray(230, 0.8); r.lineWidth = 1.5; r.beginPath(); r.moveTo(x, y); r.lineTo(x + dx, y + dy); r.stroke();
+  }
+  return { map: tex(c), bump: tex(hc, false), rough: tex(rc, false) };
 }
 
-// ── 천장: 얼룩진 석고 텍스 타일
+// ── 천장: 얼룩진 석고 흡음 텍스 (벌레 먹은 듯한 홈·바늘구멍). 격자 틀(T-bar)은 office.js에서 입체로 만든다.
 function ceiling() {
-  const S = 512, [c, g] = cv(S);
+  const S = 512, [c, g] = cv(S), [hc, h] = grayCv(S, 190);
   g.fillStyle = '#6b6a62'; g.fillRect(0, 0, S, S);
   grain(g, S, S, 14000, 0.12, 2);
+  for (let i = 0; i < 900; i++) {   // 구불구불한 홈
+    const x = R(0, S), y = R(0, S), a = R(0, 6.3), l = R(3, 11), x2 = x + Math.cos(a) * l, y2 = y + Math.sin(a) * l;
+    g.strokeStyle = `rgba(30,30,26,${R(0.25, 0.55)})`; g.lineWidth = R(1, 2); g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + R(-4, 4), y + R(-4, 4), x2, y2); g.stroke();
+    h.strokeStyle = gray(70); h.lineWidth = 2; h.beginPath(); h.moveTo(x, y); h.quadraticCurveTo(x + R(-4, 4), y + R(-4, 4), x2, y2); h.stroke();
+  }
+  for (let i = 0; i < 1400; i++) { const x = R(0, S), y = R(0, S); g.fillStyle = 'rgba(25,25,22,0.5)'; g.fillRect(x, y, 1.5, 1.5); h.fillStyle = gray(40); h.fillRect(x, y, 2, 2); } // 바늘구멍
   stains(g, S, S, 6, '95,70,30', 0.35, 30, 120);
-  g.strokeStyle = 'rgba(20,20,18,0.8)'; g.lineWidth = 5;
-  for (let i = 0; i <= S; i += 256) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, S); g.moveTo(0, i); g.lineTo(S, i); g.stroke(); }
-  return { map: tex(c), bump: tex(c, false) };
+  return { map: tex(c), bump: tex(hc, false) };
 }
 
 // ── 복도 벽: 더러운 소형 타일 + 녹물 자국 (이미지 1 분위기)

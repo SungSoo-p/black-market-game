@@ -25,11 +25,11 @@ export function createOffice(canvas) {
   // ── 재질: 절차적 텍스처 + PBR(MeshStandard). 같은 재질의 정적 조각은 Merger로 합쳐 Draw Call을 줄인다.
   const T = makeTextures();
   const std = (o) => new THREE.MeshStandardMaterial(o);
-  const wallM = std({ map: T.wallpaper.map, bumpMap: T.wallpaper.bump, bumpScale: 0.6, roughness: 0.92 });
-  const wainM = std({ map: T.wainscot.map, bumpMap: T.wainscot.bump, bumpScale: 1.2, roughness: 0.7 });
+  const wallM = std({ map: T.wallpaper.map, bumpMap: T.wallpaper.bump, bumpScale: 1.4, roughnessMap: T.wallpaper.rough, roughness: 1 });
+  const wainM = std({ map: T.wainscot.map, bumpMap: T.wainscot.bump, bumpScale: 2.2, roughness: 0.62 });
   const trimM = std({ map: T.parquet.map, color: 0x8a7a6a, bumpMap: T.parquet.bump, bumpScale: 0.5, roughness: 0.55 });
-  const floorM = std({ map: T.parquet.map, bumpMap: T.parquet.bump, bumpScale: 1, roughness: 0.5 });
-  const ceilM = std({ map: T.ceiling.map, bumpMap: T.ceiling.bump, bumpScale: 1, roughness: 0.95 });
+  const floorM = std({ map: T.parquet.map, bumpMap: T.parquet.bump, bumpScale: 1.6, roughnessMap: T.parquet.rough, roughness: 1 });
+  const ceilM = std({ map: T.ceiling.map, bumpMap: T.ceiling.bump, bumpScale: 1.5, roughness: 0.95 });
   const tileM = std({ map: T.tiles.map, bumpMap: T.tiles.bump, bumpScale: 1.5, roughness: 0.38 });
   const concM = std({ map: T.concrete.map, bumpMap: T.concrete.bump, bumpScale: 1.5, roughnessMap: T.concrete.rough, roughness: 1 });
   const metalM = std({ map: T.metal.map, bumpMap: T.metal.bump, bumpScale: 0.8, roughness: 0.55, metalness: 0.35 });
@@ -216,6 +216,25 @@ export function createOffice(canvas) {
   // ── 가짜 바닥 그림자 (실시간 그림자 대신 반투명 원판)
   const shadowM = new THREE.MeshBasicMaterial({ map: radial('rgba(0,0,0,0.8)', 'rgba(0,0,0,0)'), ...add(false) });
   for (const [x, z, w, d] of [[-0.9, -3.4, 2.8, 1.4], [chX, chZ, 0.9, 0.9], [LOCKER_X, -3.7, 1.2, 0.9], [2.05, -3.68, 0.9, 0.9], [-3.85, -0.8, 0.5, 1.6]]) st.add(new THREE.PlaneGeometry(w, d), shadowM, M(x, 0.006, z, -Math.PI / 2));
+  // 천장 격자 틀(T-bar): 0.6m 간격, 흰 칠 금속 (형광등 기구가 아래를 가린다)
+  for (let x = -3.6; x <= 3.61; x += 0.6) box(0.024, 0.012, 6.5, x, 2.994, -0.75, paperM, 0);
+  for (let z = -3.7; z <= 2.31; z += 0.6) box(8, 0.012, 0.024, 0, 2.993, z, paperM, 0);
+  // 가짜 앰비언트 오클루전: 벽과 바닥·천장이 만나는 곳, 방 모서리를 어둡게 (어두운 쪽 = 판의 +y)
+  const aoCv = document.createElement('canvas'); aoCv.width = 4; aoCv.height = 64;
+  { const g = aoCv.getContext('2d'), gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0.62)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64); }
+  const aoM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(aoCv), ...add(false) });
+  const I = M(0, 0, 0);
+  for (const [th, len] of [[0, 8], [Math.PI / 2, 6.5], [-Math.PI / 2, 6.5], [Math.PI, 8]]) {   // [벽 방향(앞·왼·오른·뒤), 길이]
+    const nx = Math.sin(th), nz = Math.cos(th);                   // 벽에서 방 쪽으로 (앞벽 th=0 → +z)
+    const wx = th === 0 ? 0 : th === Math.PI ? 0 : th > 0 ? -4 : 4, wz = th === 0 ? -4 : th === Math.PI ? 2.5 : -0.75;
+    const f = new THREE.PlaneGeometry(len, 0.55); f.rotateX(-Math.PI / 2); f.rotateY(th); f.translate(wx + nx * 0.275, 0.005, wz + nz * 0.275); st.add(f, aoM, I);   // 바닥 가장자리
+    const cg = new THREE.PlaneGeometry(len, 0.6); cg.rotateX(Math.PI / 2); cg.rotateY(th + Math.PI); cg.translate(wx + nx * 0.3, 2.99, wz + nz * 0.3); st.add(cg, aoM, I); // 천장 가장자리
+    const tw = new THREE.PlaneGeometry(len, 0.4); tw.rotateY(th); tw.translate(wx + nx * 0.06, 2.72, wz + nz * 0.06); st.add(tw, aoM, I);                               // 벽 윗부분
+    for (const s of [-1, 1]) {                                                                                                                                       // 방 모서리 (세로)
+      const v = new THREE.PlaneGeometry(3, 0.45); v.rotateZ(-s * Math.PI / 2); v.translate(s * (len / 2 - 0.225), 1.5, 0); v.rotateY(th);
+      v.translate(wx + nx * 0.06, 0, wz + nz * 0.06); st.add(v, aoM, I);
+    }
+  }
   st.build(scene);
 
   // ── 빛 번짐(스프라이트)과 빛 기둥(원뿔): 볼류메트릭 조명 흉내
