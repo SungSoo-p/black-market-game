@@ -94,8 +94,24 @@ export function createMonster(T) {
     const mid = sh.clone().lerp(el, 0.55), tw = limbMatrix(mid, mid.clone().add(V(s * 0.06, -0.02, -0.05)));
     A(new THREE.ConeGeometry(0.014, tw.len, 5, 1), limbM, tw.matrix);                        // 팔에 부러진 잔가지
     if (s === 1) { // 방망이 쥔 주먹
-      A(sphere(0.062, 8, 6), limbM, M(wr.x, wr.y - 0.05, wr.z + 0.01, 0, 0, 0, 1, 1.15, 1));
       grip.position.set(wr.x, wr.y - 0.05, wr.z + 0.01); pivot.add(grip);
+      { // 손잡이를 감아쥔 손(grip 기준이라 방망이와 함께 움직인다): 손등은 바깥(+x), 네 손가락은 손잡이를 앞으로 감아 반대편까지 돌아오고 엄지는 반대 방향으로 검지 위를 덮는다
+        const hm = new Merger(), H = (geo, m) => hm.add(geo, limbM, m);
+        const hcap = (a, b, r) => { const { len, matrix } = limbMatrix(a, b); H(new THREE.CapsuleGeometry(r, len, 1, 5), matrix); };
+        const rAt = (y) => 0.03 + 0.05 * (0.06 - y) / 1.12;                                   // 그 높이의 손잡이 반지름
+        const around = (y, deg, out) => { const t = deg * Math.PI / 180, R = rAt(y) + out; return V(R * Math.cos(t), y, R * Math.sin(t)); };
+        H(sphere(0.05, 8, 6), M(0.05, -0.035, -0.005, 0, 0, 0, 0.55, 1.25, 0.95));            // 손바닥·손등 덩어리
+        H(sphere(0.04, 7, 5), M(0.03, 0.03, 0, 0, 0, 0, 0.8, 0.8, 0.8));                     // 손목과 이어지는 부분
+        [0.012, -0.018, -0.047, -0.074].forEach((y, i) => {                                    // 검지(위)~새끼(아래)
+          const r = [0.0145, 0.015, 0.0145, 0.013][i], o = r * 0.9, end = [255, 265, 262, 250][i];
+          const pts = [20, 95, 175, end].map((d) => around(y, d, o));                         // 너클 → 첫마디 → 가운데마디 → 끝마디
+          H(sphere(r * 1.25, 6, 4), M(pts[0].x, pts[0].y, pts[0].z));                           // 너클
+          for (let k = 0; k < 3; k++) { hcap(pts[k], pts[k + 1], r * (1 - k * 0.1)); if (k) H(sphere(r * 1.12, 6, 4), M(pts[k].x, pts[k].y, pts[k].z)); }
+        });
+        const tp = [V(0.055, 0.0, -0.045), around(0.03, -85, 0.016), around(0.03, -150, 0.015)];   // 엄지: 손바닥 뒤쪽에서 반대로 감아 검지 위를 누른다
+        hcap(tp[0], tp[1], 0.017); H(sphere(0.019, 6, 4), M(tp[1].x, tp[1].y, tp[1].z)); hcap(tp[1], tp[2], 0.015);
+        hm.build(grip);
+      }
       const bm = new Merger();                                                                   // 방망이: 손잡이(위)→굵은 끝(아래)
       bm.add(new THREE.CylinderGeometry(0.03, 0.08, 1.12, 8, 1), batM, M(0, -0.5, 0));
       bm.add(new THREE.CylinderGeometry(0.044, 0.044, 0.025, 8), batM, M(0, 0.07, 0));          // 손잡이 끝 마개
