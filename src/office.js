@@ -197,7 +197,7 @@ export function createOffice(canvas) {
   const corridorLamp = new THREE.PointLight(0xff3020, 0, 16, 1.4); corridorLamp.position.set(3, 2.2, -8); scene.add(corridorLamp);
 
   // ── 퉁퉁퉁사후르
-  const { group: monster, head } = createMonster(T);
+  const { group: monster, head, setIR } = createMonster(T);
   monster.visible = false; scene.add(monster);
 
   // ── 상태
@@ -299,7 +299,7 @@ export function createOffice(canvas) {
     setStage(s, risk) { stage = s; this._risk = risk; },
     doorAngle(k) { return doors[k].angle; },
     setMonster(side, pos, frac) { monSide = side; monPos = pos; monFrac = frac; },
-    setCctv(side) { cctv = side; camera.fov = side ? 70 : 65; camera.updateProjectionMatrix(); },
+    setCctv(side) { cctv = side; setIR(!!side); camera.fov = side ? 70 : 65; camera.updateProjectionMatrix(); },
     setHide(v) { hiding = v; },
     setTitleView(v) { titleView = v; camera.fov = v ? 72 : 65; camera.updateProjectionMatrix(); },
     look(nx, ny) { tyaw = nx * 0.6; tpitch = -ny * 0.22; },

@@ -1,4 +1,4 @@
-// 퉁퉁퉁사후르 (이미지 3 참고): 둥근 모서리의 길쭉한 주황 나무 몸통에 얼굴이 새겨져 있고,
+// 퉁퉁퉁사후르 (이미지 3 참고, 공포판): 둥근 모서리의 길쭉한 그을린 검은 나무 몸통에 얼굴이 새겨져 있고,
 // 찡그린 눈썹·튀어나온 눈·비명 지르는 입·가는 팔다리·앞으로 뻗은 큰 손. 기본 도형만 사용, 재질별로 합쳐 Draw Call 최소화.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -10,15 +10,15 @@ const HIP = 0.98; // 상체(head 그룹)의 회전 중심 높이
 
 export function createMonster(T) {
   const std = (o) => new THREE.MeshStandardMaterial(o);
-  const bodyM = std({ map: T.skin.map, bumpMap: T.skin.bump, bumpScale: 1.5, roughness: 0.62, emissive: 0x7a3208 });
-  const limbM = std({ color: 0xe0661c, bumpMap: T.metal.bump, bumpScale: 0.4, roughness: 0.6, emissive: 0x5a2206 });
-  const lipM = std({ color: 0x9c3010, roughness: 0.45, emissive: 0x1a0502 });
-  const eyeM = std({ color: 0xf3eee2, roughness: 0.12, emissive: 0x2a2a26 });
+  const bodyM = std({ map: T.skin.map, bumpMap: T.skin.bump, bumpScale: 1.5, roughness: 0.72, emissive: 0x1e0803 });
+  const limbM = std({ color: 0x2e1209, bumpMap: T.metal.bump, bumpScale: 0.4, roughness: 0.7, emissive: 0x160502 });
+  const lipM = std({ color: 0x1a0605, roughness: 0.5, emissive: 0x0d0201 });
+  const eyeM = new THREE.MeshBasicMaterial({ color: 0xff1408 });                // 어둠 속에서도 빛나는 빨간 눈
   const pupilM = new THREE.MeshBasicMaterial({ color: 0x050302 });
-  const hiM = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const hiM = new THREE.MeshBasicMaterial({ color: 0xff8a70 });
   const mouthM = new THREE.MeshBasicMaterial({ color: 0x1c0202 });
-  const tongueM = std({ color: 0x6e1010, roughness: 0.35 });
-  const teethM = std({ color: 0xd9c793, roughness: 0.35, emissive: 0x1a160c });
+  const tongueM = std({ color: 0x3a0707, roughness: 0.4 });
+  const teethM = std({ color: 0x9a8a5e, roughness: 0.45, emissive: 0x0e0c06 });
 
   const group = new THREE.Group(), head = new THREE.Group();
   head.position.y = HIP; group.add(head);
@@ -37,16 +37,16 @@ export function createMonster(T) {
   up.add(sphere(0.085), limbM, h(0.16, 1.62, 0.17, 0, 0, 0, 1, 1, 0.6));
 
   // 찡그린 눈썹 (안쪽이 내려간 V자)
-  up.add(new RoundedBoxGeometry(0.17, 0.05, 0.07, 1, 0.02), limbM, h(-0.1, 1.975, 0.215, -0.2, 0, -0.4));
-  up.add(new RoundedBoxGeometry(0.17, 0.05, 0.07, 1, 0.02), limbM, h(0.1, 1.975, 0.215, -0.2, 0, 0.4));
+  up.add(new RoundedBoxGeometry(0.19, 0.065, 0.08, 1, 0.02), lipM, h(-0.1, 1.955, 0.215, -0.25, 0, -0.5));
+  up.add(new RoundedBoxGeometry(0.19, 0.065, 0.08, 1, 0.02), lipM, h(0.1, 1.955, 0.215, -0.25, 0, 0.5));
 
   // 튀어나온 눈 + 붉은 눈가 + 작은 눈동자 + 반사광
   for (const s of [-1, 1]) {
     const x = s * 0.105;
-    up.add(sphere(0.074, 16, 12), eyeM, h(x, 1.86, 0.19, 0, 0, 0, 1, 1, 0.78));
-    up.add(new THREE.TorusGeometry(0.076, 0.016, 6, 18), lipM, h(x, 1.86, 0.212));
-    up.add(sphere(0.031, 10, 8), pupilM, h(x - s * 0.006, 1.855, 0.247, 0, 0, 0, 1, 1, 0.5));
-    up.add(sphere(0.008, 6, 4), hiM, h(x - s * 0.006 + 0.012, 1.868, 0.258));
+    up.add(sphere(0.066, 16, 12), eyeM, h(x, 1.855, 0.19, 0, 0, 0, 1, 0.85, 0.78));
+    up.add(new THREE.TorusGeometry(0.07, 0.02, 6, 18), mouthM, h(x, 1.855, 0.21, 0, 0, 0, 1, 0.85, 1));
+    up.add(sphere(0.026, 10, 8), pupilM, h(x - s * 0.004, 1.85, 0.245, 0, 0, 0, 0.55, 1.3, 0.5));
+    up.add(sphere(0.007, 6, 4), hiM, h(x - s * 0.004 + 0.012, 1.864, 0.255));
   }
 
   // 코
@@ -85,8 +85,20 @@ export function createMonster(T) {
   }
 
   up.build(head); low.build(group);
+  // 눈 주변 붉은 광채(가짜 빛 번짐)
+  const glowTex = radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+  for (const s of [-1, 1]) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: 0xff1000, opacity: 0.75, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    sp.position.set(s * 0.105, 1.855 - HIP, 0.26); sp.scale.set(0.34, 0.26, 1); head.add(sp);
+  }
   // 바닥 그림자(가짜): 실시간 그림자 대신 반투명 원판
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: radial('rgba(0,0,0,0.75)', 'rgba(0,0,0,0)'), transparent: true, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.012; group.add(shadow);
-  return { group, head };
+  // CCTV(적외선 카메라) 시점: 어두운 몸통에도 윤곽이 보이도록 몸을 밝히고 눈 광채를 키운다
+  const glows = head.children.filter((c) => c.isSprite);
+  const setIR = (on) => {
+    bodyM.emissive.setHex(on ? 0x6a4a3a : 0x1e0803); limbM.emissive.setHex(on ? 0x5a4030 : 0x160502); lipM.emissive.setHex(on ? 0x3a2a22 : 0x0d0201);
+    for (const g of glows) { g.scale.set(on ? 0.7 : 0.34, on ? 0.5 : 0.26, 1); g.material.opacity = on ? 1 : 0.75; }
+  };
+  return { group, head, setIR };
 }

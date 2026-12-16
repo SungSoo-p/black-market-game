@@ -181,17 +181,21 @@ function door() {
 function skin() {
   const S = 512, [c, g] = cv(S);
   const gr = g.createLinearGradient(0, 0, 0, S);
-  gr.addColorStop(0, '#ff8a2c'); gr.addColorStop(1, '#d9570f');
+  gr.addColorStop(0, '#2b1209'); gr.addColorStop(1, '#0f0603');
   g.fillStyle = gr; g.fillRect(0, 0, S, S);
   for (let i = 0; i < 70; i++) { // 세로 나뭇결
-    g.strokeStyle = `rgba(90,30,5,${R(0.05, 0.22)})`; g.lineWidth = R(0.6, 2.2);
+    g.strokeStyle = `rgba(0,0,0,${R(0.15, 0.5)})`; g.lineWidth = R(0.6, 2.2);
     const x = R(0, S), amp = R(1, 5), f = R(0.01, 0.03), ph = R(0, 6);
     g.beginPath(); g.moveTo(x, 0); for (let y = 0; y <= S; y += 8) g.lineTo(x + Math.sin(y * f + ph) * amp, y); g.stroke();
   }
   grain(g, S, S, 7000, 0.08);
+  for (let i = 0; i < 22; i++) { // 그을린 균열: 속에서 희미한 불씨가 비친다
+    g.strokeStyle = `rgba(190,40,10,${R(0.15, 0.45)})`; g.lineWidth = R(0.6, 1.6); g.beginPath();
+    let x = R(0, S), y = R(0, S); g.moveTo(x, y); for (let k = 0; k < 5; k++) { x += R(-18, 18); y += R(8, 30); g.lineTo(x, y); } g.stroke();
+  }
   // 얼굴 주름: v(아래→위)를 캔버스 y(위→아래)로 변환. 이마(v .88~.97), 미간, 팔자 주름
   const Y = (v) => (1 - v) * S, X = (u) => u * S;
-  g.strokeStyle = 'rgba(80,20,0,0.55)'; g.lineCap = 'round';
+  g.strokeStyle = 'rgba(0,0,0,0.85)'; g.lineCap = 'round';
   for (const v of [0.885, 0.915, 0.945]) { g.lineWidth = 3; g.beginPath(); g.moveTo(X(0.2), Y(v)); g.quadraticCurveTo(X(0.5), Y(v + 0.02), X(0.8), Y(v)); g.stroke(); }
   g.lineWidth = 4; g.beginPath(); g.moveTo(X(0.46), Y(0.84)); g.lineTo(X(0.48), Y(0.78)); g.moveTo(X(0.54), Y(0.84)); g.lineTo(X(0.52), Y(0.78)); g.stroke();
   g.lineWidth = 5; g.beginPath(); g.moveTo(X(0.38), Y(0.64)); g.quadraticCurveTo(X(0.28), Y(0.55), X(0.3), Y(0.4)); g.moveTo(X(0.62), Y(0.64)); g.quadraticCurveTo(X(0.72), Y(0.55), X(0.7), Y(0.4)); g.stroke();
