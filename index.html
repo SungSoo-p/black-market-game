@@ -66,9 +66,9 @@
         <div id="status"></div>
         <button id="btn-panic" class="panic" title="모든 롱은 매도, 모든 숏은 환매">⚠ 비상 전량 청산</button>
       </section>
-      <section id="feed">
-        <div class="ftabs"><button data-feed="log-news" class="on">뉴스</button><button data-feed="log-hint">제보</button><button data-feed="log-orders">주문·체결</button><button data-feed="log-sys">경고</button></div>
-        <ul id="log-news"></ul><ul id="log-hint" class="hidden"></ul><ul id="log-orders" class="hidden"></ul><ul id="log-sys" class="hidden"></ul>
+      <section id="feed" data-f="all">
+        <div class="ftabs"><button data-f="all" class="on">전체</button><button data-f="news">뉴스</button><button data-f="hint">제보</button><button data-f="order">체결</button><button data-f="sys">경고</button></div>
+        <ul id="log-pend"></ul><ul id="log"></ul>
         <div id="fee-total"></div>
       </section>
     </aside>

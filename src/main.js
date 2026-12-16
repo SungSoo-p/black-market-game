@@ -18,7 +18,7 @@ const SCREEN_BEND = 0.05; // 거래 화면·공지·계약서 휨 정도 (SVG �
 
 let S = createState();
 let office = null;
-let sel = 'ORION', tab = 'buy', feedTab = 'log-news';
+let sel = 'ORION', tab = 'buy', feedF = 'all', fillSeen = new WeakSet();
 let quality = { scale: 1, fps: 60 };
 let lastUi = 0, lastTick = -1, forceChart = true, lastFrame = performance.now(), jumpT = 0, lastStage = 0;
 let timers = { drum: 2, knock: 3, step: 2 };
@@ -26,24 +26,25 @@ let cctvSide = 'L', cctvFrom = 'office';
 const playing = () => S.mode !== 'title' && !S.ending;
 
 // ── 로그 · 토스트
-function log(tag, text) {
-  const ul = $(tag === 'hint' ? 'log-hint' : tag === 'news' || tag === 'horror' ? 'log-news' : 'log-sys');
-  const li = document.createElement('li');
-  li.className = tag;
-  li.innerHTML = `<small>${clockText(S.elapsedTime)}</small>`;
-  li.append(text);
+// 오른쪽 아래 통합 피드: 뉴스·제보·체결·경고를 한 목록에 시간순(새 글이 위)으로. 줄마다 색 꼬리표, 위 버튼으로 종류만 거른다.
+const FEED_TAG = { news: '뉴스', hint: '제보', order: '체결', sys: '경고' };
+function feedAdd(k, cls, t, content) {
+  const ul = $('log'), li = document.createElement('li');
+  li.className = `k-${k} ${cls} fresh`; li.dataset.k = k;
+  li.innerHTML = `<small>${clockText(t)}</small><b class="tg">${FEED_TAG[k]}</b>`;
+  li.append(content);
   ul.prepend(li);
-  while (ul.children.length > 30) ul.lastChild.remove();
-  markFeed(ul.id);
+  while (ul.children.length > 80) ul.lastChild.remove();
+  markFeed(k, cls === 'horror');
 }
-const sysLog = (text, cls = 'sys') => { const ul = $('log-sys'), li = document.createElement('li'); li.className = cls; li.innerHTML = `<small>${clockText(S.elapsedTime)}</small>`; li.append(text); ul.prepend(li); while (ul.children.length > 40) ul.lastChild.remove(); markFeed('log-sys', cls === 'horror'); };
-// 오른쪽 아래 알림 탭: 보고 있지 않은 탭에 새 글이 오면 표시 (경고는 빨갛게)
-const FEED = ['log-news', 'log-hint', 'log-orders', 'log-sys'];
-function setFeed(id) {
-  feedTab = id; FEED.forEach((f) => $(f).classList.toggle('hidden', f !== id));
-  document.querySelectorAll('.ftabs button').forEach((b) => { const on = b.dataset.feed === id; b.classList.toggle('on', on); if (on) b.classList.remove('new', 'alert'); });
+function log(tag, text) { feedAdd(tag === 'hint' ? 'hint' : tag === 'news' || tag === 'horror' ? 'news' : 'sys', tag, S.elapsedTime, text); }
+const sysLog = (text, cls = 'sys') => feedAdd('sys', cls, S.elapsedTime, text);
+function setFeed(f) {
+  feedF = f; $('feed').dataset.f = f;
+  document.querySelectorAll('.ftabs button').forEach((b) => { const on = b.dataset.f === f; b.classList.toggle('on', on); if (on) b.classList.remove('new', 'alert'); });
 }
-function markFeed(id, alert) { if (id === feedTab) return; const b = document.querySelector(`.ftabs [data-feed="${id}"]`); if (b) { b.classList.add('new'); if (alert) b.classList.add('alert'); } }
+// 거르는 중이면 가려진 종류의 버튼에 새 글 표시 (경고·공포는 빨갛게)
+function markFeed(k, alert) { if (feedF === 'all' || feedF === k) return; const b = document.querySelector(`.ftabs [data-f="${k}"]`); if (b) { b.classList.add('new'); if (alert) b.classList.add('alert'); } }
 const toast = (t) => { $('status').textContent = t; $('h-toast').textContent = t; };
 
 // ── 모드 전환 (2D 거래 ↔ 3D 사무실 ↔ 은신)
@@ -251,11 +252,16 @@ function renderOrders() {
   const key = orders.map((o) => o.id).join(',') + '|' + fills.length + '|' + (fills.at(-1)?.t ?? '');
   $('fee-total').textContent = m.fees ? `수수료 누적 ${fe(m.fees)}원` : '';
   if (key === ordKey) return;
-  if (ordKey && fills.length) markFeed('log-orders');
   ordKey = key;
-  $('log-orders').innerHTML = orders.map((o) => `<li class="pend s-${o.side}">⏳ 지정 ${SIDE_KO[o.side]} ${o.sym} ${fe(o.qty)}주 @ ${fe(o.limit)}${o.lev > 1 && (o.side === 'buy' || o.side === 'short') ? ` · ${o.lev}x` : ''} <button data-cancel="${o.id}">취소</button></li>`).join('') +
-    fills.slice(-25).reverse().map((f) => `<li class="s-${f.side}"><small>${clockText(f.t)}</small>${SIDE_KO[f.side]} ${f.sym} ${fe(f.qty)}주 @ ${fe(f.price)} · 수수료 ${fe(f.fee)}${f.how === 'limit' ? ' <em>지정가</em>' : ''}</li>`).join('') ||
-    '<li class="empty">아직 주문이 없습니다. 차트를 클릭하면 그 가격으로 지정가 주문을 넣을 수 있습니다.</li>';
+  // 대기 중 지정가는 피드 위에 고정(취소 버튼), 새 체결은 통합 피드에 한 줄씩 추가
+  $('log-pend').innerHTML = orders.map((o) => `<li class="pend s-${o.side}">⏳ 지정 ${SIDE_KO[o.side]} ${o.sym} ${fe(o.qty)}주 @ ${fe(o.limit)}${o.lev > 1 && (o.side === 'buy' || o.side === 'short') ? ` · ${o.lev}x` : ''} <button data-cancel="${o.id}">취소</button></li>`).join('');
+  for (const f of fills.slice(-25)) {
+    if (fillSeen.has(f)) continue;
+    fillSeen.add(f);
+    const sp = document.createElement('span'); sp.className = `s-${f.side}`;
+    sp.innerHTML = `${SIDE_KO[f.side]} ${f.sym} ${fe(f.qty)}주 @ ${fe(f.price)} · 수수료 ${fe(f.fee)}${f.how === 'limit' ? ' <em>지정가</em>' : ''}`;
+    feedAdd('order', '', f.t, sp);
+  }
 }
 function chartOverlay(m, sym) {
   const h = m.holdings[sym];
@@ -401,11 +407,11 @@ function start(loaded, stage = 1, perks = {}) {
     if (!loaded.news) { loaded.news = buildNews(); const i = loaded.news.findIndex((n) => n.t > loaded.elapsedTime); loaded.newsIdx = i < 0 ? loaded.news.length : i; } } // 예전 저장: 남은 뉴스를 새로 만든다
   office.reset();
   S = loaded || createState(Math.random, stage, perks); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 };
-  for (const id of ['log-news', 'log-hint', 'log-sys']) $(id).innerHTML = '';
+  $('log').innerHTML = ''; $('log-pend').innerHTML = ''; fillSeen = new WeakSet();
   for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.transition = 'none'; $('flash').style.opacity = 0; document.body.classList.remove('shaking');
   $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
-  for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; ordKey = ''; posKey = ''; hoverY = null; closeMenu(); setFeed('log-news'); tab = 'buy'; setTab('buy'); setOtype('market'); $('lprice').value = ''; buildList(); setMode('office');
+  for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; ordKey = ''; posKey = ''; hoverY = null; closeMenu(); setFeed('all'); tab = 'buy'; setTab('buy'); setOtype('market'); $('lprice').value = ''; buildList(); setMode('office');
   sysLog(loaded ? `[${clockText(S.elapsedTime)}] STAGE ${S.stage}: 저장된 지점부터 이어서 진행합니다.` : S.stage > 1 ? `[00:00] STAGE ${S.stage}/${CFG.STAGE.COUNT}. 현금 ${fe(S.market.cash)}원으로 다시 시작합니다. 오늘 밤은 퉁퉁퉁사후르가 더 자주, 더 빨리 옵니다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
   const own = perkText(S.perks); if (own) sysLog(`[보상] ${own}`);
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
@@ -606,14 +612,14 @@ document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('clic
   el.value = Math.max(1, v + d * stepv); renderTicket();
 }));
 for (const id of ['qty', 'lprice']) { $(id).addEventListener('input', renderTicket); $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }); }
-document.querySelectorAll('.ftabs button').forEach((b) => { b.onclick = () => setFeed(b.dataset.feed); });
+document.querySelectorAll('.ftabs button').forEach((b) => { b.onclick = () => setFeed(b.dataset.f); });
 $('positions').addEventListener('pointerdown', (e) => {   // 1초마다 다시 그려지므로 click 대신 누르는 순간 처리
   const c = e.target.closest('[data-close]'); if (c) { closePos(c.dataset.close); return; }
   const r = e.target.closest('[data-pos]'); if (r) { sel = r.dataset.pos; buildList(); forceChart = true; renderTrade(true); }
 });
 $('ot-mkt').onclick = () => setOtype('market');
 $('ot-lmt').onclick = () => setOtype('limit');
-$('log-orders').addEventListener('click', (e) => { const b = e.target.closest('[data-cancel]'); if (!b) return; if (cancelOrder(S.market, Number(b.dataset.cancel))) { toast('지정가 주문을 취소했습니다.'); renderTrade(true); } });
+$('log-pend').addEventListener('click', (e) => { const b = e.target.closest('[data-cancel]'); if (!b) return; if (cancelOrder(S.market, Number(b.dataset.cancel))) { toast('지정가 주문을 취소했습니다.'); renderTrade(true); } });
 // 차트: 마우스 높이의 가격을 십자선으로 보여주고, 클릭하면 그 가격으로 지정가 주문 메뉴를 띄운다
 const chartEl = $('chart');
 chartEl.addEventListener('mousemove', (e) => { hoverY = e.offsetY; if (S && S.mode === 'trade') redrawChart(); });

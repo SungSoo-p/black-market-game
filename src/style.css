@@ -40,10 +40,21 @@ button:disabled{opacity:.4;cursor:not-allowed}
 #side ul{list-style:none;overflow:auto;flex:1;padding:4px 10px}
 #side li{font-size:12.5px;line-height:1.45;padding:5px 0;border-bottom:1px dashed #1a2530;word-break:keep-all}
 #side li small{color:var(--dim);font-family:ui-monospace,monospace;margin-right:6px}
-#log-hint li{color:#c9b27a}
-#log-sys li{color:#e6a97a}
-#log-sys li.horror{color:var(--warn);font-weight:700}
-#log-news li.horror{color:var(--warn)}
+/* 통합 피드: 종류별 글자색과 꼬리표, 거르기(#feed[data-f]) */
+#log li.k-hint{color:#c9b27a}
+#log li.k-sys{color:#e6a97a}
+#log li.k-sys.horror{color:var(--warn);font-weight:700}
+#log li.k-news.horror{color:var(--warn)}
+#log .tg{display:inline-block;min-width:30px;margin-right:6px;padding:0 4px;font-size:10.5px;font-weight:600;text-align:center;border:1px solid;border-radius:2px;line-height:15px}
+#log .k-news .tg{color:#cfd8de;border-color:#4a5a66}
+#log .k-hint .tg{color:#e2c27a;border-color:#7a6a3a}
+#log .k-order .tg{color:#5fe39a;border-color:#2f6a4a}
+#log .k-sys .tg{color:#ff9a6a;border-color:#7a3a2a}
+#log li.fresh{animation:fresh 1.6s ease-out}
+@keyframes fresh{0%{background:rgba(255,176,0,.22)}100%{background:transparent}}
+#feed[data-f="news"] #log li:not(.k-news),#feed[data-f="hint"] #log li:not(.k-hint),#feed[data-f="order"] #log li:not(.k-order),#feed[data-f="sys"] #log li:not(.k-sys){display:none}
+#feed:not([data-f="all"]):not([data-f="order"]) #log-pend{display:none}
+#log:empty::before{content:"아직 소식이 없습니다. 차트를 클릭하면 그 가격으로 지정가 주문을 넣을 수 있습니다.";color:var(--dim);font-size:12px}
 #bottom{grid-column:1 / 4;background:var(--panel);display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:8px 14px;position:relative}
 #bottom .grp{display:flex;align-items:center;gap:6px}
 #bottom input{width:110px;background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:7px;font-size:15px;text-align:right}
@@ -136,7 +147,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #warnbar{box-shadow:0 0 14px rgba(255,40,40,.5)}
 /* 미세 깜빡임: 불규칙한 간격 */
 @keyframes flick{0%,100%{opacity:1}7%{opacity:.86}9%{opacity:1}31%{opacity:.93}33%{opacity:.8}35%{opacity:1}63%{opacity:.95}66%{opacity:.84}68%{opacity:1}88%{opacity:.92}}
-.card h2,#side h3:nth-of-type(1),#log-sys li.horror,#log-news li.horror,#warnbar,#h-hide,#h-toast{animation:flick 4.3s infinite}
+.card h2,#side h3:nth-of-type(1),#log li.horror,#warnbar,#h-hide,#h-toast{animation:flick 4.3s infinite}
 #side section:nth-child(3) h3{animation:flick 5.7s infinite}
 #warnbar{animation:blink .8s infinite,flick 3.1s infinite}
 
@@ -337,12 +348,12 @@ body.bent-trade #bezel:after{display:none}
 .otype .seg{padding:7px 10px}.otype .seg.on{background:#1d3b4a;border-color:#4fd1ff;color:#e8f8ff;font-weight:700}
 #lprice{width:110px}#lprice:disabled{opacity:.35}
 #side h3 small{float:right;font-weight:400;color:#7a6a4a}
-#log-orders li{color:#9fb0bb}
-#log-orders li.s-buy{color:#5fe39a}#log-orders li.s-sell{color:#ff7a7a}#log-orders li.s-short{color:#cfa6ff}#log-orders li.s-cover{color:#8fd0ff}
-#log-orders li.pend{border:1px dashed #4a5a66;padding:4px 6px;margin:3px 0}
-#log-orders li em{font-style:normal;font-size:10px;border:1px solid #6a5a3a;color:#d8b46a;padding:0 3px}
-#log-orders li.empty{color:var(--dim)}
-#log-orders button{float:right;padding:1px 7px;font-size:11px;background:#2a1010;border-color:#6a2a2a;color:#ffb0b0}
+#feed .s-buy{color:#5fe39a}#feed .s-sell{color:#ff7a7a}#feed .s-short{color:#cfa6ff}#feed .s-cover{color:#8fd0ff}
+#side #log-pend{flex:0 0 auto;max-height:40%;padding-top:2px;padding-bottom:0}
+#log-pend:empty{display:none}
+#log-pend li.pend{border:1px dashed #4a5a66;padding:4px 6px;margin:3px 0}
+#feed li em{font-style:normal;font-size:10px;border:1px solid #6a5a3a;color:#d8b46a;padding:0 3px}
+#log-pend button{float:right;padding:1px 7px;font-size:11px;background:#2a1010;border-color:#6a2a2a;color:#ffb0b0}
 #chart{cursor:crosshair}
 #cmenu{position:absolute;z-index:8;width:200px;background:#0b0f12f2;border:1px solid #3a4a55;box-shadow:0 6px 24px #000;display:flex;flex-direction:column;gap:4px;padding:8px}
 #cmenu.hidden{display:none}
