@@ -480,7 +480,7 @@ function ambience(dt) {
   if (pos === 2 && (timers.step -= dt) <= 0) { sfx.step(0.3); timers.step = 1.8; }            // 문 근처: 희미한 발소리
   const mn = S.mon;
   if (pos >= 3 && !S.hiding && !mn.rattled && !mn.burstAt && (timers.knock -= dt) <= 0) { sfx.knock(S.mon.side); office.knockDoor(); timers.knock = 2.2; } // 문 앞: 노크
-  if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && (timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(); timers.rattle = 0.55; } // 손잡이가 돌아간다
+  if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && (timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(S.mon.side); timers.rattle = 0.55; } // 손잡이가 돌아간다
   if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && (timers.step -= dt) <= 0) { sfx.step(1); timers.step = mn.hunting ? 0.45 : 0.9; }   // 은신 중: 사무실 안 발소리
   if (S.hiding && (mn.inside || mn.hunting) && (timers.heart = (timers.heart ?? 0) - dt) <= 0) { sfx.heart(); timers.heart = 0.55; }   // 심장 박동
   if (S.hiding && mn.inside && (timers.sniff = (timers.sniff ?? 1) - dt) <= 0) { sfx.sniff(); timers.sniff = 2.2; }   // 사물함 앞에서 킁킁
