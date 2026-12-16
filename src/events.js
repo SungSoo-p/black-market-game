@@ -51,7 +51,7 @@ const between = (a, rnd) => a[0] + rnd() * (a[1] - a[0]);
 const arrive = (s, t, rnd) => { s.mon.graceLen = between(M.DOOR_GRACE, rnd); s.mon.attackAt = t + s.mon.graceLen; }; // 문 앞 도착: 유예 시간은 매번 다르다
 function maybeGlitch(s, t, rnd) { if (s.mon.pos < 3 && rnd() < M.GLITCH_P) s.mon.glitchUntil = t + between(M.GLITCH_SEC, rnd); }
 const monStep = (s, rnd) => (M.STEP_MIN + rnd() * (M.STEP_MAX - M.STEP_MIN)) * (1 - M.SPEEDUP * night(s));
-function monLeave(s, t, ev) { const from = s.mon.pos; s.mon.pos = 0; s.mon.rattled = s.mon.inside = false; s.mon.burstAt = 0; s.mon.side = null; s.mon.cooldownUntil = t + M.MIN_GAP; ev.push({ type: 'monLeave', from }); }
+function monLeave(s, t, ev) { const from = s.mon.pos; s.mon.pos = 0; s.mon.rattled = s.mon.inside = false; s.mon.burstAt = 0; s.mon.side = null; s.mon.cooldownUntil = t + (from >= 3 ? M.SEARCH_GAP : M.MIN_GAP); ev.push({ type: 'monLeave', from }); }
 
 // 매초: 무작위 출현 판정 (밤이 깊을수록 확률 상승)
 function monsterSpawn(s, t, rnd, ev) {
