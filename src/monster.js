@@ -104,17 +104,25 @@ export function createMonster(T) {
     } else { // 빈손: 축 늘어진 손가락
       const palm = V(wr.x, wr.y - 0.07, wr.z + 0.01);
       A(sphere(0.07, 8, 6), limbM, M(palm.x, palm.y, palm.z, 0, 0, 0, 0.45, 1.15, 1));
-      for (const [i, th] of [-0.3, -0.1, 0.1, 0.3].entries()) {
-        const base = V(palm.x, palm.y - 0.06, palm.z - 0.035 + i * 0.023), len = [0.1, 0.13, 0.125, 0.095][i];
-        const dir = V(-s * 0.15, -1, th + 0.25).normalize(), tip = base.clone().add(dir.clone().multiplyScalar(len));
-        cap(base, tip, 0.016, 5, 1);
-        const sp = limbMatrix(tip, tip.clone().add(dir.multiplyScalar(0.04))); A(new THREE.ConeGeometry(0.013, sp.len, 5, 1), limbM, sp.matrix); // 손끝 나무 가시
-      }
-      { // 엄지: 네 손가락 줄의 끝에서 옆으로 벌어져 있어 다섯 손가락으로 보인다
-        const tb = V(palm.x, palm.y - 0.03, palm.z + 0.055), td = V(-s * 0.1, -0.5, 1).normalize(), tt = tb.clone().add(td.clone().multiplyScalar(0.09));
-        cap(tb, tt, 0.018, 5, 1);
-        const sp = limbMatrix(tt, tt.clone().add(td.multiplyScalar(0.04))); A(new THREE.ConeGeometry(0.014, sp.len, 5, 1), limbM, sp.matrix);
-      }
+      // 손가락: 마디 세 개(첫마디·가운데마디·끝마디)가 관절마다 손바닥 쪽으로 조금씩 더 굽는다. 관절은 옹이처럼 불룩하다
+      const curlDir = V(-s, 0, 0);   // 손바닥이 향하는 쪽(몸 안쪽)으로 굽는다
+      const finger = (base, dir, lens, r0, bends) => {
+        let p = base, d = dir.clone().normalize(), r = r0;
+        lens.forEach((len, k) => {
+          d = d.clone().add(curlDir.clone().multiplyScalar(Math.tan(bends[k]))).normalize();
+          const q = p.clone().add(d.clone().multiplyScalar(len));
+          cap(p, q, r, 5, 1);
+          if (k < lens.length - 1) A(sphere(r * 1.18, 6, 4), limbM, M(q.x, q.y, q.z));   // 관절 마디
+          p = q; r *= 0.84;
+        });
+        const nail = limbMatrix(p, p.clone().add(d.multiplyScalar(0.018))); A(new THREE.ConeGeometry(r * 0.9, nail.len, 5, 1), limbM, nail.matrix); // 끝은 짧은 나무 손톱
+      };
+      [[-0.26, 0.9], [-0.08, 1.0], [0.1, 0.97], [0.28, 0.8]].forEach(([th, k], i) => {   // 검지~새끼: 가운데 손가락이 가장 길다
+        const base = V(palm.x, palm.y - 0.065, palm.z - 0.036 + i * 0.024);
+        A(sphere(0.018, 6, 4), limbM, M(base.x, base.y, base.z));                               // 손등 관절(너클)
+        finger(base, V(-s * 0.1, -1, th), [0.05 * k, 0.038 * k, 0.03 * k], 0.016, [0.12, 0.32, 0.38]);
+      });
+      finger(V(palm.x - s * 0.01, palm.y - 0.02, palm.z + 0.05), V(-s * 0.25, -0.55, 1), [0.045, 0.036], 0.018, [0.1, 0.35]);   // 엄지: 두 마디, 옆으로 벌어졌다가 손바닥 쪽으로 굽는다
     }
     am.build(pivot); arms[s === 1 ? 'bat' : 'free'] = pivot;
   }
