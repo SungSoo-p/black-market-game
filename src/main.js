@@ -621,7 +621,12 @@ function menuAct(act) {
   else if (act === 'quit') { tmsg(''); document.body.classList.add('off'); setTimeout(() => sfx.suspendAudio(true), 600); }
 }
 MENU.forEach((b, k) => { b.onmouseenter = () => menuSel(k); b.onclick = () => menuAct(b.dataset.act); });
-$('poweroff').onclick = () => { document.body.classList.remove('off'); sfx.suspendAudio(false); };
+$('poweroff').onclick = () => {
+  const b = document.body.classList;
+  if (!b.contains('off')) return;
+  b.remove('off'); b.add('on'); sfx.suspendAudio(false);
+  setTimeout(() => b.remove('on'), 1000); // tvon 애니메이션(.95s) 뒤 정리
+};
 const inTitle = () => S.mode === 'title' && !$('title').classList.contains('hidden');
 $('quality-t').onchange = (e) => { $('quality').value = e.target.value; $('quality').onchange({ target: e.target }); };
 $('btn-mute-t').onclick = () => toggleMute();

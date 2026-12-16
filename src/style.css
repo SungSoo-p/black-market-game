@@ -225,6 +225,8 @@ body.off #app{animation:tvoff .55s ease-in forwards}
 #poweroff small{font-size:11px;color:#2a332e}
 body.off #poweroff{display:flex;animation:poin .3s .55s both}
 @keyframes poin{from{opacity:0}to{opacity:1}}
+body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
+@keyframes tvon{0%{transform:scale(0,.006);filter:brightness(6)}12%{transform:scale(.08,.006);filter:brightness(7)}32%{transform:scale(1,.006);filter:brightness(5)}55%{transform:scale(1,1.035);filter:brightness(2.4) contrast(1.5)}68%{transform:scale(1,.985);filter:brightness(.7)}78%{transform:scale(1,1.005);filter:brightness(1.6)}88%{filter:brightness(.9)}100%{transform:scale(1,1);filter:brightness(1)}}
 
 /* 시스템 공지: 타이틀 우측 상단 */
 .tv-ui .notice{position:absolute;top:6vh;right:6vw;max-width:340px;z-index:3}
