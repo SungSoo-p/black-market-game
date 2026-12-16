@@ -355,7 +355,7 @@ export function createOffice(canvas) {
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){
         vec2 c = vUv * 2.0 - 1.0; float r2 = dot(c, c);
-        vec2 uv = c * (1.0 + mix(0.035, 0.11, cctv) * r2) * 0.5 + 0.5;            // 렌즈 왜곡 (CCTV는 광각 어안)
+        vec2 uv = c * (1.0 + mix(0.035, 0.13, cctv) * r2) * 0.5 + 0.5;            // 렌즈 왜곡 (CCTV는 타이틀과 같은 볼록 브라운관 0.13 = main.js TEXT_BEND)
         float line = floor(gl_FragCoord.y / 2.0), fr = floor(time * 24.0);
         uv.x += cctv * ((hash(vec2(line, fr)) - 0.5) * 0.0025 + step(0.985, hash(vec2(floor(gl_FragCoord.y / 18.0), fr))) * 0.012); // 영상 흔들림·찢김
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }

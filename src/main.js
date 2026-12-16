@@ -59,6 +59,7 @@ function setMode(m) {
   office.setTitleView(m === 'title'); titleMode(m === 'title');
   $('slit').style.display = m === 'hide' ? 'block' : 'none';
   $('cctv').style.display = m === 'cctv' ? 'block' : 'none'; $('gl').classList.toggle('cctv', m === 'cctv');
+  setBend();
   office.setCctv(m === 'cctv' ? cctvSide : null); setCamLabel();
   $('h-help').textContent = m === 'cctv' ? '1·2 / ←→: 카메라 전환 · C: CCTV 닫기 · SPACE: 거래 화면 · E: 은신'
     : '모니터 클릭 / SPACE: 거래 · 작은 모니터 클릭 / C: CCTV · 사물함 클릭 / E: 은신 · 마우스: 주변 보기';
@@ -600,7 +601,7 @@ $('btn-end-menu').onclick = goTitle;
 $('btn-resume').onclick = () => pause(false);
 $('btn-mute').onclick = () => toggleMute();
 $('btn-music').onclick = () => toggleMusic();
-$('quality').onchange = (e) => { const v = e.target.value; quality = { scale: Number(v), fps: v === '0.4' ? 30 : 60 }; document.body.classList.toggle('lowfx', v === '0.4'); office.setFpsCap(quality.fps); resize3d(); };
+$('quality').onchange = (e) => { const v = e.target.value; quality = { scale: Number(v), fps: v === '0.4' ? 30 : 60 }; document.body.classList.toggle('lowfx', v === '0.4'); office.setFpsCap(quality.fps); resize3d(); setBend(); };
 // ── 타이틀 메뉴
 const MENU = [...document.querySelectorAll('#menu .mi')];
 let mi = 0;
@@ -693,6 +694,35 @@ $('poweroff').onclick = () => {
 };
 // 브라우저는 첫 클릭·키 입력 전에는 소리를 막는다. 어떤 입력이든 처음 들어오면 오디오를 깨운다.
 addEventListener('pointerdown', () => sfx.initAudio(), { once: true });
+// ── 볼록 화면(거래·CCTV): 타이틀과 같은 배럴 왜곡(SVG 필터 #crt-barrel, TEXT_BEND)과 브라운관 베젤. '매우 낮음' 화질에서는 끈다.
+// 필터는 그림만 옮기고 클릭 판정은 원래 자리에 남으므로, 보이는 위치의 마우스 입력을 원래 요소 위치로 옮겨 다시 보낸다.
+function setBend() {
+  const b = document.body.classList, on = !b.contains('lowfx');
+  b.toggle('bent-trade', on && S.mode === 'trade'); b.toggle('bent-cctv', on && S.mode === 'cctv');
+}
+const bendK = () => (document.body.classList.contains('bent-trade') || document.body.classList.contains('bent-cctv') ? TEXT_BEND : 0);
+function bendSrc(x, y, k) {   // crt.js updateBarrelMap과 같은 식: 화면 (x,y)에 보이는 것은 원래 (x+dx, y+dy)에 있다
+  const W = innerWidth, H = innerHeight, cx = (x / W) * 2 - 1, cy = (y / H) * 2 - 1, r2 = cx * cx + cy * cy;
+  return [x + (cx * k * r2 * W) / 2, y + (cy * k * r2 * H) / 2];
+}
+function remapPointer(e) {
+  const k = bendK();
+  if (!k || (e.target && e.target.closest && e.target.closest('.overlay, #poweroff'))) return false; // 위에 뜬 창(일시정지·엔딩 등)은 휘지 않는다
+  const [sx, sy] = bendSrc(e.clientX, e.clientY, k), t = document.elementFromPoint(sx, sy);
+  if (t && !t.closest('#trade, #cctv')) return false;
+  e.stopImmediatePropagation(); if (e.cancelable && e.type !== 'pointermove' && e.type !== 'mousemove') e.preventDefault();
+  if (!t) return true;
+  const init = { bubbles: true, cancelable: true, composed: true, view: window, clientX: sx, clientY: sy, screenX: e.screenX, screenY: e.screenY, button: e.button, buttons: e.buttons, detail: e.detail,
+    ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey };
+  if (typeof PointerEvent !== 'undefined' && e instanceof PointerEvent) Object.assign(init, { pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary });
+  if (e.type === 'pointerdown') {   // 기본 동작을 막았으니 포커스는 직접: 입력칸이면 포커스, 아니면 입력칸에서 빠져나온다
+    if (t.matches('input, select, textarea')) t.focus(); else if (document.activeElement && document.activeElement.matches('input, textarea')) document.activeElement.blur();
+  }
+  t.dispatchEvent(new e.constructor(e.type, init));
+  return true;
+}
+for (const type of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu'])
+  addEventListener(type, (e) => { if (e.isTrusted) remapPointer(e); }, { capture: true });
 addEventListener('keydown', () => sfx.initAudio(), { once: true });
 const inTitle = () => S.mode === 'title' && !$('title').classList.contains('hidden');
 $('quality-t').onchange = (e) => { $('quality').value = e.target.value; $('quality').onchange({ target: e.target }); };
@@ -758,4 +788,4 @@ MENU[1].classList.toggle('dim', !hasSave());
 let recSec = 0;
 setInterval(() => { if (inTitle()) { recSec++; $('rec-time').textContent = [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); } }, 1000);
 requestAnimationFrame(frame);
-window.__bm = { get state() { return S; }, get office() { return office; }, setMode, start, step: (n) => handle(advance(S, n)) }; // 디버그용
+window.__bm = { remapPointer, bendSrc, get state() { return S; }, get office() { return office; }, setMode, start, step: (n) => handle(advance(S, n)) }; // 디버그용

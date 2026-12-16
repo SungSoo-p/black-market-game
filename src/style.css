@@ -303,6 +303,15 @@ body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
 @keyframes scanroll{from{background-position:0 120%,0 0}to{background-position:0 -120%,0 0}}
 @keyframes termflick{0%,100%{opacity:1}43%{opacity:1}44%{opacity:.55}45%{opacity:1}46%{opacity:.7}47%{opacity:1}81%{opacity:.85}82%{opacity:1}}
 #trade{animation:dim 11s infinite}
+/* 볼록 화면: 거래 화면은 기존 깜빡임(dim)과 필터를 함께 쓰므로 배럴 필터를 앞에 붙인 dimb로 바꾼다 */
+body.bent-trade #trade{filter:url(#crt-barrel) brightness(.92) contrast(1.05);animation-name:dimb}
+@keyframes dimb{0%,100%{filter:url(#crt-barrel) brightness(.92) contrast(1.05)}60%{filter:url(#crt-barrel) brightness(.92) contrast(1.05)}61%{filter:url(#crt-barrel) brightness(.6) contrast(1.15)}62%{filter:url(#crt-barrel) brightness(.95)}63%{filter:url(#crt-barrel) brightness(.7)}64%{filter:url(#crt-barrel) brightness(.92) contrast(1.05)}}
+body.bent-cctv #cctv,body.bent-cctv #hud{filter:url(#crt-barrel)}
+body.bent-cctv #hud{bottom:0}   /* 필터가 걸리면 #hud가 고정 위치 자식(#h-help)의 기준 상자가 되므로 화면 전체로 늘린다 */
+#bezel{position:fixed;z-index:15;display:none}
+body.bent-trade #bezel,body.bent-cctv #bezel{display:block}
+body.bent-trade #bezel{box-shadow:0 0 0 100vmax #050606,0 0 0 6px #0c0e0d,0 0 0 9px rgba(110,120,112,.22),inset 0 0 0 2px rgba(120,160,140,.25),inset 0 0 60px 10px rgba(0,0,0,.7)}
+body.bent-trade #bezel:after{display:none}
 @keyframes dim{0%,100%{filter:brightness(.92) contrast(1.05)}60%{filter:brightness(.92) contrast(1.05)}61%{filter:brightness(.6) contrast(1.15)}62%{filter:brightness(.95)}63%{filter:brightness(.7)}64%{filter:brightness(.92) contrast(1.05)}}
 /* 차트 뒤 어둠 속에서 아주 가끔 붉은 두 눈이 떠올랐다 사라진다 */
 #center{position:relative}
