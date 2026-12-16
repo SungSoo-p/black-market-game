@@ -270,8 +270,59 @@ function renderHud() {
   $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? `은신 중… ${Math.max(0, S.hiddenUntil - S.elapsedTime).toFixed(1)}s` : '';
   const cd = hideCooldownLeft(S);
   $('cc-time').textContent = clockText(S.elapsedTime);
-  office.updateScreen([`TIME  ${clockText(S.elapsedTime)}`, `ASSET ${fe(totalAssets(m))}`, `CASH  ${fe(m.cash)}`,
-    cd > 0 ? `HIDE  ${Math.ceil(cd)}s` : 'HIDE  READY'], S.mon.pos >= 3 ? '#FF4040' : '#00E676');
+  office.updateScreen(drawMini, S.mon.pos >= 3 ? '#FF4040' : '#00E676');
+}
+// 사무실 큰 CRT 모니터에 비치는 축소판 거래 화면(512×360): 상단 지표 · 종목 목록 · 선택 종목 캔들 · 주문 패널. 3D 화면에서 0.25초마다 다시 그린다.
+function drawMini(g, W, H) {
+  const m = S.market, UPc = '#00E676', DNc = '#FF4040', DIMc = '#6f8294';
+  g.fillStyle = '#05080b'; g.fillRect(0, 0, W, H);
+  const r = profitRate(m), cd = hideCooldownLeft(S);
+  g.fillStyle = '#0c1319'; g.fillRect(0, 0, W, 44);
+  [[`STAGE ${S.stage || 1}/${CFG.STAGE.COUNT}`, clockText(S.elapsedTime), '#e6ecef'], ['총자산', fe(totalAssets(m)), '#e6ecef'], ['현금', fe(m.cash), '#e6ecef'],
+    ['수익률', (r >= 0 ? '+' : '') + r.toFixed(2) + '%', r >= 0 ? UPc : DNc], ['목표', goalRate(m).toFixed(1) + '%', '#FFB000']].forEach(([a, b, c], i) => {
+    const x = 10 + i * 100; g.fillStyle = DIMc; g.font = '11px sans-serif'; g.fillText(a, x, 16); g.fillStyle = c; g.font = 'bold 15px monospace'; g.fillText(b, x, 36);
+  });
+  g.fillStyle = '#FFB000'; g.fillRect(410, 40, Math.min(1, goalRate(m) / 100) * 92, 3);
+  const LW = 112; g.fillStyle = '#0a1016'; g.fillRect(0, 46, LW, H - 46);
+  STOCKS.forEach((s, i) => {
+    const y = 50 + i * 56, on = s.sym === sel;
+    if (on) { g.fillStyle = '#132029'; g.fillRect(0, y, LW, 52); g.fillStyle = '#FFB000'; g.fillRect(0, y, 3, 52); }
+    g.fillStyle = s.special ? '#A855F7' : '#dfe6ea'; g.font = 'bold 12px sans-serif'; g.fillText(s.name, 8, y + 17);
+    if (!m.listed[s.sym]) { g.fillStyle = DIMc; g.font = '11px sans-serif'; g.fillText('상장 대기 03:00', 8, y + 40); return; }
+    const pct = (m.prices[s.sym] / m.ref[s.sym] - 1) * 100;
+    g.font = '12px monospace'; g.fillStyle = '#cfd8e3'; g.fillText(fe(m.prices[s.sym]), 8, y + 40);
+    g.fillStyle = pct >= 0 ? UPc : DNc; g.textAlign = 'right'; g.fillText((pct >= 0 ? '+' : '') + pct.toFixed(2) + '%', LW - 6, y + 40); g.textAlign = 'left';
+  });
+  const CX = LW + 6, CW = W - LW - 6 - 130, st = STOCKS.find((x) => x.sym === sel);
+  const pct = m.listed[sel] ? (m.prices[sel] / m.ref[sel] - 1) * 100 : 0;
+  g.fillStyle = '#e6ecef'; g.font = 'bold 14px sans-serif'; g.fillText(st.name, CX + 4, 66);
+  g.fillStyle = pct >= 0 ? UPc : DNc; g.font = 'bold 17px monospace'; g.fillText(m.listed[sel] ? fe(m.prices[sel]) : '—', CX + 10 + g.measureText(st.name).width * 1.25, 66);
+  const cur = m.cur[sel], list = (cur && cur.n > 0 ? m.candles[sel].concat([cur]) : m.candles[sel]).slice(-36);
+  const top = 78, ph = H - top - 60, vh = 40;
+  g.strokeStyle = '#1b2631'; g.lineWidth = 1;
+  for (let k = 0; k <= 4; k++) { const y = top + (ph * k) / 4 + 0.5; g.beginPath(); g.moveTo(CX, y); g.lineTo(CX + CW, y); g.stroke(); }
+  if (list.length) {
+    let hi = -Infinity, lo = Infinity, vmax = 1;
+    for (const c of list) { hi = Math.max(hi, c.h); lo = Math.min(lo, c.l); vmax = Math.max(vmax, c.v); }
+    if (hi === lo) { hi += 1; lo -= 1; }
+    const y = (v) => top + ((hi - v) / (hi - lo)) * ph, bw = CW / 36;
+    list.forEach((c, k) => {
+      const x = CX + k * bw + bw / 2, col = st.special ? '#A855F7' : c.c >= c.o ? UPc : DNc;
+      g.strokeStyle = g.fillStyle = col; g.beginPath(); g.moveTo(Math.round(x) + 0.5, y(c.h)); g.lineTo(Math.round(x) + 0.5, y(c.l)); g.stroke();
+      const a = y(Math.max(c.o, c.c)), b = y(Math.min(c.o, c.c)); g.fillRect(Math.round(x - bw * 0.35), a, Math.max(1, Math.round(bw * 0.7)), Math.max(1, b - a));
+      const vv = (c.v / vmax) * vh; g.globalAlpha = 0.6; g.fillRect(Math.round(x - bw * 0.35), H - 8 - vv, Math.max(1, Math.round(bw * 0.7)), vv); g.globalAlpha = 1;
+    });
+  } else { g.fillStyle = DIMc; g.font = '13px sans-serif'; g.fillText('상장 대기 중…', CX + 10, top + 30); }
+  const RX = W - 126; g.fillStyle = '#0a1016'; g.fillRect(RX, 46, 126, H - 46);
+  g.fillStyle = '#0d6b3c'; g.fillRect(RX + 6, 54, 56, 22); g.fillStyle = '#1a2128'; g.fillRect(RX + 64, 54, 56, 22);
+  g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#eafff0'; g.fillText('매수', RX + 34, 70); g.fillStyle = '#ff9a9a'; g.fillText('매도', RX + 92, 70);
+  const h = m.holdings[sel], pos = h.qty ? `롱 ${fe(h.qty)}주` : h.sq ? `숏 ${fe(h.sq)}주` : '포지션 없음';
+  g.fillStyle = '#aeb8bf'; g.font = '11px sans-serif'; g.fillText(pos, RX + 63, 100);
+  g.fillStyle = '#0f5a32'; g.fillRect(RX + 6, 112, 114, 30); g.fillStyle = '#eafff0'; g.font = 'bold 12px sans-serif'; g.fillText(st.name.split(' ')[0] + ' 매수', RX + 63, 132);
+  g.fillStyle = '#3a1414'; g.fillRect(RX + 6, 150, 114, 22); g.fillStyle = '#ff7a7a'; g.font = '11px sans-serif'; g.fillText('⚠ 비상 전량 청산', RX + 63, 165);
+  g.fillStyle = cd > 0 ? '#FFB000' : '#5fe39a'; g.font = 'bold 12px monospace'; g.fillText(cd > 0 ? `은신 대기 ${Math.ceil(cd)}s` : '은신 READY', RX + 63, 196);
+  g.textAlign = 'left';
+  for (let y = 0; y < H; y += 3) { g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(0, y, W, 1); } // 브라운관 주사선
 }
 
 // ── 행동
@@ -593,7 +644,7 @@ function goTitle() {
   sfx.suspendAudio(false);
   for (const id of ['end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.opacity = 0; document.body.classList.remove('shaking'); closeMenu();
-  office.reset(); office.updateScreen(['TIME  00:00', 'ASSET 10,000,000', 'CASH  10,000,000', 'HIDE  READY']); S.mode = 'end'; setMode('title');
+  office.reset(); office.updateScreen(drawMini); S.mode = 'end'; setMode('title');
   $('title').classList.remove('hidden'); $('t-set').classList.add('hidden'); $('t-stage').classList.add('hidden'); $('menu').classList.remove('hidden'); tmsg('');
   MENU[1].classList.toggle('dim', !hasSave()); menuSel(hasSave() ? 1 : 0); showBest();
 }
@@ -781,7 +832,7 @@ $('gl').addEventListener('click', (e) => {
 
 buildList(); renderTrade(true); showBest();
 office.setFpsCap(30);
-office.updateScreen(['TIME  00:00', 'ASSET 10,000,000', 'CASH  10,000,000', 'HIDE  READY']);
+office.updateScreen(drawMini);
 setMode('title');
 updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map');
 MENU[1].classList.toggle('dim', !hasSave());

@@ -162,30 +162,63 @@ export function createOffice(canvas) {
     doors[side] = { pivot, dir, angle: 0, target: 0, shake: 0 };
   }
 
-  // ── 클릭 대상: 모니터(거래) · 작은 CRT 모니터(CCTV) · 사물함(은신). 클릭 판정을 위해 합치지 않는다.
-  const monitor = new THREE.Mesh(new RoundedBoxGeometry(1.15, 0.72, 0.05, 2, 0.015), plasticM);
-  monitor.position.set(-0.7, 1.25, -3.65); monitor.userData.tag = 'monitor'; scene.add(monitor);
-  const stand = new Merger();
-  stand.add(boxGeo(0.08, 0.32, 0.05, 0), plasticM, M(-0.7, 0.94, -3.67)).add(new RoundedBoxGeometry(0.36, 0.02, 0.22, 1, 0.008), plasticM, M(-0.7, 0.795, -3.62)).build(scene);
-  const screenCv = document.createElement('canvas'); screenCv.width = 256; screenCv.height = 160;
+  // ── 클릭 대상: 옛날 브라운관 TV 두 대(큰 것 = 거래 모니터, 작은 것 = CCTV 모니터). 앞 케이스·화면은 클릭 판정 때문에 합치지 않고,
+  //    뒤쪽 배불뚝이 통은 합친다. 화면은 가운데가 살짝 볼록한 곡면.
+  const tvBack = new Merger();
+  const crtBack = (w, h, x, y, z, len) => { // 사각뿔대 뒤통: 앞(w×h)에서 뒤로 갈수록 62%로 좁아진다
+    const g = new THREE.CylinderGeometry(0.62 * Math.SQRT1_2, Math.SQRT1_2, len, 4, 1); g.rotateY(Math.PI / 4); g.rotateX(-Math.PI / 2);
+    tvBack.add(g, crtM, M(x, y, z - len / 2, 0, 0, 0, w, h, 1));
+  };
+  const bulge = (w, h, b) => { // 볼록한 브라운관 유리
+    const g = new THREE.PlaneGeometry(w, h, 12, 9), p = g.attributes.position;
+    for (let k = 0; k < p.count; k++) { const u = (2 * p.getX(k)) / w, v = (2 * p.getY(k)) / h; p.setZ(k, b * (1 - u * u * 0.85) * (1 - v * v * 0.85)); }
+    g.computeVertexNormals(); return g;
+  };
+  const monitor = new THREE.Mesh(new RoundedBoxGeometry(1.2, 0.9, 0.22, 2, 0.05), crtM);
+  monitor.position.set(-0.7, 1.24, -3.56); monitor.userData.tag = 'monitor'; scene.add(monitor);
+  crtBack(1.1, 0.82, -0.7, 1.23, -3.67, 0.3);
+  const screenCv = document.createElement('canvas'); screenCv.width = 512; screenCv.height = 360;
   const screenTex = new THREE.CanvasTexture(screenCv); screenTex.colorSpace = THREE.SRGBColorSpace;
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.07, 0.64), new THREE.MeshBasicMaterial({ map: screenTex }));
-  screen.position.set(-0.7, 1.25, -3.623); screen.userData.tag = 'monitor'; scene.add(screen);
-  const screenGlow = glow(0x00e676, -0.7, 1.25, -3.5, 1.9, 0.16);
-  const camMon = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.48, 0.42, 2, 0.04), crtM);
-  camMon.position.set(-1.62, 1.025, -3.55); camMon.userData.tag = 'cctv'; scene.add(camMon);
-  const camCv = document.createElement('canvas'); camCv.width = 96; camCv.height = 72;
+  const screen = new THREE.Mesh(bulge(1.0, 0.7, 0.035), new THREE.MeshBasicMaterial({ map: screenTex }));
+  screen.position.set(-0.7, 1.25, -3.448); screen.userData.tag = 'monitor'; scene.add(screen);
+  const screenGlow = glow(0x00e676, -0.7, 1.25, -3.3, 1.9, 0.12);
+  const camMon = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.5, 0.2, 2, 0.04), crtM);
+  camMon.position.set(-1.62, 1.03, -3.47); camMon.userData.tag = 'cctv'; scene.add(camMon);
+  crtBack(0.56, 0.46, -1.62, 1.025, -3.57, 0.28);
+  tvBack.build(scene);
+  // 작은 CRT: 복도 CCTV 실시간 화면. 복도 카메라를 작은 렌더 타깃(160×120)에 가끔(초당 약 10회) 찍어 녹색 야간 영상으로 보여 준다. 좌·우 카메라 교대.
+  const camRT = new THREE.WebGLRenderTarget(160, 120);
+  const feedCam = new THREE.PerspectiveCamera(70, 4 / 3, 0.1, 60);
+  const camScreen = new THREE.Mesh(bulge(0.48, 0.36, 0.02), new THREE.ShaderMaterial({
+    uniforms: { tFeed: { value: camRT.texture }, time: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tFeed; uniform float time; varying vec2 vUv;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){
+        vec2 c = vUv * 2.0 - 1.0; float r2 = dot(c, c);
+        vec2 uv = c * (1.0 + 0.08 * r2) * 0.5 + 0.5;
+        float n = hash(floor(vUv * vec2(160.0, 120.0)) + floor(time * 24.0));
+        float l = dot(texture2D(tFeed, uv).rgb, vec3(0.299, 0.587, 0.114));
+        l = pow(max(l, 0.0), 0.8) * 1.5 + (n - 0.5) * 0.12;
+        l *= 0.8 + 0.2 * step(0.5, fract(vUv.y * 60.0));
+        vec3 col = vec3(l * 0.72, l, l * 0.8) * smoothstep(1.7, 0.5, r2);
+        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) col = vec3(0.0);
+        gl_FragColor = vec4(col, 1.0);
+      }`,
+  }));
+  camScreen.position.set(-1.62, 1.04, -3.368); camScreen.userData.tag = 'cctv'; scene.add(camScreen);
+  const camCv = document.createElement('canvas'); camCv.width = 128; camCv.height = 16;   // 화면 위 'CAM 1 ● REC' 글자
   const camTex = new THREE.CanvasTexture(camCv); camTex.colorSpace = THREE.SRGBColorSpace;
-  const camScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.38), new THREE.MeshBasicMaterial({ map: camTex }));
-  camScreen.position.set(-1.62, 1.04, -3.337); camScreen.userData.tag = 'cctv'; scene.add(camScreen);
-  let camNoiseT = 0;
-  const drawCamNoise = () => { // 작은 CRT의 CCTV 잡음 화면
-    const g = camCv.getContext('2d'), img = g.createImageData(96, 72), d = img.data;
-    for (let i = 0; i < d.length; i += 4) { const v = 20 + Math.random() * 60; d[i] = v * 0.6; d[i + 1] = v; d[i + 2] = v * 0.7; d[i + 3] = 255; }
-    g.putImageData(img, 0, 0); g.fillStyle = 'rgba(160,255,190,0.85)'; g.font = '9px monospace'; g.fillText('CAM 1-2', 4, 11);
+  const camLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.05), new THREE.MeshBasicMaterial({ map: camTex, transparent: true, depthWrite: false }));
+  camLabel.position.set(-1.62, 1.18, -3.345); scene.add(camLabel);
+  let feedSide = 'L', feedSwapT = 0, feedT = 0;
+  const drawCamLabel = () => {
+    const g = camCv.getContext('2d'); g.clearRect(0, 0, 128, 16);
+    g.font = 'bold 11px monospace'; g.fillStyle = 'rgba(170,255,200,0.9)'; g.fillText(feedSide === 'L' ? 'CAM 1 좌측' : 'CAM 2 우측', 2, 12);
+    g.fillStyle = '#ff4040'; g.beginPath(); g.arc(104, 7, 3, 0, 7); g.fill(); g.fillStyle = 'rgba(255,120,120,0.9)'; g.fillText('REC', 109, 12);
     camTex.needsUpdate = true;
   };
-  drawCamNoise();
+  drawCamLabel();
   const locker = new THREE.Mesh(new RoundedBoxGeometry(0.8, 2, 0.55, 2, 0.02), metalM);
   locker.position.set(LOCKER_X, 1, -3.72); locker.userData.tag = 'locker'; scene.add(locker);
   // 사물함 철문 (은신 실패 장면 전용): 경첩은 왼쪽 모서리. 평소에는 숨겨 두고(틈은 CSS로 표현) 벌컥 열릴 때만 보인다.
@@ -392,6 +425,16 @@ export function createOffice(canvas) {
   });
   const gradeScene = new THREE.Scene(); gradeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gradeMat));
 
+  // 작은 CRT용 복도 영상: CCTV 모드와 같은 조명(IR, 복도등)으로 잠깐 바꿔 찍고 되돌린다. 자기 화면을 찍지 않게 잠시 숨긴다.
+  function renderFeed() {
+    feedCam.position.set(DOOR_X[feedSide], 2.45, -21.5); feedCam.lookAt(DOOR_X[feedSide], 1.0, -5);
+    const lc = corridorLamp.color.getHex(), lp = corridorLamp.position.clone(), li = corridorLamp.intensity, amb = ambient.intensity;
+    corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[feedSide], 2.55, -14); corridorLamp.intensity = 5; ambient.intensity = 0.35;
+    setIR(true); camScreen.visible = camLabel.visible = false;
+    renderer.setRenderTarget(camRT); renderer.render(scene, feedCam);
+    setIR(false); camScreen.visible = camLabel.visible = true;
+    corridorLamp.color.setHex(lc); corridorLamp.position.copy(lp); corridorLamp.intensity = li; ambient.intensity = amb;
+  }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
   try { renderer.compile(scene, camera); } catch (e) {}
@@ -428,18 +471,16 @@ export function createOffice(canvas) {
       const hit = ray.intersectObjects([monitor, screen, locker, camMon, camScreen], false)[0];
       return hit ? hit.object.userData.tag : null;
     },
-    updateScreen(lines, color = '#00E676') {
-      const g = screenCv.getContext('2d');
-      g.fillStyle = '#04120c'; g.fillRect(0, 0, 256, 160);
-      g.fillStyle = color; g.font = 'bold 15px monospace';
-      lines.forEach((l, i) => g.fillText(l, 12, 30 + i * 28));
+    // 큰 CRT 화면: draw(g, w, h)가 축소판 거래 화면을 그린다(main.js drawMini)
+    updateScreen(draw, color = '#00E676') {
+      draw(screenCv.getContext('2d'), screenCv.width, screenCv.height);
       screenTex.needsUpdate = true; screenGlow.material.color.set(color); monLight.color.set(color);
     },
     update(dt, time) {
       t = time;
       yaw += (tyaw - yaw) * Math.min(1, dt * 6); pitch += (tpitch - pitch) * Math.min(1, dt * 6);
       if (jumping) jumpT += dt;
-      if ((camNoiseT -= dt) <= 0) { camNoiseT = 0.12; drawCamNoise(); }
+      if ((feedSwapT += dt) > 5) { feedSwapT = 0; feedSide = feedSide === 'L' ? 'R' : 'L'; drawCamLabel(); } // CCTV 모니터: 5초마다 좌·우 카메라 교대
       dust.rotation.y = Math.sin(t * 0.03) * 0.15; dust.position.y = Math.sin(t * 0.11) * 0.08;
       // 사물함 철문: 'locker' 단계에서 벌컥(빠르게) 열린다
       const lockOpen = hiding && monPhase === 'locker' || jumpLocker;
@@ -456,6 +497,8 @@ export function createOffice(canvas) {
       if (now - lastRender < 1000 / fpsCap - 1) return;
       lastRender = now;
       const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && monPos >= 3 ? 1 : 0;
+      if (!cctv && !hiding && !jumping && now - feedT > (fpsCap > 30 ? 85 : 160)) { feedT = now; renderFeed(); }
+      camScreen.material.uniforms.time.value = t;
       renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
       renderer.render(titleView ? postScene : gradeScene, postCam);
     },
