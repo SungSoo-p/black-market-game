@@ -209,7 +209,7 @@ function trade(kind) {
 function placeOrder(kind, price) {
   if (!playing() || S.hiding) return;
   const r = placeLimit(S.market, sel, kind, $('qty').value, price, lev());
-  sfx.blip(r.ok ? 'buy' : 'err');
+  sfx.blip(r.ok ? (r.immediate ? 'fill' : 'order') : 'err');
   if (!r.ok) toast(r.msg);
   else if (r.immediate) toast(`[지정가] ${LABEL[kind]} 즉시 체결: ${sel} ${fe(r.qty)}주 @ ${fe(r.price)} · 수수료 ${fe(r.fee)}원 (이미 지정가보다 유리한 가격)`);
   else toast(`[지정가] ${LABEL[kind]} 주문 접수: ${sel} ${fe(r.order.qty)}주 @ ${fe(r.order.limit)}원 — 가격이 닿으면 체결됩니다`);
@@ -266,7 +266,6 @@ function start(loaded) {
 }
 function onEnding(kind) {
   clearSave();
-  sfx.setDrone(0);
   $('flash').style.transition = 'none';
   if (kind === 'BAD') {
     setMode('jumpscare'); office.startJump(!!S.mon.lockerBurst); jumpT = 0; sfx.scream();
@@ -310,52 +309,65 @@ function showBest() {
 // ── 이벤트 처리 · 공포 연출
 function handle(events) {
   for (const e of events) {
-    if (e.type === 'news') { log(e.item.tag, e.item.text); if (e.item.fx === 'drum') sfx.drum(1); if (e.item.list) { buildList(); crtShake(200); } }
-    else if (e.type === 'hideEnd') { sysLog(e.early ? '[경고] 너무 일찍 숨었다! 아직 문 앞에 있다…' : `은신 완료. (재사용 대기 ${CFG.HIDE.COOLDOWN}초)`, e.early ? 'horror' : 'sys'); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
+    if (e.type === 'news') { log(e.item.tag, e.item.text); if (e.item.fx === 'drum') sfx.drum(1); else if (e.item.list) sfx.listing(); else sfx.news(); if (e.item.list) { buildList(); crtShake(200); } }
+    else if (e.type === 'hideEnd') { sysLog(e.early ? '[경고] 너무 일찍 숨었다! 아직 문 앞에 있다…' : `은신 완료. (재사용 대기 ${CFG.HIDE.COOLDOWN}초)`, e.early ? 'horror' : 'sys'); sfx.lockerOut(); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
     else if (e.type === 'monMove') {
       if (e.pos === 2) sfx.step(0.3);
-      else if (e.pos === 3) { sysLog('[경고] 문 앞에 퉁퉁퉁사후르! 노크가 멈추고 손잡이가 돌아갈 때 사물함(E)에 숨으세요. 노크 중에 숨으면 소리를 듣고 사물함을 엽니다.', 'horror'); sfx.warnSound(); sfx.knock(); office.knockDoor(); crtShake(250); timers.knock = 2.2; }
+      else if (e.pos === 3) { sysLog('[경고] 문 앞에 퉁퉁퉁사후르! 노크가 멈추고 손잡이가 돌아갈 때 사물함(E)에 숨으세요. 노크 중에 숨으면 소리를 듣고 사물함을 엽니다.', 'horror'); sfx.call(); sfx.knock(); office.knockDoor(); crtShake(250); timers.knock = 2.2; }
     }
     else if (e.type === 'orderFill') {
       const o = e.order, r = e.r;
-      if (r.ok) { toast(`[지정가 체결] ${LABEL[o.side]} ${o.sym} ${fe(r.qty)}주 @ ${fe(r.price)} · 수수료 ${fe(r.fee)}원`); sfx.blip(o.side === 'buy' || o.side === 'short' ? 'buy' : 'sell'); }
+      if (r.ok) { toast(`[지정가 체결] ${LABEL[o.side]} ${o.sym} ${fe(r.qty)}주 @ ${fe(r.price)} · 수수료 ${fe(r.fee)}원`); sfx.blip('fill'); }
       else { sysLog(`[지정가 취소] ${LABEL[o.side]} ${o.sym} ${fe(o.qty)}주 @ ${fe(o.limit)} — ${r.msg}`, 'horror'); sfx.blip('err'); }
       if (S.mode === 'trade') renderTrade(true);
     }
     else if (e.type === 'doorRattle') { sysLog('[!!] 노크가 멈췄다… 손잡이가 돌아간다. 지금 숨어라!', 'horror'); toast('…노크가 멈췄다. 손잡이가 돌아간다 — 지금 숨어라! [E]'); sfx.warnSound(); crtShake(200); }
-    else if (e.type === 'monEnter') { sysLog(e.hunting ? '문이 열렸다… 발소리가 곧장 이쪽으로 온다.' : '문이 열렸다… 숨을 죽여라.', 'horror'); sfx.creak(); if (e.hunting) { timers.step = 0; } }
+    else if (e.type === 'monEnter') { sysLog(e.hunting ? '문이 열렸다… 발소리가 곧장 이쪽으로 온다.' : '문이 열렸다… 숨을 죽여라.', 'horror'); sfx.creak(); if (e.hunting) sfx.growl(); if (e.hunting) { timers.step = 0; } }
     else if (e.type === 'lockerBurst') { // 너무 일찍 숨었다: 사물함 철문이 벌컥
-      $('slit').style.display = 'none'; sfx.bang(); crtShake(600); document.body.classList.add('shaking');
+      $('slit').style.display = 'none'; sfx.lockerBurst(); crtShake(600); document.body.classList.add('shaking');
       const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.75; requestAnimationFrame(() => { f.style.transition = 'opacity .4s'; f.style.opacity = 0; });
       sysLog('쾅! 사물함 철문이 벌컥 열렸다. …찾았다.', 'horror'); $('h-hide').textContent = '';
     }
     else if (e.type === 'doorBurst') {
       if (S.mode !== 'office') setMode('office');
-      office.look(e.side === 'L' ? -1 : 1, -0.1); sfx.bang(); const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.7; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = 0; }); crtShake(600); document.body.classList.add('shaking');
+      office.look(e.side === 'L' ? -1 : 1, -0.1); sfx.doorBurst(); const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.7; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = 0; }); crtShake(600); document.body.classList.add('shaking');
       sysLog('쾅! 철문이 벌컥 열렸다!', 'horror');
     }
-    else if (e.type === 'liquidate') { sysLog(`[강제청산] ${e.sym} 포지션이 전액 청산되었습니다.`, 'horror'); crtShake(300); sfx.blip('err'); renderTrade(true); }
-    else if (e.type === 'doom') { sysLog('[파산] 전 재산을 잃었다. 문 밖에서 북소리가 멈췄다… 퉁퉁퉁사후르가 온다!', 'horror'); sfx.warnSound(); sfx.knock(); office.knockDoor(); crtShake(400); timers.knock = 1.2; }
+    else if (e.type === 'liquidate') { sysLog(`[강제청산] ${e.sym} 포지션이 전액 청산되었습니다.`, 'horror'); crtShake(300); sfx.liquidated(); renderTrade(true); }
+    else if (e.type === 'doom') { sysLog('[파산] 전 재산을 잃었다. 문 밖에서 북소리가 멈췄다… 퉁퉁퉁사후르가 온다!', 'horror'); sfx.laugh(); sfx.knock(); office.knockDoor(); crtShake(400); timers.knock = 1.2; }
     else if (e.type === 'monLeave') { if (e.from >= 3) sysLog('문 앞의 기척이 물러갔습니다.'); }
     else if (e.type === 'ending') onEnding(e.ending);
   }
 }
 function ambience(dt) {
   const pos = S.mon.pos;
-  sfx.setDrone(0.16 + pos * 0.1);                                                            // 가까워질수록 저음이 짙어진다
-  if (pos === 0 && S.elapsedTime > 20 && (timers.decoy = (timers.decoy ?? 12) - dt) <= 0) { Math.random() < 0.5 ? sfx.drum(0.3) : sfx.step(0.3); timers.decoy = 10 + Math.random() * 14; } // 가짜 기척
-  if (pos >= 2 && (timers.drum -= dt) <= 0) { sfx.drum(0.3 + pos * 0.2); timers.drum = (pos === 2 ? 4.5 : 2.5) + Math.random(); } // 북소리
+  const hour = Math.floor(S.elapsedTime / (CFG.GAME_SECONDS / 4));                          // 정각(01:00~03:00)마다 벽시계 종
+  if (timers.hour === undefined) timers.hour = hour; else if (hour > timers.hour) { timers.hour = hour; if (hour < 4) sfx.chime(); }
+  const blind = S.mode === 'cctv' && pos < 3 && S.elapsedTime < S.mon.glitchUntil;            // CCTV 신호 끊김
+  if (blind && !timers.blind) sfx.signalLost(); timers.blind = blind;
+  if (pos === 0 && S.elapsedTime > 20 && (timers.decoy = (timers.decoy ?? 12) - dt) <= 0) { [() => sfx.drum(0.3), () => sfx.step(0.3), () => sfx.whisper(0.5), () => sfx.drag()][Math.floor(Math.random() * 4)](); timers.decoy = 10 + Math.random() * 14; } // 가짜 기척
+  if (pos >= 2 && (timers.drum -= dt) <= 0) { pos === 2 ? sfx.tungChant(0.5) : sfx.drum(0.7); timers.drum = (pos === 2 ? 4.5 : 2.5) + Math.random(); } // 북소리
   if (pos === 2 && (timers.step -= dt) <= 0) { sfx.step(0.3); timers.step = 1.8; }            // 문 근처: 희미한 발소리
   const mn = S.mon;
   if (pos >= 3 && !S.hiding && !mn.rattled && !mn.burstAt && (timers.knock -= dt) <= 0) { sfx.knock(); office.knockDoor(); timers.knock = 2.2; } // 문 앞: 노크
   if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && (timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(); timers.rattle = 0.55; } // 손잡이가 돌아간다
   if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && (timers.step -= dt) <= 0) { sfx.step(1); timers.step = mn.hunting ? 0.45 : 0.9; }   // 은신 중: 사무실 안 발소리
+  if (S.hiding && (mn.inside || mn.hunting) && (timers.heart = (timers.heart ?? 0) - dt) <= 0) { sfx.heart(); timers.heart = 0.55; }   // 심장 박동
+  if (S.hiding && mn.inside && (timers.sniff = (timers.sniff ?? 1) - dt) <= 0) { sfx.sniff(); timers.sniff = 2.2; }   // 사물함 앞에서 킁킁
 }
 
+// 배경음악: 상황에 맞는 곡 하나만 (교차 페이드는 audio.js)
+function music() {
+  let n = null;
+  if (S.mode === 'title') n = 'title';
+  else if (playing()) n = S.mon.pos >= 3 ? 'door' : S.elapsedTime >= CFG.GAME_SECONDS / 2 ? 'dawn' : S.mode === 'trade' ? 'trade' : 'office';
+  sfx.setBgm(n); sfx.audioTick();
+}
 // ── 메인 루프: 시장·시간·괴물은 항상 갱신, 렌더는 현재 모드만
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+  music();
   if (playing() && !S.paused) {
     const d = dt * CFG.TIME_SCALE;
     handle(advance(S, d)); if (!S.ending) { ambience(d); checkLiq(); }
@@ -419,7 +431,7 @@ $('btn-restart').onclick = () => start();
 // 메인 메뉴로: 진행 중이면 저장해 두고(타이틀의 '이어하기'로 복귀) 타이틀 화면으로 돌아간다
 function goTitle() {
   if (playing()) { S.paused = false; saveGame(); }
-  sfx.suspendAudio(false); sfx.setDrone(0);
+  sfx.suspendAudio(false);
   for (const id of ['end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.opacity = 0; document.body.classList.remove('shaking'); closeMenu();
   office.reset(); office.updateScreen(['TIME  00:00', 'ASSET 10,000,000', 'CASH  10,000,000', 'HIDE  READY']); S.mode = 'end'; setMode('title');
