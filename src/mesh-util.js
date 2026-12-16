@@ -27,19 +27,28 @@ export function limbMatrix(a, b) {
   return { len, matrix: new THREE.Matrix4().compose(new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)) };
 }
 
+// tag: 'room'(사무실 안 디테일) · 'core' · 'hall'(복도 디테일). 재질별로 room→core→hall 순서로 이어 붙이고
+// mesh.userData.r = [room 끝, core 끝, 전체] (정점 수)를 남긴다. setDrawRange로 앞뒤 디테일을 Draw Call 추가 없이 끈다.
 export class Merger {
-  constructor() { this.parts = new Map(); }
+  constructor() { this.parts = new Map(); this.tag = 'core'; }
   add(geo, mat, matrix) {
     let g = geo.index ? geo.toNonIndexed() : geo.clone();
     if (matrix) g.applyMatrix4(matrix);
     for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
     if (!this.parts.has(mat)) this.parts.set(mat, []);
-    this.parts.get(mat).push(g);
+    this.parts.get(mat).push([g, this.tag]);
     return this;
   }
   build(parent) {
-    const out = [];
-    for (const [mat, list] of this.parts) { const m = new THREE.Mesh(mergeGeometries(list), mat); parent.add(m); out.push(m); }
+    const out = [], order = ['room', 'core', 'hall'];
+    for (const [mat, list] of this.parts) {
+      const sorted = order.flatMap((t) => list.filter((p) => p[1] === t).map((p) => p[0]));
+      const cnt = (t) => list.filter((p) => p[1] === t).reduce((n, p) => n + p[0].attributes.position.count, 0);
+      const m = new THREE.Mesh(mergeGeometries(sorted), mat);
+      const r0 = cnt('room'), r1 = r0 + cnt('core');
+      m.userData.r = [r0, r1, r1 + cnt('hall')];
+      parent.add(m); out.push(m);
+    }
     this.parts.clear();
     return out;
   }

@@ -76,6 +76,7 @@ export function createOffice(canvas) {
     box(0.4, 0.15, 0.07, cx, 2.64, -3.965, plasticM, 0);                                     // 비상등(비상구 표지) 케이스
   }
 
+  st.tag = 'room';   // 여기부터 형광등까지 사무실 안 소품: CCTV·문구멍·작은 TV(복도를 찍는 화면)에서는 보이지 않으니 그리지 않는다
   // ── 창문 (왼쪽 벽): 바깥은 어두운 밤 + 창틀·십자살 + 창턱, 아래 라디에이터
   st.add(new THREE.PlaneGeometry(1.3, 1.1), glassM, M(-3.995, 1.75, -0.8, 0, Math.PI / 2));
   box(0.08, 0.08, 1.46, -3.97, 2.34, -0.8, trimM); box(0.08, 0.08, 1.46, -3.97, 1.16, -0.8, trimM);
@@ -90,7 +91,7 @@ export function createOffice(canvas) {
   for (const z of [-1.25, -0.35]) box(0.004, 0.6, 0.004, -3.885, 2.0, z, paperM, 0);                    // 사다리 줄
   box(0.004, 0.75, 0.004, -3.88, 1.9, -0.13, cableM, 0);                                              // 당김 줄
   // 라디에이터: 둥근 기둥 12개 + 다리 + 밸브
-  for (let i = 0; i < 12; i++) st.add(new THREE.CylinderGeometry(0.032, 0.032, 0.6, 6), metalM, M(-3.87, 0.42, -1.3 + i * 0.09, 0, 0, 0, 1.2, 1, 0.75));
+  for (let i = 0; i < 12; i++) st.add(new THREE.CylinderGeometry(0.032, 0.032, 0.6, 4, 1, true), metalM, M(-3.87, 0.42, -1.3 + i * 0.09, 0, 0, 0, 1.2, 1, 0.75));
   for (const z of [-1.3, -0.31]) box(0.06, 0.1, 0.04, -3.87, 0.05, z, metalM, 0.3);
   st.add(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8), brassM, M(-3.87, 0.73, -0.18, Math.PI / 2));
   cylZ(0.025, 1.12, -3.87, 0.73, -0.8, metalM); cylZ(0.025, 1.12, -3.87, 0.11, -0.8, metalM);
@@ -111,8 +112,8 @@ export function createOffice(canvas) {
   box(0.02, 0.02, 0.006, -1.72, 0.665, -2.988, brassM, 0);                                // 맨 위 서랍 열쇠 구멍
   for (const y of [0.49, 0.285]) box(0.42, 0.012, 0.004, -1.72, y, -2.989, plasticM, 0);   // 서랍 사이 틈
   rbox(0.9, 0.03, 0.28, 0.01, -0.7, 0.8, -3.12, plasticM);                       // 키보드
-  st.add(new THREE.SphereGeometry(0.035, 10, 6), plasticM, M(-0.12, 0.795, -3.12, 0, 0, 0, 0.8, 0.45, 1.3)); // 마우스
-  st.add(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 12, 1, true), paperM, M(0.05, 0.835, -3.55)); // 머그컵
+  st.add(new THREE.SphereGeometry(0.035, 8, 4), plasticM, M(-0.12, 0.795, -3.12, 0, 0, 0, 0.8, 0.45, 1.3)); // 마우스
+  st.add(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 8, 1, true), paperM, M(0.05, 0.835, -3.55)); // 머그컵
   for (const [x, z, r] of [[0.0, -3.15, 0.3], [-0.3, -3.6, -0.2], [0.12, -3.25, 0.9]]) st.add(new THREE.PlaneGeometry(0.21, 0.297), paperM, M(x, 0.787 + r * 0.001, z, -Math.PI / 2, 0, r));
   for (const [x, z, r] of [[-1.3, -2.4, 0.5], [0.4, -2.0, 2.1], [-2.6, -3.2, 1.2], [2.2, -2.7, 0.3], [-0.1, -1.2, 2.8]]) st.add(new THREE.PlaneGeometry(0.21, 0.297), paperM, M(x, 0.004, z, -Math.PI / 2, 0, r));
   // 사무용 의자 (책상 쪽을 향함)
@@ -130,12 +131,12 @@ export function createOffice(canvas) {
   for (let i = 0; i < 5; i++) {                                                            // 다섯 발 받침 + 바퀴
     const a = (i / 5) * Math.PI * 2, ex = chX + Math.cos(a) * 0.3, ez = chZ + Math.sin(a) * 0.3;
     box(0.3, 0.035, 0.045, chX + Math.cos(a) * 0.15, 0.075, chZ + Math.sin(a) * 0.15, plasticM, 0, 0, -a, Math.sin(a) * 0.08);
-    st.add(new THREE.CylinderGeometry(0.026, 0.026, 0.024, 8), plasticM, M(ex, 0.026, ez, 0, -a, Math.PI / 2));
+    st.add(new THREE.CylinderGeometry(0.026, 0.026, 0.024, 6), plasticM, M(ex, 0.026, ez, 0, -a, Math.PI / 2));
   }
   // 벽시계: 검은 플라스틱 케이스 + 누렇게 바랜 문자판(절차적 텍스처) + 볼록 유리 + 움직이는 바늘 3개 (setClock으로 시각을 맞춘다)
   const CK = [-0.7, 2.35];
-  st.add(new THREE.CylinderGeometry(0.19, 0.185, 0.05, 40), plasticM, M(CK[0], CK[1], -3.975, Math.PI / 2));   // 케이스 몸통
-  st.add(new THREE.TorusGeometry(0.176, 0.014, 8, 40), plasticM, M(CK[0], CK[1], -3.95));                       // 앞 테두리
+  st.add(new THREE.CylinderGeometry(0.19, 0.185, 0.05, 20), plasticM, M(CK[0], CK[1], -3.975, Math.PI / 2));   // 케이스 몸통
+  st.add(new THREE.TorusGeometry(0.176, 0.014, 4, 20), plasticM, M(CK[0], CK[1], -3.95));                       // 앞 테두리
   st.add(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 12), brassM, M(CK[0], CK[1], -3.94, Math.PI / 2));     // 가운데 축
   const faceCv = document.createElement('canvas'); faceCv.width = faceCv.height = 256;
   {
@@ -164,7 +165,7 @@ export function createOffice(canvas) {
   };
   const hourHand = hand(0.085, 0.018, 0.009, handM, -3.946), minHand = hand(0.13, 0.022, 0.0065, handM, -3.944);
   const secHand = hand(0.14, 0.035, 0.0022, std({ color: 0xb01818, roughness: 0.5 }), -3.942);
-  const clockGlass = new THREE.Mesh(new THREE.SphereGeometry(0.5, 32, 4, 0, Math.PI * 2, 0, Math.asin(0.172 / 0.5)),
+  const clockGlass = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 3, 0, Math.PI * 2, 0, Math.asin(0.172 / 0.5)),
     std({ color: 0xffffff, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.12, depthWrite: false }));
   clockGlass.rotation.x = Math.PI / 2; clockGlass.position.set(CK[0], CK[1], -3.95 - 0.5 * Math.cos(Math.asin(0.172 / 0.5))); scene.add(clockGlass);
   let clockMin = 0;
@@ -192,6 +193,7 @@ export function createOffice(canvas) {
   for (let i = -2; i <= 2; i++) box(0.012, 0.035, 0.34, i * 0.27, 2.885, -1, metalM, 0.5);  // 가로 루버
   st.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0.5, 3.0, -1.1), V(0.62, 2.55, -1.2), V(0.7, 2.3, -1.25)]), 10, 0.008, 4), cableM); // 늘어진 전선
 
+  st.tag = 'core';
   // ── 복도 2개: 젖은 콘크리트 바닥, 더러운 타일 벽, 배관·늘어진 전선·잔해, 중간 형광등 (이미지 1 분위기)
   for (const cx of [-3, 3]) {
     box(1.2, 0.1, 17.8, cx, -0.05, -13.1, concM, 1.2); // 복도는 벽 뒤(z<-4.2)에서 시작: 벽면과 겹쳐 타일이 비쳐 보이던 문제 방지
@@ -199,11 +201,12 @@ export function createOffice(canvas) {
     box(0.1, 2.8, 17.8, cx - 0.6, 1.4, -13.1, tileM, 1); box(0.1, 2.8, 17.8, cx + 0.6, 1.4, -13.1, tileM, 1);
     box(1.3, 2.8, 0.1, cx, 1.4, -22, tileM, 1);
     box(0.8, 2.1, 0.05, cx, 1.05, -21.93, metalM, 1);                                    // 끝의 철문
-    cylZ(0.05, 18, cx - 0.42, 2.66, -13, metalM); cylZ(0.03, 18, cx + 0.38, 2.7, -13, metalM); cylZ(0.022, 18, cx + 0.28, 2.74, -13, metalM);
+    st.tag = 'hall'; cylZ(0.05, 18, cx - 0.42, 2.66, -13, metalM); cylZ(0.03, 18, cx + 0.38, 2.7, -13, metalM); cylZ(0.022, 18, cx + 0.28, 2.74, -13, metalM); st.tag = 'core'; // 천장 배관
     box(0.3, 0.06, 0.9, cx, 2.78, -14, metalM, 0.5); box(0.08, 0.02, 0.8, cx, 2.745, -14, corrTubeM, 0); // 형광등
     box(0.3, 0.06, 0.9, cx + 0.15, 2.35, -8, metalM, 0.5, 0.5, 0, 0.6);                      // 떨어져 매달린 등
     box(0.6, 0.02, 0.6, cx + 0.2, 0.28, -11, ceilM, 0.6, 0.9, 0, 0.3);                       // 떨어진 천장판
     // 사실감: 벽 아래 걸레받이(어두운 타일 띠), 배관 고정 브래킷, 양옆의 닫힌 철문(문틀·손잡이·번호판), 끝 철문의 문틀·밀대
+    st.tag = 'hall';   // 여기부터 복도 디테일: 괴물이 사무실에 보이는 동안은 그리지 않는다(삼각형 상한)
     for (const s of [-1, 1]) box(0.02, 0.15, 17.8, cx + s * 0.545, 0.075, -13.1, plasticM, 0);
     for (let z = -5; z >= -21; z -= 2) box(0.9, 0.03, 0.04, cx - 0.02, 2.75, z, metalM, 0);
     for (const [s, z] of [[-1, -9.5 - (cx > 0 ? 1.5 : 0)], [1, -16 + (cx > 0 ? 1 : 0)]]) {
@@ -217,12 +220,13 @@ export function createOffice(canvas) {
     box(0.6, 0.04, 0.05, cx, 1.0, -21.88, brassM, 0);                                         // 끝 철문 밀대
     for (let i = 0; i < 3; i++) { // 천장에서 늘어진 전선
       const z0 = -6 - i * 5.2 - (cx > 0 ? 1.3 : 0), x0 = cx - 0.3 + i * 0.25;
-      st.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(x0, 2.8, z0), V(x0 + 0.05, 1.9 + i * 0.15, z0 - 1.1), V(x0 + 0.1, 2.8, z0 - 2.4)]), 16, 0.012, 4), cableM);
+      st.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(x0, 2.8, z0), V(x0 + 0.05, 1.9 + i * 0.15, z0 - 1.1), V(x0 + 0.1, 2.8, z0 - 2.4)]), 10, 0.012, 4), cableM);
     }
     for (let i = 0; i < 7; i++) { // 바닥 잔해
       const z = -5.5 - i * 2.3 - (cx > 0 ? 0.9 : 0), sx = (i % 2 ? 1 : -1) * 0.38;
       st.add(new THREE.DodecahedronGeometry(0.06 + (i % 3) * 0.05), i % 2 ? concM : ceilM, M(cx + sx, 0.03, z, i, i * 2, 0, 1.4, 0.45, 1));
     }
+    st.tag = 'core';
   }
 
   // ── 가짜 바닥 그림자 (실시간 그림자 대신 반투명 원판)
@@ -245,11 +249,15 @@ export function createOffice(canvas) {
       v.translate(wx + nx * 0.06, 0, wz + nz * 0.06); st.add(v, aoM, I);
     }
   }
+  st.tag = 'hall';
   for (const cx of [-3, 3]) for (const s of [-1, 1]) {   // 복도 벽과 바닥·천장이 만나는 곳
     const f = new THREE.PlaneGeometry(17.8, 0.3); f.rotateX(-Math.PI / 2); f.rotateY(-s * Math.PI / 2); f.translate(cx + s * 0.4, 0.004, -13.1); st.add(f, aoM, I);
     const c = new THREE.PlaneGeometry(17.8, 0.3); c.rotateX(Math.PI / 2); c.rotateY(s * Math.PI / 2); c.translate(cx + s * 0.4, 2.795, -13.1); st.add(c, aoM, I);
   }
-  st.build(scene);
+  st.tag = 'core';
+  const staticMeshes = st.build(scene);
+  // 디테일 끄기: hall = 복도 디테일, room = 사무실 안 디테일 (Merger가 room→core→hall 순서로 붙여 두었다)
+  const setDetail = (room, hall) => { for (const m of staticMeshes) { const [a, b, n] = m.userData.r, s0 = room ? a : 0, e = hall ? b : n; m.geometry.setDrawRange(s0, e - s0); } };
 
   // ── 빛 번짐(스프라이트)과 빛 기둥(원뿔): 볼류메트릭 조명 흉내
   const glow = (color, x, y, z, s, o) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), color, opacity: o, ...add(true) })); sp.position.set(x, y, z); sp.scale.set(s, s * 0.6, 1); scene.add(sp); return sp; };
@@ -310,12 +318,12 @@ export function createOffice(canvas) {
         dm.add(boxGeo(pw + 0.03, 0.03, 0.012, 0), doorM, M(dir * 0.4, py + ph / 2, z)); dm.add(boxGeo(pw + 0.03, 0.03, 0.012, 0), doorM, M(dir * 0.4, py - ph / 2, z));
         dm.add(boxGeo(0.03, ph, 0.012, 0), doorM, M(dir * 0.4 - pw / 2, py, z)); dm.add(boxGeo(0.03, ph, 0.012, 0), doorM, M(dir * 0.4 + pw / 2, py, z));
       }
-      dm.add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 10), brassM, M(dir * 0.72, 1.02, zs * 0.031, Math.PI / 2));   // 손잡이 받침
+      dm.add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 8), brassM, M(dir * 0.72, 1.02, zs * 0.031, Math.PI / 2));   // 손잡이 받침
       dm.add(boxGeo(0.018, 0.018, 0.05, 0), brassM, M(dir * 0.72, 1.02, zs * 0.05));                                    // 레버 목
       dm.add(boxGeo(0.12, 0.02, 0.02, 0), brassM, M(dir * 0.67, 1.02, zs * 0.07));                                      // 레버 (문 가운데 쪽으로)
       dm.add(boxGeo(0.03, 0.06, 0.006, 0), brassM, M(dir * 0.72, 0.9, zs * 0.028));                                     // 열쇠 구멍 판
     }
-    for (const hy of [0.3, 1.1, 1.9]) dm.add(new THREE.CylinderGeometry(0.011, 0.011, 0.1, 6), brassM, M(dir * 0.005, hy, 0.03)); // 경첩
+    for (const hy of [0.3, 1.1, 1.9]) dm.add(new THREE.CylinderGeometry(0.011, 0.011, 0.1, 4, 1, true), brassM, M(dir * 0.005, hy, 0.03)); // 경첩
     dm.build(pivot); pivot.traverse((c) => { c.userData.tag = 'door' + side; }); // 문 클릭 = 문구멍으로 복도 보기
     scene.add(pivot);
     doors[side] = { pivot, dir, angle: 0, target: 0, shake: 0 };
@@ -329,7 +337,7 @@ export function createOffice(canvas) {
     tvBack.add(g, crtM, M(x, y, z - len / 2, 0, 0, 0, w, h, 1));
   };
   const bulge = (w, h, b) => { // 볼록한 브라운관 유리
-    const g = new THREE.PlaneGeometry(w, h, 12, 9), p = g.attributes.position;
+    const g = new THREE.PlaneGeometry(w, h, 8, 6), p = g.attributes.position;
     for (let k = 0; k < p.count; k++) { const u = (2 * p.getX(k)) / w, v = (2 * p.getY(k)) / h; p.setZ(k, b * (1 - u * u * 0.85) * (1 - v * v * 0.85)); }
     g.computeVertexNormals(); return g;
   };
@@ -677,7 +685,7 @@ export function createOffice(canvas) {
     const lc = corridorLamp.color.getHex(), lp = corridorLamp.position.clone(), li = corridorLamp.intensity, amb = ambient.intensity;
     corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[feedSide], 2.55, -14); corridorLamp.intensity = 5; ambient.intensity = 0.35;
     setIR(true); camScreen.visible = camLabel.visible = false;
-    renderer.setRenderTarget(camRT); renderer.render(scene, feedCam);
+    setDetail(true, false); renderer.setRenderTarget(camRT); renderer.render(scene, feedCam);
     setIR(false); camScreen.visible = camLabel.visible = true;
     corridorLamp.color.setHex(lc); corridorLamp.position.copy(lp); corridorLamp.intensity = li; ambient.intensity = amb;
   }
@@ -753,6 +761,7 @@ export function createOffice(canvas) {
       const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && !peep && monPos >= 3 ? 1 : 0; u.peep.value = peep ? 1 : 0;
       if (!cctv && !peep && !hiding && !jumping && now - feedT > (fpsCap > 30 ? 85 : 160)) { feedT = now; renderFeed(); }
       camScreen.material.uniforms.time.value = t;
+      setDetail(!!(cctv || peep), monster.visible && !cctv && !peep);   // 복도를 볼 땐 사무실 소품을, 괴물이 사무실에 보이면 복도 디테일을 빼서 삼각형 상한을 맞춘다
       renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
       renderer.render(titleView ? postScene : gradeScene, postCam);
     },
