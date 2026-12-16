@@ -14,7 +14,7 @@
 - 타이머(setInterval 등)를 중복 생성하지 않는다. 게임 루프는 하나만 둔다. 배경음악도 루프가 부르는 `audioTick()`으로 예약한다.
 - 로직을 바꾼 뒤에는 `node src/sim.test.mjs`를 통과시킨다. 밸런스를 건드렸다면 `node src/balance.mjs [판수]`로 엔딩 비율을 확인한다.
 - 배포 파일(`docs/index.html`)은 직접 고치지 않는다. `npm run build` 후 `dist/index.html`을 `docs/`로 복사해 갱신한다.
-- 수정이 끝나면 매번 빌드하고 GitHub에 올려 https://sungsoo-p.github.io/black-market-game/ 에서 확인할 수 있게 한다(사용자 상시 요청). 순서: 테스트 통과 → `npm run build` → `docs/` 복사 → 커밋·푸시 → Pages 배포 성공과 사이트 반영 확인. 8장 참고.
+- 수정이 끝나면 매번 빌드하고 GitHub에 올려 https://sungsoo-p.github.io/black-market-game/ 에서 확인할 수 있게 한다(사용자 상시 요청). 순서: 테스트 통과 → `npm run build` → `docs/` 복사 → 클론한 작업 폴더에서 커밋·푸시 → Pages 배포 성공과 사이트 반영 확인. 8장 참고.
 
 ## 2. 기술 스택
 
@@ -166,8 +166,18 @@ node src/sim.test.mjs      # 로직 테스트
 node src/balance.mjs 300   # 밸런스 시뮬레이션 (인자: 판수 [은신 반응확률] [스테이지])
 ```
 
-- 배포: GitHub Pages (https://sungsoo-p.github.io/black-market-game/). `dist/index.html`을 `docs/index.html`로 복사한다.
-- 원격 저장소: https://github.com/SungSoo-p/black-market-game (main). 이 로컬 폴더 자체는 git 저장소가 아니므로, 올릴 때는 저장소를 별도 폴더에 클론해 바뀐 파일만 복사한 뒤 커밋·푸시한다(줄바꿈 CRLF/LF 차이로 모든 파일이 다르게 보이므로 내용 diff만 확인).
+- 원격 저장소: https://github.com/SungSoo-p/black-market-game (main 브랜치). 작업 폴더는 이 저장소를 `git clone`한 폴더이고, 그 안에서 바로 수정·커밋·푸시한다.
+  ```bash
+  git clone https://github.com/SungSoo-p/black-market-game.git
+  cd black-market-game && npm install
+  ```
+- 배포: GitHub Pages가 `main` 브랜치의 `/docs` 폴더를 서비스한다 (https://sungsoo-p.github.io/black-market-game/).
+  1. `node src/sim.test.mjs` 통과 (밸런스를 바꿨다면 `balance.mjs`도)
+  2. `npm run build` 후 `dist/index.html`을 `docs/index.html`로 복사 (`dist/`, `node_modules/`는 `.gitignore`로 제외)
+  3. 작업 전 `git pull`로 최신화, 바뀐 소스와 `docs/index.html`을 함께 커밋 → `git push origin main`
+  4. Actions의 "pages build and deployment" 성공 확인(`gh run list`) → 사이트 HTML이 로컬 `docs/index.html`과 같은지 확인
+- 강제 푸시(`--force`)는 하지 않는다. 커밋 메시지는 무엇을 왜 바꿨는지 적는다.
+- Windows에서 `core.autocrlf=true`면 작업 폴더는 CRLF, 저장소는 LF로 저장된다. 그래서 로컬 빌드와 사이트 HTML을 바이트 비교하면 줄바꿈만 다를 수 있으니, 다르면 CR을 지우고(`diff --strip-trailing-cr`) 다시 비교한다.
 - README.md는 2026-12-16에 현재 코드 기준으로 갱신했다(06:00, 배포 파일명, 파일 목록, B 키).
 
 ## 9. 완료 체크리스트
