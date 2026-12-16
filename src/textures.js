@@ -151,21 +151,28 @@ function ceiling() {
 
 // ── 복도 벽: 더러운 소형 타일 + 녹물 자국 (이미지 1 분위기)
 function tiles() {
-  const S = 512, [c, g] = cv(S), n = 8, ts = S / n;
+  const S = 512, [c, g] = cv(S), n = 8, ts = S / n, [hc, h] = grayCv(S, 40), [rc, r] = grayCv(S, 235);
   g.fillStyle = '#141814'; g.fillRect(0, 0, S, S);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-    const v = R(0.75, 1.1);
+    const v = R(0.75, 1.1), px = x * ts + 3, py = y * ts + 3, w = ts - 6;
     g.fillStyle = `rgb(${Math.round(70 * v)},${Math.round(78 * v)},${Math.round(72 * v)})`;
-    g.fillRect(x * ts + 3, y * ts + 3, ts - 6, ts - 6);
-    const gr = g.createLinearGradient(x * ts, y * ts, x * ts + ts, y * ts + ts);
+    g.fillRect(px, py, w, w);
+    const gr = g.createLinearGradient(px, py, px + w, py + w);
     gr.addColorStop(0, 'rgba(255,255,255,0.08)'); gr.addColorStop(1, 'rgba(0,0,0,0.15)');
-    g.fillStyle = gr; g.fillRect(x * ts + 3, y * ts + 3, ts - 6, ts - 6);
-    if (rnd() < 0.06) { g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(x * ts + 3, y * ts + 3, ts - 6, ts - 6); } // 깨진 타일
+    g.fillStyle = gr; g.fillRect(px, py, w, w);
+    // 요철: 줄눈은 깊고 타일 가장자리는 둥글게 솟는다 · 광택: 유약 바른 타일은 반들, 줄눈은 거칠다
+    h.fillStyle = gray(150); h.fillRect(px, py, w, w); h.fillStyle = gray(185); h.fillRect(px + 3, py + 3, w - 6, w - 6);
+    r.fillStyle = gray(Math.round(R(45, 80))); r.fillRect(px + 2, py + 2, w - 4, w - 4);
+    if (rnd() < 0.06) { g.fillStyle = 'rgba(0,0,0,0.7)'; g.fillRect(px, py, w, w); h.fillStyle = gray(70); h.fillRect(px, py, w, w); r.fillStyle = gray(240); r.fillRect(px, py, w, w); } // 깨져 떨어진 타일
+    else if (rnd() < 0.12) {   // 금 간 타일
+      const x0 = px + R(0, w), y0 = py; g.strokeStyle = 'rgba(0,0,0,0.6)'; h.strokeStyle = gray(60); g.lineWidth = h.lineWidth = 1.2;
+      for (const k of [g, h]) { k.beginPath(); k.moveTo(x0, y0); k.lineTo(x0 + R(-12, 12), y0 + w * 0.5); k.lineTo(x0 + R(-20, 20), y0 + w); k.stroke(); }
+    }
   }
   grain(g, S, S, 8000, 0.1);
-  drips(g, S, S, 50, '45,28,12', 0.35);
-  stains(g, S, S, 8, '10,14,8', 0.4, 30, 110);
-  return { map: tex(c), bump: tex(c, false) };
+  drips(g, S, S, 50, '45,28,12', 0.35); drips(r, S, S, 50, '220,220,220', 0.5);   // 녹물 자국은 광택을 죽인다
+  stains(g, S, S, 8, '10,14,8', 0.4, 30, 110); stains(r, S, S, 6, '230,230,230', 0.5, 30, 100);
+  return { map: tex(c), bump: tex(hc, false), rough: tex(rc, false) };
 }
 
 // ── 복도 바닥: 젖은 콘크리트 + 웅덩이 (rough 맵: 어두울수록 매끈 = 반사광)
@@ -182,7 +189,17 @@ function wetConcrete() {
     rg.fillStyle = gr; rg.beginPath(); rg.ellipse(x, y, r * 1.4, r, R(0, 3), 0, Math.PI * 2); rg.fill();
     g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(x, y, r, r * 0.7, R(0, 3), 0, Math.PI * 2); g.fill();
   }
-  return { map: tex(c), bump: tex(c, false), rough: tex(rc, false) };
+  // 요철: 잔 입자 + 움푹 팬 자국 + 갈라진 금 (색에도 금을 그린다)
+  const [hc, h] = grayCv(S, 140);
+  grain(h, S, S, 26000, 0.25, 2.5);
+  for (let i = 0; i < 120; i++) { const x = R(0, S), y = R(0, S), rr = R(1, 4); h.fillStyle = gray(60); h.beginPath(); h.arc(x, y, rr, 0, 7); h.fill(); g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); }
+  for (let i = 0; i < 6; i++) {
+    let x = R(0, S), y = R(0, S); h.strokeStyle = gray(30); g.strokeStyle = 'rgba(0,0,0,0.7)'; h.lineWidth = 2; g.lineWidth = 1.3;
+    h.beginPath(); g.beginPath(); h.moveTo(x, y); g.moveTo(x, y);
+    for (let k = 0; k < 9; k++) { x += R(-25, 25); y += R(8, 30); h.lineTo(x, y); g.lineTo(x, y); }
+    h.stroke(); g.stroke();
+  }
+  return { map: tex(c), bump: tex(hc, false), rough: tex(rc, false) };
 }
 
 // ── 페인트 벗겨진 금속 + 녹 (사물함·배관·라디에이터)

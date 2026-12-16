@@ -30,7 +30,7 @@ export function createOffice(canvas) {
   const trimM = std({ map: T.parquet.map, color: 0x8a7a6a, bumpMap: T.parquet.bump, bumpScale: 0.5, roughness: 0.55 });
   const floorM = std({ map: T.parquet.map, bumpMap: T.parquet.bump, bumpScale: 1.6, roughnessMap: T.parquet.rough, roughness: 1 });
   const ceilM = std({ map: T.ceiling.map, bumpMap: T.ceiling.bump, bumpScale: 1.5, roughness: 0.95 });
-  const tileM = std({ map: T.tiles.map, bumpMap: T.tiles.bump, bumpScale: 1.5, roughness: 0.38 });
+  const tileM = std({ map: T.tiles.map, bumpMap: T.tiles.bump, bumpScale: 2, roughnessMap: T.tiles.rough, roughness: 1 });
   const concM = std({ map: T.concrete.map, bumpMap: T.concrete.bump, bumpScale: 1.5, roughnessMap: T.concrete.rough, roughness: 1 });
   const metalM = std({ map: T.metal.map, bumpMap: T.metal.bump, bumpScale: 0.8, roughness: 0.55, metalness: 0.35 });
   const plasticM = std({ color: 0x17191b, roughness: 0.42 });
@@ -47,7 +47,7 @@ export function createOffice(canvas) {
 
   const st = new Merger(); // 정적 장면 전체
   const box = (w, h, d, x, y, z, m, tile = 1, rx = 0, ry = 0, rz = 0) => st.add(boxGeo(w, h, d, tile), m, M(x, y, z, rx, ry, rz));
-  const rbox = (w, h, d, r, x, y, z, m, rx = 0, ry = 0, rz = 0) => st.add(new RoundedBoxGeometry(w, h, d, 2, r), m, M(x, y, z, rx, ry, rz));
+  const rbox = (w, h, d, r, x, y, z, m, rx = 0, ry = 0, rz = 0) => st.add(new RoundedBoxGeometry(w, h, d, 1, r), m, M(x, y, z, rx, ry, rz));
   const cylZ = (r, len, x, y, z, m) => st.add(new THREE.CylinderGeometry(r, r, len, 8, 1), m, M(x, y, z, Math.PI / 2));
 
   // ── 사무실 (x -4..4, z -4..2.5, 높이 3): 바닥·천장 + 벽지(상단) + 나무 판벽(하단 1m) + 몰딩
@@ -203,6 +203,18 @@ export function createOffice(canvas) {
     box(0.3, 0.06, 0.9, cx, 2.78, -14, metalM, 0.5); box(0.08, 0.02, 0.8, cx, 2.745, -14, corrTubeM, 0); // 형광등
     box(0.3, 0.06, 0.9, cx + 0.15, 2.35, -8, metalM, 0.5, 0.5, 0, 0.6);                      // 떨어져 매달린 등
     box(0.6, 0.02, 0.6, cx + 0.2, 0.28, -11, ceilM, 0.6, 0.9, 0, 0.3);                       // 떨어진 천장판
+    // 사실감: 벽 아래 걸레받이(어두운 타일 띠), 배관 고정 브래킷, 양옆의 닫힌 철문(문틀·손잡이·번호판), 끝 철문의 문틀·밀대
+    for (const s of [-1, 1]) box(0.02, 0.15, 17.8, cx + s * 0.545, 0.075, -13.1, plasticM, 0);
+    for (let z = -5; z >= -21; z -= 2) box(0.9, 0.03, 0.04, cx - 0.02, 2.75, z, metalM, 0);
+    for (const [s, z] of [[-1, -9.5 - (cx > 0 ? 1.5 : 0)], [1, -16 + (cx > 0 ? 1 : 0)]]) {
+      const wx = cx + s * 0.545;
+      box(0.03, 2.0, 0.8, wx, 1.0, z, metalM, 1);                                            // 문짝
+      box(0.05, 2.1, 0.06, wx, 1.05, z - 0.43, frameM, 0); box(0.05, 2.1, 0.06, wx, 1.05, z + 0.43, frameM, 0); box(0.05, 0.06, 0.92, wx, 2.08, z, frameM, 0);
+      box(0.05, 0.025, 0.12, wx - s * 0.03, 1.0, z + 0.28, brassM, 0);                       // 손잡이
+      box(0.012, 0.08, 0.16, wx - s * 0.02, 1.6, z, paperM, 0);                               // 번호판
+    }
+    box(0.06, 2.2, 0.06, cx - 0.43, 1.1, -21.9, frameM, 0); box(0.06, 2.2, 0.06, cx + 0.43, 1.1, -21.9, frameM, 0); box(0.92, 0.06, 0.06, cx, 2.15, -21.9, frameM, 0);
+    box(0.6, 0.04, 0.05, cx, 1.0, -21.88, brassM, 0);                                         // 끝 철문 밀대
     for (let i = 0; i < 3; i++) { // 천장에서 늘어진 전선
       const z0 = -6 - i * 5.2 - (cx > 0 ? 1.3 : 0), x0 = cx - 0.3 + i * 0.25;
       st.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(x0, 2.8, z0), V(x0 + 0.05, 1.9 + i * 0.15, z0 - 1.1), V(x0 + 0.1, 2.8, z0 - 2.4)]), 16, 0.012, 4), cableM);
@@ -234,6 +246,10 @@ export function createOffice(canvas) {
       const v = new THREE.PlaneGeometry(3, 0.45); v.rotateZ(-s * Math.PI / 2); v.translate(s * (len / 2 - 0.225), 1.5, 0); v.rotateY(th);
       v.translate(wx + nx * 0.06, 0, wz + nz * 0.06); st.add(v, aoM, I);
     }
+  }
+  for (const cx of [-3, 3]) for (const s of [-1, 1]) {   // 복도 벽과 바닥·천장이 만나는 곳
+    const f = new THREE.PlaneGeometry(17.8, 0.3); f.rotateX(-Math.PI / 2); f.rotateY(-s * Math.PI / 2); f.translate(cx + s * 0.4, 0.004, -13.1); st.add(f, aoM, I);
+    const c = new THREE.PlaneGeometry(17.8, 0.3); c.rotateX(Math.PI / 2); c.rotateY(s * Math.PI / 2); c.translate(cx + s * 0.4, 2.795, -13.1); st.add(c, aoM, I);
   }
   st.build(scene);
 
@@ -364,7 +380,7 @@ export function createOffice(canvas) {
     camTex.needsUpdate = true;
   };
   drawCamLabel();
-  const locker = new THREE.Mesh(new RoundedBoxGeometry(0.8, 2, 0.55, 2, 0.02), metalM);
+  const locker = new THREE.Mesh(new RoundedBoxGeometry(0.8, 2, 0.55, 1, 0.02), metalM);
   locker.position.set(LOCKER_X, 1, -3.72); locker.userData.tag = 'locker'; scene.add(locker);
   // 사물함 철문 (은신 실패 장면 전용): 경첩은 왼쪽 모서리. 평소에는 숨겨 두고(틈은 CSS로 표현) 벌컥 열릴 때만 보인다.
   {
