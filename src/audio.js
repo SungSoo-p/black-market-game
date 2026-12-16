@@ -20,6 +20,7 @@ function ensure() {
 }
 export function initAudio() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); }
 export const isMuted = () => muted;
+export const audioOn = () => !!A && A.state === 'running';
 export function setMuted(v) { muted = v; if (fxOut) fxOut.gain.value = v ? 0 : 1; }
 export const isMusicMuted = () => musicMuted;
 export function setMusicMuted(v) { musicMuted = v; if (musicOut) musicOut.gain.value = v ? 0 : 1; }

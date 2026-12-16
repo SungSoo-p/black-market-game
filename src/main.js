@@ -383,7 +383,7 @@ function showEnding() {
   const T = {
     CLEAR: [`STAGE ${sg} CLEAR`, '생존', 'good', `06:00. 현금 2,000만 원을 지키고 아침을 맞았다. 하지만 계약은 끝나지 않았다. 오늘 밤 다시 출근한다. (${sg + 1}/${N}단계)`],
     GOOD: ['GOOD ENDING', '탈출', 'good', `06:00. ${N}번째 밤까지 살아남았다. 마지막 장부를 덮고 사무실 문을 열자, 북소리가 영영 멀어졌다.`],
-    NORMAL: ['NORMAL ENDING', '계약 실패', 'normal', '06:00. 목표 금액에 닿지 못했다. 문은 열렸지만, 계약서에는 당신의 이름만 남았다.'],
+    NORMAL: ['NORMAL ENDING', '계약 실패', 'normal', '06:00. 목표 금액에 닿지 못했다. 손등이 검게 그을린 나뭇결처럼 갈라진다. 북소리가 이번엔 당신의 가슴에서 울린다. 이제 다음 트레이더의 문을 두드릴 차례다.'],
     BAD: ['BAD ENDING', '희생', 'bad', '퉁퉁퉁사후르가 문을 열고 들어왔다. 노크 소리가 멈췄다. 이제 당신이 이 사무실의 새 장부다.'],
   }[k];
   if (k === 'BAD' && S.mon.doomed) T[3] = '전 재산을 잃은 순간, 복도의 북소리가 멈췄다. 빈 계좌만 남은 당신을 퉁퉁퉁사후르가 찾아왔다.';
@@ -597,14 +597,13 @@ const bestStage = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY)
 const unlockedStage = () => Math.min(CFG.STAGE.COUNT, bestStage() + 1);
 let si = 0;
 const stageOpen = () => !$('t-stage').classList.contains('hidden');
-// 스토리 안내(고용 계약서): 처음 '게임 시작' 때 한 번 자동으로, 이후엔 메뉴의 '스토리'로 본다. then = 확인 후 할 일
-const STORY_KEY = 'blackmarket-v2-story';
+// 스토리 안내(고용 계약서): 사이트에 들어올 때마다 타이틀 위에 먼저 뜨고, 메뉴의 '스토리'로 다시 본다. then = 확인 후 할 일
 let storyThen = null;
 const storyOpen = () => !$('t-story').classList.contains('hidden');
 function openStory(open, then = null) {
   storyThen = then;
   $('t-story').classList.toggle('hidden', !open); $('title').classList.toggle('story', open); $('menu').classList.toggle('hidden', open); tmsg('');
-  if (open) { $('t-story').scrollTop = 0; sfx.blip('order'); storyType(); } else storyFinish(false);
+  if (open) { $('t-story').scrollTop = 0; if (sfx.audioOn()) sfx.blip('order'); storyType(); } else storyFinish(false);
 }
 // 계약서 타자 효과: 조항을 한 글자씩 친다(굵게·색 강조 태그는 유지). 타이머는 이 체인 하나만, 닫거나 끝나면 지운다.
 const SY_LI = [...document.querySelectorAll('#t-story .sy-l li')], SY_HTML = SY_LI.map((li) => li.innerHTML);
@@ -629,7 +628,7 @@ function syTick() {
   while (q && q.at >= q.full.length) { syQueue.shift(); const nx = syQueue[0]; if (nx && nx.li !== q.li) { syTimer = setTimeout(syTick, SY_LINE * 1000); return; } q = nx; }
   if (!q) { storyFinish(true); return; }
   const ch = q.full[q.at++]; q.n.textContent += ch; q.n.after(syCur);
-  if (ch.trim()) sfx.typeKey();
+  if (ch.trim() && sfx.audioOn()) sfx.typeKey();   // 첫 클릭 전(오디오 잠김)에는 소리를 예약하지 않는다: 풀릴 때 한꺼번에 터지지 않게
   syTimer = setTimeout(syTick, SY_CHAR * 1000 * (/[.,…]/.test(ch) ? 5 : 1));
 }
 function storyFinish(show) {   // 남은 글자를 한 번에 채우고 서명란·버튼을 보인다(show=false면 정리만)
@@ -640,7 +639,7 @@ function storyFinish(show) {   // 남은 글자를 한 번에 채우고 서명�
 }
 const storyTyping = () => !$('t-story').classList.contains('done');
 $('t-story').addEventListener('click', (e) => { if (storyTyping() && !e.target.closest('#btn-sy-back')) storyFinish(true); });
-function storyOk() { try { localStorage.setItem(STORY_KEY, '1'); } catch {} const then = storyThen; openStory(false); sfx.blip('fill'); if (then) then(); }
+function storyOk() { const then = storyThen; openStory(false); sfx.blip('fill'); if (then) then(); }
 $('btn-sy-ok').onclick = () => { if (!storyTyping()) storyOk(); };
 $('btn-sy-back').onclick = () => openStory(false);
 function openStages(open) {
@@ -661,7 +660,7 @@ $('st-list').addEventListener('mouseover', (e) => { const b = e.target.closest('
 $('btn-st-back').onclick = () => openStages(false);
 function menuAct(act) {
   sfx.initAudio();
-  if (act === 'start') { let seen = false; try { seen = !!localStorage.getItem(STORY_KEY); } catch {} if (seen) openStages(true); else openStory(true, () => openStages(true)); }
+  if (act === 'start') openStages(true);
   else if (act === 'story') openStory(true);
   else if (act === 'continue') { const sv = hasSave() && loadSave(); if (sv && sv.market) start(sv); else { sfx.blip('err'); tmsg('저장된 기록이 없습니다.'); } }
   else if (act === 'settings') { $('t-set').classList.toggle('hidden'); $('menu').classList.toggle('hidden'); tmsg(''); }
@@ -733,6 +732,7 @@ office.updateScreen(['TIME  00:00', 'ASSET 10,000,000', 'CASH  10,000,000', 'HID
 setMode('title');
 updateBarrelMap(TEXT_BEND);
 MENU[1].classList.toggle('dim', !hasSave());
+openStory(true);   // 사이트에 들어오면 계약서부터
 let recSec = 0;
 setInterval(() => { if (inTitle()) { recSec++; $('rec-time').textContent = [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); } }, 1000);
 requestAnimationFrame(frame);
