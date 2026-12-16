@@ -235,9 +235,19 @@ export const drag = guard(() => {
 });
 export const step = guard((v = 1) => { wood(0, 0.15 + 0.6 * v, 0.55, { wet: 0.55 }); N(0.05, 0.25, 0.12 * v, { brown: true, type: 'lowpass', f: 600, wet: 0.5 }); });
 export const knock = guard(() => { for (let i = 0; i < 3; i++) { metal(i * 0.26, 130, 0.25, 0.7, { wet: 0.4 }); wood(i * 0.26, 0.7, 0.7, { wet: 0.4 }); } });
-export const rattle = guard(() => {
-  for (let i = 0; i < 7; i++) { const t0 = i * rnd(0.07, 0.11); metal(t0, rnd(1300, 1600), 0.2, 0.12); N(t0, 0.03, 0.4, { f: 2600, q: 3 }); }
-  O('sawtooth', 180, 0.1, 0.6, 0.03, { to: 240, bp: 800, q: 10 });
+export const rattle = guard(() => {   // 문고리 덜컥덜컥: 문짝이 문틀에 쿵 + 걸쇠가 받이쇠를 치는 철컥 + 손잡이 유격 딸깍
+  const n = Math.random() < 0.5 ? 2 : 3;
+  let t = 0;
+  for (let i = 0; i < n; i++) {
+    const v = rnd(0.7, 1);
+    wood(t, 0.35 * v, rnd(0.55, 0.7), { wet: 0.3 });
+    N(t, 0.08, 0.25 * v, { brown: true, type: 'lowpass', f: 500, wet: 0.3 });
+    N(t + 0.005, 0.025, 0.45 * v, { f: rnd(1800, 2400), q: 4, wet: 0.2 });
+    metal(t + 0.005, rnd(520, 640), 0.12 * v, 0.14, { wet: 0.2 });
+    N(t + rnd(0.03, 0.05), 0.02, 0.3 * v, { f: rnd(2800, 3400), q: 5, wet: 0.2 });
+    t += rnd(0.13, 0.2);
+  }
+  if (Math.random() < 0.35) O('sawtooth', 260, 0, 0.3, 0.02, { to: 320, bp: 1100, q: 12 });   // 손잡이 스프링 끼익
 });
 export const creak = guard(() => {
   const t = now(), o = A.createOscillator(), bp = A.createBiquadFilter(), g = A.createGain(), am = A.createOscillator(), ag = A.createGain();
