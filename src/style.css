@@ -210,3 +210,5 @@ body.off #poweroff{display:flex;animation:poin .3s .55s both}
 #cctv .cc-btns button{pointer-events:auto;background:#06180d;border:1px solid #2c6b44;color:#9bd8ae;padding:9px 16px}
 #cctv .cc-btns button.on{background:#0f3a22;color:#eafff0;border-color:#59f08f}
 .cctvbtn{border-color:#59f08f;color:#9bf0b8}
+
+.liq{color:#ff6b6b;font-weight:700}

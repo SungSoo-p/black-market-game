@@ -151,3 +151,16 @@ export function liquidate(m) {
   }
   return out;
 }
+
+// 청산가: 이 가격에 닿으면 포지션이 전액 청산된다. 포지션이 없으면 0.
+export function liqPrice(m, sym) {
+  const h = m.holdings[sym];
+  if (h.qty > 0 && h.debt > 0) return h.debt / h.qty;
+  if (h.sq > 0) return (h.sl + h.sm) / h.sq;
+  return 0;
+}
+// 현재가에서 청산가까지 남은 거리(비율, 0.1 = 10%). 청산 위험이 없는 포지션은 Infinity.
+export function liqDistance(m, sym) {
+  const lp = liqPrice(m, sym); if (!lp) return Infinity;
+  return Math.abs(lp - m.prices[sym]) / m.prices[sym];
+}

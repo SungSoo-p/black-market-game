@@ -1,7 +1,7 @@
 import './style.css';
 import { CFG, STOCKS } from './config.js';
 import { createState, newMon, advance, startHide, hideCooldownLeft, clockText } from './events.js';
-import { buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, totalAssets, profitRate, goalRate } from './market.js';
+import { buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
 import * as sfx from './audio.js';
@@ -97,9 +97,10 @@ function renderTrade(force) {
   $('rate').textContent = (pr >= 0 ? '+' : '') + pr.toFixed(2) + '%';
   $('rate').className = pr >= 0 ? 'up' : 'dn';
   $('goalbar').style.width = Math.min(100, goalRate(m)) + '%'; $('goalv').textContent = goalRate(m).toFixed(1) + '%';
-  const wb = $('warnbar'), atDoor = S.mon.pos >= 3 && (!S.hiding || S.mon.doomed);
+  const liqRisk = nearestLiq(), wb = $('warnbar'), atDoor = S.mon.pos >= 3 && (!S.hiding || S.mon.doomed);
   wb.style.display = atDoor ? 'block' : 'none';
   if (atDoor && S.mon.doomed) wb.textContent = '☠ 전 재산을 잃었습니다 — 퉁퉁퉁사후르가 문을 부수고 있습니다!';
+  else if (!atDoor && liqRisk) { wb.style.display = 'block'; wb.textContent = `⚠ 청산 임박: ${liqRisk.sym} — 청산가까지 ${(liqRisk.d * 100).toFixed(1)}% (현재가 ${fe(m.prices[liqRisk.sym])} / 청산가 ${fe(liqPrice(m, liqRisk.sym))})`; }
   else if (atDoor) wb.textContent = '⚠ 문 앞에 퉁퉁퉁사후르가 있습니다 — 사물함(E)에 숨으세요!';
   const cd = hideCooldownLeft(S);
   $('btn-hide').textContent = cd > 0 ? `은신 대기 ${Math.ceil(cd)}s` : '은신 [E]';
@@ -113,13 +114,29 @@ function renderTrade(force) {
   const pl = (price - avgPrice(m, sel)) * h.qty;
   const sp = shortPnl(m, sel);
   $('holdinfo').innerHTML = '<div>' + (h.sq
-    ? `<span style="color:#d9b8ff">숏 ${fe(h.sq)}주</span> · 진입가 ${fe(avgShortPrice(m, sel))} · 손익 ${(sp >= 0 ? '+' : '') + fe(sp)}<br>증거금 ${fe(h.sl)} · 숏가능 ${fe(maxShort(m, sel, lev()))}주`
-    : `롱 ${fe(h.qty)}주 · 평균가 ${h.qty ? fe(avgPrice(m, sel)) : '-'}${h.debt ? ` · 차입 ${fe(h.debt)}` : ''}<br>` +
+    ? `<span style="color:#d9b8ff">숏 ${fe(h.sq)}주</span> · 진입가 ${fe(avgShortPrice(m, sel))} · 손익 ${(sp >= 0 ? '+' : '') + fe(sp)}<br>증거금 ${fe(h.sl)} · <span class="liq">청산가 ${fe(liqPrice(m, sel))}</span> · 숏가능 ${fe(maxShort(m, sel, lev()))}주`
+    : `롱 ${fe(h.qty)}주 · 평균가 ${h.qty ? fe(avgPrice(m, sel)) : '-'}${h.debt ? ` · 차입 ${fe(h.debt)} · <span class="liq">청산가 ${fe(liqPrice(m, sel))}</span>` : ''}<br>` +
       `평가손익 ${h.qty ? (pl >= 0 ? '+' : '') + fe(pl) : '-'} · 매수 가능 ${fe(maxBuy(m, sel, lev()))}주 · 숏 가능 ${fe(maxShort(m, sel, lev()))}주`) + '</div>';
   updateList();
   if (force || forceChart || m.tickN !== lastTick) {
     lastTick = m.tickN; forceChart = false;
     drawChart($('chart'), m.candles[sel], m.cur[sel], !!st.special);
+  }
+}
+// 청산 경고: 청산가까지 LIQ_WARN 이내로 다가오면 한 번 경고(로그·소리), 멀어지면 다시 무장
+const liqWarned = {};
+function nearestLiq() {
+  let best = null;
+  for (const st of STOCKS) { const d = liqDistance(S.market, st.sym); if (d <= CFG.LIQ_WARN && (!best || d < best.d)) best = { sym: st.sym, d }; }
+  return best;
+}
+function checkLiq() {
+  for (const st of STOCKS) {
+    const d = liqDistance(S.market, st.sym);
+    if (d <= CFG.LIQ_WARN && !liqWarned[st.sym]) {
+      liqWarned[st.sym] = true; sysLog(`[청산 경고] ${st.sym} 청산가까지 ${(d * 100).toFixed(1)}% — 곧 전액 손실! 청산가 ${fe(liqPrice(S.market, st.sym))}`, 'horror');
+      sfx.warnSound(); crtShake(250); toast(`⚠ ${st.sym} 청산 임박 (${(d * 100).toFixed(1)}%)`);
+    } else if (d > CFG.LIQ_WARN * 1.5) liqWarned[st.sym] = false;
   }
 }
 function renderHud() {
@@ -141,6 +158,9 @@ function trade(kind) {
   sfx.blip(r.ok ? (kind === 'buy' || kind === 'short' ? 'buy' : 'sell') : 'err');
   if (r.ok && (kind === 'buy' || kind === 'short') && (sel === 'HELIX' || sel === 'TUNG')) crtShake(200);
   toast(r.ok ? `${LABEL[kind]}${(kind === 'buy' || kind === 'short') && lev() > 1 ? ' ' + lev() + 'x' : ''} 체결: ${sel} ${fe(r.qty)}주 @ ${fe(r.price)}` + (kind === 'cover' ? ` (손익 ${r.pnl >= 0 ? '+' : ''}${fe(r.pnl)})` : '') : r.msg);
+  if (r.ok && (kind === 'buy' || kind === 'short') && lev() >= 3) {
+    const d = liqDistance(S.market, sel); sysLog(`[레버리지 ${lev()}x] ${sel} 청산가 ${fe(liqPrice(S.market, sel))} (현재가 대비 ${(d * 100).toFixed(1)}%) — 닿으면 전액 손실`, 'horror');
+  }
   renderTrade(true);
 }
 function tryHide() {
@@ -181,7 +201,7 @@ function start(loaded) {
   for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.opacity = 0; document.body.classList.remove('shaking');
   $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
-  sel = 'ORION'; $('lev').value = 1; buildList(); setMode('office');
+  for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; buildList(); setMode('office');
   sysLog(loaded ? `[${clockText(S.elapsedTime)}] 저장된 지점부터 이어서 진행합니다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
 }
@@ -258,7 +278,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
   if (playing() && !S.paused) {
     const d = dt * CFG.TIME_SCALE;
-    handle(advance(S, d)); if (!S.ending) ambience(d);
+    handle(advance(S, d)); if (!S.ending) { ambience(d); checkLiq(); }
     if (now - lastSave > 5000) { lastSave = now; saveGame(); }
   }
   crtRisk(playing() ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : [0, 0, 15, 90][S.mon.pos]) : 0); // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가
