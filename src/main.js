@@ -607,7 +607,7 @@ function openStory(open, then = null) {
 }
 // 계약서 타자 효과: 조항을 한 글자씩 친다(굵게·색 강조 태그는 유지). 타이머는 이 체인 하나만, 닫거나 끝나면 지운다.
 const SY_LI = [...document.querySelectorAll('#t-story .sy-l li')], SY_HTML = SY_LI.map((li) => li.innerHTML);
-const SY_CHAR = 0.024, SY_LINE = 0.28; // 글자당·줄 사이 초
+const SY_CHAR = 0.015, SY_LINE = 0.2; // 글자당·줄 사이 초
 let syTimer = 0, syQueue = [], syCur = null;
 function storyType() {
   const el = $('t-story');
