@@ -624,7 +624,7 @@ MENU.forEach((b, k) => { b.onmouseenter = () => menuSel(k); b.onclick = () => me
 $('poweroff').onclick = () => {
   const b = document.body.classList;
   if (!b.contains('off')) return;
-  b.remove('off'); b.add('on'); sfx.suspendAudio(false);
+  b.remove('off'); b.add('on'); sfx.suspendAudio(false); sfx.powerOn();
   setTimeout(() => b.remove('on'), 1000); // tvon 애니메이션(.95s) 뒤 정리
 };
 const inTitle = () => S.mode === 'title' && !$('title').classList.contains('hidden');

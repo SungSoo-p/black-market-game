@@ -294,6 +294,14 @@ export const loseSound = guard(() => {
   [220, 261.6, 311.1].forEach((f) => O('triangle', f, 4.4, 3.5, 0.06, { a: 0.6, lp: 1000, wet: 0.6 }));
 });
 // UI 피드백음
+export const powerOn = guard(() => {   // 브라운관 전원 켜기: 스위치 딸깍 → 소자(degauss) 웅 → 정전기 지직 → 고음 휘슬
+  N(0, 0.03, 0.5, { type: 'highpass', f: 2500, wet: 0.1 }); O('square', 140, 0, 0.05, 0.25, { to: 70, lp: 900, wet: 0.1 });
+  O('sawtooth', 50, 0.06, 0.9, 0.22, { a: 0.03, lp: 420, wet: 0.15 }); O('sine', 100, 0.06, 0.75, 0.2, { a: 0.02, to: 92, wet: 0.15 });
+  N(0.06, 0.6, 0.1, { brown: true, type: 'lowpass', f: 300, a: 0.04, wet: 0.15 });
+  for (let i = 0; i < 7; i++) N(0.25 + i * rnd(0.04, 0.09), 0.015, 0.22, { type: 'highpass', f: 4000, wet: 0.1 });
+  N(0.3, 0.35, 0.08, { f: 5000, q: 0.5, a: 0.02, wet: 0.1 });
+  O('sine', 14500, 0.32, 1.1, 0.012, { a: 0.15, to: 15600, glide: 0.4, wet: 0 });
+});
 export const startSound = guard(() => { O('triangle', 330, 0, 0.18, 0.25); O('triangle', 495, 0.14, 0.25, 0.25); });
 export const blip = guard((kind) => {
   if (kind === 'buy') { O('sine', 659, 0, 0.12, 0.22, { lp: 3000 }); O('sine', 988, 0.07, 0.18, 0.18, { lp: 3000 }); N(0, 0.015, 0.1, { type: 'highpass', f: 5000 }); }
