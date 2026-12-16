@@ -597,6 +597,18 @@ const bestStage = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY)
 const unlockedStage = () => Math.min(CFG.STAGE.COUNT, bestStage() + 1);
 let si = 0;
 const stageOpen = () => !$('t-stage').classList.contains('hidden');
+// 스토리 안내(고용 계약서): 처음 '게임 시작' 때 한 번 자동으로, 이후엔 메뉴의 '스토리'로 본다. then = 확인 후 할 일
+const STORY_KEY = 'blackmarket-v2-story';
+let storyThen = null;
+const storyOpen = () => !$('t-story').classList.contains('hidden');
+function openStory(open, then = null) {
+  storyThen = then;
+  $('t-story').classList.toggle('hidden', !open); $('title').classList.toggle('story', open); $('menu').classList.toggle('hidden', open); tmsg('');
+  if (open) { const el = $('t-story'); el.classList.add('hidden'); void el.offsetWidth; el.classList.remove('hidden'); el.scrollTop = 0; sfx.blip('order'); } // 다시 열 때 등장 애니메이션 재생
+}
+function storyOk() { try { localStorage.setItem(STORY_KEY, '1'); } catch {} const then = storyThen; openStory(false); sfx.blip('fill'); if (then) then(); }
+$('btn-sy-ok').onclick = storyOk;
+$('btn-sy-back').onclick = () => openStory(false);
 function openStages(open) {
   $('t-stage').classList.toggle('hidden', !open); $('menu').classList.toggle('hidden', open); tmsg('');
   if (open) { si = unlockedStage() - 1; renderStages(); }
@@ -615,7 +627,8 @@ $('st-list').addEventListener('mouseover', (e) => { const b = e.target.closest('
 $('btn-st-back').onclick = () => openStages(false);
 function menuAct(act) {
   sfx.initAudio();
-  if (act === 'start') openStages(true);
+  if (act === 'start') { let seen = false; try { seen = !!localStorage.getItem(STORY_KEY); } catch {} if (seen) openStages(true); else openStory(true, () => openStages(true)); }
+  else if (act === 'story') openStory(true);
   else if (act === 'continue') { const sv = hasSave() && loadSave(); if (sv && sv.market) start(sv); else { sfx.blip('err'); tmsg('저장된 기록이 없습니다.'); } }
   else if (act === 'settings') { $('t-set').classList.toggle('hidden'); $('menu').classList.toggle('hidden'); tmsg(''); }
   else if (act === 'quit') { tmsg(''); document.body.classList.add('off'); sfx.powerOff(); setTimeout(() => { if (document.body.classList.contains('off')) sfx.suspendAudio(true); }, 1100); }
@@ -638,6 +651,11 @@ addEventListener('keydown', (e) => {
   if (document.body.classList.contains('off')) { if (e.code === 'Enter' || e.code === 'Space') $('poweroff').onclick(); return; }
   if (inTitle()) {
     const k = e.code, open = !$('t-set').classList.contains('hidden');
+    if (storyOpen()) {
+      if (k === 'Enter' || k === 'Space') { if (!(e.target && e.target.id === 'btn-sy-back')) { e.preventDefault(); storyOk(); } }
+      else if (k === 'Escape') openStory(false);
+      return;
+    }
     if (stageOpen()) {
       if (k === 'ArrowDown' || k === 'KeyS') { sfx.blip('buy'); stageSel(si + 1); }
       else if (k === 'ArrowUp' || k === 'KeyW') { sfx.blip('buy'); stageSel(si - 1); }
