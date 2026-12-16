@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <link rel="icon" href="data:," />
-<title>BLACK MARKET: 상한가의 저주 v2</title>
+<title>BLACK MARKET: 괴물의 비밀 v2</title>
 </head>
 <body class="off boot">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -13,7 +13,7 @@
     <feDisplacementMap in="SourceGraphic" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" />
   </filter>
 </svg>
-<div id="poweroff"><p><span class="po-off">전원이 꺼졌습니다</span><span class="po-boot po-t">BLACK MARKET</span><span class="po-boot po-s">상한가의 저주</span><br><small class="po-off">클릭하면 다시 켜집니다</small><small class="po-boot">클릭 시 시작됩니다</small></p></div>
+<div id="poweroff"><p><span class="po-off">전원이 꺼졌습니다</span><span class="po-boot po-t">BLACK MARKET</span><span class="po-boot po-s">괴물의 비밀</span><br><small class="po-off">클릭하면 다시 켜집니다</small><small class="po-boot">클릭 시 시작됩니다</small></p></div>
 <div id="app">
   <!-- 2D 거래 화면 -->
   <div id="trade">
@@ -124,7 +124,7 @@
       <div class="tv-top">
         <div class="vcr"><span class="rec"><i></i>REC <b id="rec-time">00:00:00</b></span><span class="ch">VCR CH 03</span></div>
         <h1 class="t-main">BLACK MARKET</h1>
-        <h2 class="t-sub" data-t="상한가의 저주">상한가의 저주</h2>
+        <h2 class="t-sub" data-t="괴물의 비밀">괴물의 비밀</h2>
         <ul id="menu">
           <li><button id="btn-start" class="mi sel" data-act="start"><span class="ar">▶</span>게임 시작</button></li>
           <li><button class="mi dim" data-act="continue"><span class="ar">▶</span>이어하기</button></li>
@@ -163,6 +163,15 @@
           <option value="0.4">매우 낮음 (40% / 30FPS)</option>
         </select>
       </label>
+    </div>
+  </div>
+  <div id="secret" class="overlay hidden">
+    <div class="sc-card">
+      <div id="sc-tag"></div>
+      <h2 id="sc-title"></h2>
+      <div id="sc-src"></div>
+      <div id="sc-body"></div>
+      <button id="btn-sc-ok" class="big">계속 [ENTER]</button>
     </div>
   </div>
   <div id="end" class="overlay hidden">

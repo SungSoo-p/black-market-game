@@ -1,5 +1,5 @@
 import './style.css';
-import { CFG, STOCKS } from './config.js';
+import { CFG, STOCKS, SECRETS } from './config.js';
 import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate } from './events.js';
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
@@ -376,8 +376,22 @@ function onEnding(kind) {
   if (kind === 'BAD') {
     setMode('jumpscare'); office.startJump(!!S.mon.lockerBurst); jumpT = 0; sfx.scream();
     $('hud').style.display = 'none'; $('flash').style.opacity = 1; document.body.classList.add('shaking');
-  } else { kind === 'GOOD' || kind === 'CLEAR' ? sfx.winSound() : sfx.loseSound(); showEnding(); }
+  } else if (kind === 'GOOD' || kind === 'CLEAR') { sfx.winSound(); showSecret(kind === 'GOOD' ? SECRETS.length - 1 : cur - 1); }
+  else { sfx.loseSound(); showEnding(); }
 }
+// 괴물의 비밀: 클리어하면 엔딩 카드 전에 비밀 문서 한 장을 보여 준다. 문단은 차례로 나타난다.
+function showSecret(i) {
+  const s = SECRETS[Math.min(i, SECRETS.length - 1)], d = 0.5, gap = 1.1;
+  $('sc-tag').textContent = `[ 괴물의 비밀 ${i + 1} / ${SECRETS.length} ]`;
+  $('sc-title').textContent = s.title; $('sc-src').textContent = '회수한 문서: ' + s.src;
+  $('sc-body').innerHTML = s.lines.map((t, k) => `<p style="animation-delay:${(d + k * gap).toFixed(2)}s">${t}</p>`).join('');
+  $('btn-sc-ok').style.animationDelay = (d + s.lines.length * gap).toFixed(2) + 's';
+  document.body.classList.remove('shaking'); $('secret').classList.remove('hidden'); S.mode = 'end';
+  setTimeout(() => sfx.staticBurst(), 300);
+}
+const secretOpen = () => !$('secret').classList.contains('hidden');
+function closeSecret() { $('secret').classList.add('hidden'); sfx.blip('order'); showEnding(); }
+$('btn-sc-ok').onclick = closeSecret;
 function showEnding() {
   const k = S.ending, m = S.market, sg = S.stage || 1, N = CFG.STAGE.COUNT;
   const T = {
@@ -689,6 +703,7 @@ $('btn-set-back').onclick = () => menuAct('settings');
 
 addEventListener('keydown', (e) => {
   if (document.body.classList.contains('off')) { if (e.code === 'Enter' || e.code === 'Space') $('poweroff').onclick(); return; }
+  if (secretOpen()) { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); closeSecret(); } return; }
   if (inTitle()) {
     const k = e.code, open = !$('t-set').classList.contains('hidden');
     if (storyOpen()) {
