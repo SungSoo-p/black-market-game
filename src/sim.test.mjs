@@ -1,6 +1,6 @@
 // node src/sim.test.mjs  — 로직만 헤드리스로 검증
 import { createState, advance, startHide } from './events.js';
-import { buy, sell, shortOpen, shortCover, sellAll, totalAssets } from './market.js';
+import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy } from './market.js';
 import assert from 'node:assert';
 let x = 7; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
 function run(name, plan) {
@@ -53,4 +53,24 @@ console.log('정확성 검사 통과');
   const m2 = createState(rnd).market; buy(m2, 'ORION', 5); assert.equal(shortOpen(m2, 'ORION', 1).ok, false, '롱 중 숏 불가');
   shortOpen(m2, 'NEXUS', 3); const back = sellAll(m2); assert(back > 0); assert.equal(m2.holdings.NEXUS.sq, 0);
   console.log('숏 검사 통과');
+}
+
+{ // 레버리지 · 강제청산 · 파산
+  const s = createState(rnd), m = s.market, p = m.prices.ORION, c0 = m.cash;
+  assert.equal(maxBuy(m, 'ORION', 10), Math.floor(c0 * 10 / p));
+  assert.equal(buy(m, 'ORION', Math.floor(c0 * 10 / p) + 1, 10).ok, false, '배율 초과 불가');
+  const q = 100; buy(m, 'ORION', q, 5);
+  assert.equal(m.cash, c0 - Math.ceil(q * p / 5)); assert.equal(m.holdings.ORION.debt, q * p - Math.ceil(q * p / 5));
+  assert.equal(totalAssets(m), c0, '진입 직후 자산 불변');
+  m.prices.ORION = Math.round(p * 1.1); const t1 = totalAssets(m); assert(t1 > c0, '5x 롱 10% 상승 = 50% 수익');
+  assert(Math.abs((t1 - c0) / (q * p / 5) - 0.5) < 0.02);
+  sell(m, 'ORION', q); assert.equal(m.holdings.ORION.debt, 0); assert(m.cash > c0);
+  buy(m, 'ORION', 50, 10); m.prices.ORION = Math.round(p * 0.85);
+  assert.deepEqual(liquidate(m), ['ORION']); assert.equal(m.holdings.ORION.qty, 0);
+  const s2 = createState(rnd), m2 = s2.market; shortOpen(m2, 'NEXUS', 10, 10); m2.prices.NEXUS *= 2; assert.deepEqual(liquidate(m2), ['NEXUS']);
+  // 파산 → 괴물 즉시 문 앞, 은신 불가, 습격
+  const s3 = createState(rnd); s3.market.cash = 1000; advance(s3, 1, rnd);
+  assert(s3.mon.doomed && s3.mon.pos === 3); assert.equal(startHide(s3).ok, false);
+  let end = null; for (let i = 0; i < 6 && !end; i++) for (const e of advance(s3, 1, rnd)) if (e.type === 'ending') end = e.ending;
+  assert.equal(end, 'BAD'); console.log('레버리지·파산 검사 통과');
 }

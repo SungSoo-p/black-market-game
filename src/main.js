@@ -9,6 +9,7 @@ import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as crtShake, titl
 
 const $ = (id) => document.getElementById(id);
 const fe = (n) => Math.round(n).toLocaleString('ko-KR');
+const lev = () => Number($('lev').value) || 1;
 const SIDES = { buy, sell, short: shortOpen, cover: shortCover };
 const LABEL = { buy: '매수(롱)', sell: '매도(롱 청산)', short: '공매도(숏)', cover: '환매(숏 청산)' };
 const TEXT_BEND = 0.13; // 타이틀 글자 휨 정도 (배경 3D는 office.js의 k)
@@ -96,9 +97,10 @@ function renderTrade(force) {
   $('rate').textContent = (pr >= 0 ? '+' : '') + pr.toFixed(2) + '%';
   $('rate').className = pr >= 0 ? 'up' : 'dn';
   $('goalbar').style.width = Math.min(100, goalRate(m)) + '%'; $('goalv').textContent = goalRate(m).toFixed(1) + '%';
-  const wb = $('warnbar'), atDoor = S.mon.pos >= 3 && !S.hiding;
+  const wb = $('warnbar'), atDoor = S.mon.pos >= 3 && (!S.hiding || S.mon.doomed);
   wb.style.display = atDoor ? 'block' : 'none';
-  if (atDoor) wb.textContent = '⚠ 문 앞에 퉁퉁퉁사후르가 있습니다 — 사물함(E)에 숨으세요!';
+  if (atDoor && S.mon.doomed) wb.textContent = '☠ 전 재산을 잃었습니다 — 퉁퉁퉁사후르가 문을 부수고 있습니다!';
+  else if (atDoor) wb.textContent = '⚠ 문 앞에 퉁퉁퉁사후르가 있습니다 — 사물함(E)에 숨으세요!';
   const cd = hideCooldownLeft(S);
   $('btn-hide').textContent = cd > 0 ? `은신 대기 ${Math.ceil(cd)}s` : '은신 [E]';
   $('btn-hide').disabled = cd > 0;
@@ -111,9 +113,9 @@ function renderTrade(force) {
   const pl = (price - avgPrice(m, sel)) * h.qty;
   const sp = shortPnl(m, sel);
   $('holdinfo').innerHTML = '<div>' + (h.sq
-    ? `<span style="color:#d9b8ff">숏 ${fe(h.sq)}주</span> · 진입가 ${fe(avgShortPrice(m, sel))} · 손익 ${(sp >= 0 ? '+' : '') + fe(sp)}<br>증거금 ${fe(h.sl)} · 숏가능 ${fe(maxShort(m, sel))}주`
-    : `롱 ${fe(h.qty)}주 · 평균가 ${h.qty ? fe(avgPrice(m, sel)) : '-'}<br>` +
-      `평가손익 ${h.qty ? (pl >= 0 ? '+' : '') + fe(pl) : '-'} · 매수 가능 ${fe(maxBuy(m, sel))}주 · 숏 가능 ${fe(maxShort(m, sel))}주`) + '</div>';
+    ? `<span style="color:#d9b8ff">숏 ${fe(h.sq)}주</span> · 진입가 ${fe(avgShortPrice(m, sel))} · 손익 ${(sp >= 0 ? '+' : '') + fe(sp)}<br>증거금 ${fe(h.sl)} · 숏가능 ${fe(maxShort(m, sel, lev()))}주`
+    : `롱 ${fe(h.qty)}주 · 평균가 ${h.qty ? fe(avgPrice(m, sel)) : '-'}${h.debt ? ` · 차입 ${fe(h.debt)}` : ''}<br>` +
+      `평가손익 ${h.qty ? (pl >= 0 ? '+' : '') + fe(pl) : '-'} · 매수 가능 ${fe(maxBuy(m, sel, lev()))}주 · 숏 가능 ${fe(maxShort(m, sel, lev()))}주`) + '</div>';
   updateList();
   if (force || forceChart || m.tickN !== lastTick) {
     lastTick = m.tickN; forceChart = false;
@@ -135,10 +137,10 @@ function renderHud() {
 function trade(kind) {
   if (!playing() || S.hiding) return;
   side = kind;
-  const r = SIDES[kind](S.market, sel, $('qty').value);
+  const r = SIDES[kind](S.market, sel, $('qty').value, lev());
   sfx.blip(r.ok ? (kind === 'buy' || kind === 'short' ? 'buy' : 'sell') : 'err');
   if (r.ok && (kind === 'buy' || kind === 'short') && (sel === 'HELIX' || sel === 'TUNG')) crtShake(200);
-  toast(r.ok ? `${LABEL[kind]} 체결: ${sel} ${fe(r.qty)}주 @ ${fe(r.price)}` + (kind === 'cover' ? ` (손익 ${r.pnl >= 0 ? '+' : ''}${fe(r.pnl)})` : '') : r.msg);
+  toast(r.ok ? `${LABEL[kind]}${(kind === 'buy' || kind === 'short') && lev() > 1 ? ' ' + lev() + 'x' : ''} 체결: ${sel} ${fe(r.qty)}주 @ ${fe(r.price)}` + (kind === 'cover' ? ` (손익 ${r.pnl >= 0 ? '+' : ''}${fe(r.pnl)})` : '') : r.msg);
   renderTrade(true);
 }
 function tryHide() {
@@ -173,13 +175,13 @@ addEventListener('beforeunload', saveGame);
 function start(loaded) {
   sfx.initAudio(); sfx.startSound(); office.setFpsCap(quality.fps);
   if (!loaded) clearSave();
-  if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; } loaded.mon = loaded.mon || newMon(); loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1; }
+  if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; h.debt = h.debt || 0; } loaded.mon = loaded.mon || newMon(); loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1; }
   S = loaded || createState(); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 };
   for (const id of ['log-news', 'log-hint', 'log-sys']) $(id).innerHTML = '';
   for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.opacity = 0; document.body.classList.remove('shaking');
   $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
-  sel = 'ORION'; buildList(); setMode('office');
+  sel = 'ORION'; $('lev').value = 1; buildList(); setMode('office');
   sysLog(loaded ? `[${clockText(S.elapsedTime)}] 저장된 지점부터 이어서 진행합니다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
 }
@@ -198,6 +200,7 @@ function showEnding() {
     NORMAL: ['NORMAL ENDING', '계약 실패', 'normal', '04:00. 목표 금액에 닿지 못했다. 문은 열렸지만, 계약서에는 당신의 이름만 남았다.'],
     BAD: ['BAD ENDING', '희생', 'bad', '퉁퉁퉁사후르가 문을 열고 들어왔다. 노크 소리가 멈췄다. 이제 당신이 이 사무실의 새 장부다.'],
   }[k];
+  if (k === 'BAD' && S.mon.doomed) T[3] = '전 재산을 잃은 순간, 복도의 북소리가 멈췄다. 빈 계좌만 남은 당신을 퉁퉁퉁사후르가 찾아왔다.';
   document.body.classList.remove('shaking');
   $('end').firstElementChild.className = 'card end-' + T[2];
   $('end-tag').textContent = T[0]; $('end-title').textContent = T[1]; $('end-desc').textContent = T[3];
@@ -233,13 +236,16 @@ function handle(events) {
       if (e.pos === 2) sfx.step(0.3);
       else if (e.pos === 3) { sysLog('[경고] 문 앞에 퉁퉁퉁사후르가 서 있습니다! 사물함(E)으로 숨으세요!', 'horror'); sfx.warnSound(); sfx.knock(); office.knockDoor(); crtShake(250); timers.knock = 2.2; }
     }
+    else if (e.type === 'liquidate') { sysLog(`[강제청산] ${e.sym} 포지션이 전액 청산되었습니다.`, 'horror'); crtShake(300); sfx.blip('err'); renderTrade(true); }
+    else if (e.type === 'doom') { sysLog('[파산] 전 재산을 잃었다. 문 밖에서 북소리가 멈췄다… 퉁퉁퉁사후르가 온다!', 'horror'); sfx.warnSound(); sfx.knock(); office.knockDoor(); crtShake(400); timers.knock = 1.2; }
     else if (e.type === 'monLeave') { if (e.from >= 3) sysLog('문 앞의 기척이 물러갔습니다.'); }
     else if (e.type === 'ending') onEnding(e.ending);
   }
 }
 function ambience(dt) {
   const pos = S.mon.pos;
-  sfx.setDrone(0.12 + pos * 0.28);                                                            // 가까워질수록 저음이 짙어진다
+  sfx.setDrone(0.16 + pos * 0.1);                                                            // 가까워질수록 저음이 짙어진다
+  if (pos === 0 && S.elapsedTime > 20 && (timers.decoy = (timers.decoy ?? 12) - dt) <= 0) { Math.random() < 0.5 ? sfx.drum(0.3) : sfx.step(0.3); timers.decoy = 10 + Math.random() * 14; } // 가짜 기척
   if (pos >= 2 && (timers.drum -= dt) <= 0) { sfx.drum(0.3 + pos * 0.2); timers.drum = (pos === 2 ? 4.5 : 2.5) + Math.random(); } // 북소리
   if (pos === 2 && (timers.step -= dt) <= 0) { sfx.step(0.3); timers.step = 1.8; }            // 문 근처: 희미한 발소리
   if (pos >= 3 && !S.hiding && (timers.knock -= dt) <= 0) { sfx.knock(); office.knockDoor(); timers.knock = 2.2; } // 문 앞: 노크
@@ -255,14 +261,15 @@ function frame(now) {
     handle(advance(S, d)); if (!S.ending) ambience(d);
     if (now - lastSave > 5000) { lastSave = now; saveGame(); }
   }
-  crtRisk(playing() ? [0, 0, 50, 90][S.mon.pos] : 0); // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가
+  crtRisk(playing() ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : [0, 0, 15, 90][S.mon.pos]) : 0); // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가
   const m = S.mode;
   if (m === 'title') {
     office.setStage(1, 12); office.setMonster(null, 0, 0); office.update(dt, now / 1000); office.render(now);
   } else if (m === 'trade') { if (now - lastUi > 250 || forceChart || S.market.tickN !== lastTick) { lastUi = now; renderTrade(false); } }
   else if (m === 'office' || m === 'hide' || m === 'cctv') {
     if (S.paused) return;
-    office.setStage(S.mon.pos, S.mon.pos * 30); office.setMonster(S.mon.side, S.mon.pos, S.mon.pos >= 3 ? 1 - (S.mon.attackAt - S.elapsedTime) / CFG.MON.DOOR_GRACE : 0); office.update(dt, now / 1000); office.render(now);
+    office.setStage(S.mon.pos, S.mon.pos * 30); const blind = S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil; // CCTV 신호 끊김: 괴물이 화면에 안 잡힌다
+    office.setMonster(blind ? null : S.mon.side, blind ? 0 : S.mon.pos, S.mon.pos >= 3 ? 1 - (S.mon.attackAt - S.elapsedTime) / (S.mon.graceLen || CFG.MON.DOOR_GRACE[1]) : 0); office.update(dt, now / 1000); office.render(now);
     if (now - lastUi > 250) { lastUi = now; renderHud(); }
   } else if (m === 'jumpscare') {
     jumpT += dt; office.update(dt, now / 1000); office.render(now);
@@ -274,9 +281,11 @@ function frame(now) {
 // ── 입력
 $('list').addEventListener('click', (e) => { const el = e.target.closest('.stock'); if (!el) return; sel = el.dataset.sym; buildList(); forceChart = true; renderTrade(true); });
 document.querySelectorAll('.pct').forEach((b) => b.addEventListener('click', () => {
-  const p = Number(b.dataset.p), hh = S.market.holdings[sel], base = side === 'buy' ? maxBuy(S.market, sel) : side === 'short' ? maxShort(S.market, sel) : side === 'cover' ? hh.sq : hh.qty;
+  const p = Number(b.dataset.p), hh = S.market.holdings[sel], base = side === 'buy' ? maxBuy(S.market, sel, lev()) : side === 'short' ? maxShort(S.market, sel, lev()) : side === 'cover' ? hh.sq : hh.qty;
   $('qty').value = Math.max(base > 0 ? 1 : 0, p === 1 ? base : Math.floor(base * p));
 }));
+for (let i = 1; i <= CFG.MAX_LEV; i++) $('lev').add(new Option(i + 'x', i));
+$('lev').onchange = () => renderTrade(true);
 $('btn-buy').onclick = () => trade('buy');
 $('btn-sell').onclick = () => trade('sell');
 $('btn-short').onclick = () => trade('short');

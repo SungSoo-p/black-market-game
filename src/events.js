@@ -1,11 +1,11 @@
 // 시간 진행 · 뉴스 · 괴물 · 은신 · 엔딩 판정. 순수 로직(DOM 없음).
 import { CFG, NEWS } from './config.js';
-import { createMarket, tickPrices, addShock, listStock } from './market.js';
+import { createMarket, tickPrices, addShock, listStock, liquidate, totalAssets } from './market.js';
 
 const H = CFG.HIDE, M = CFG.MON;
 const night = (s) => Math.min(1, s.elapsedTime / CFG.GAME_SECONDS); // 0(00:00)~1(04:00)
 
-export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
+export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0 }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
 
 // 제보(hint) 바로 뒤에 오는 충격 뉴스 중 일부는 '가짜 제보'로 정해져, 반대 방향(alt)으로 나온다.
 function rollFakeHints(rnd) {
@@ -32,6 +32,7 @@ export const hideCooldownLeft = (s) => Math.max(0, s.hideCooldownUntil - s.elaps
 
 export function startHide(s) {
   if (s.ending) return { ok: false, msg: '' };
+  if (s.mon.doomed) return { ok: false, msg: '너무 늦었습니다. 숨을 수 없습니다.' };
   if (s.hiding) return { ok: false, msg: '이미 은신 중입니다.' };
   const cd = hideCooldownLeft(s);
   if (cd > 0) return { ok: false, msg: `은신 재사용 대기 ${Math.ceil(cd)}초` };
@@ -46,6 +47,9 @@ export function judge(s) {
   return null;
 }
 
+const between = (a, rnd) => a[0] + rnd() * (a[1] - a[0]);
+const arrive = (s, t, rnd) => { s.mon.graceLen = between(M.DOOR_GRACE, rnd); s.mon.attackAt = t + s.mon.graceLen; }; // 문 앞 도착: 유예 시간은 매번 다르다
+function maybeGlitch(s, t, rnd) { if (s.mon.pos < 3 && rnd() < M.GLITCH_P) s.mon.glitchUntil = t + between(M.GLITCH_SEC, rnd); }
 const monStep = (s, rnd) => (M.STEP_MIN + rnd() * (M.STEP_MAX - M.STEP_MIN)) * (1 - M.SPEEDUP * night(s));
 function monLeave(s, t, ev) { const from = s.mon.pos; s.mon.pos = 0; s.mon.side = null; s.mon.cooldownUntil = t + M.MIN_GAP; ev.push({ type: 'monLeave', from }); }
 
@@ -55,8 +59,9 @@ function monsterSpawn(s, t, rnd, ev) {
   if (m.pos !== 0 || t < M.FIRST_AT || t < m.cooldownUntil) return;
   const p = M.BASE_P + M.RAMP_P * night(s);
   if (rnd() >= p) return;
-  m.side = rnd() < 0.5 ? 'L' : 'R'; m.pos = 1; m.moveAt = t + monStep(s, rnd);
-  ev.push({ type: 'monMove', pos: 1, side: m.side });
+  m.side = rnd() < 0.5 ? 'L' : 'R'; m.pos = rnd() < M.AMBUSH_P ? 2 : 1; m.moveAt = t + monStep(s, rnd);
+  maybeGlitch(s, t, rnd);
+  ev.push({ type: 'monMove', pos: m.pos, side: m.side });
 }
 
 // 매 프레임: 이동·습격. 은신 중에는 습격 타이머가 멈춘다.
@@ -64,12 +69,12 @@ function monsterMove(s, t, dt, rnd, ev) {
   const m = s.mon;
   if (m.pos === 0) return;
   if (m.pos < 3 && t >= m.moveAt) {
-    if (m.pos === 1 && rnd() < M.RETREAT_P) { monLeave(s, t, ev); return; }
-    m.pos++; m.moveAt = t + monStep(s, rnd);
-    if (m.pos === 3) m.attackAt = t + M.DOOR_GRACE;
+    if (rnd() < (m.pos === 1 ? M.RETREAT_P : M.RETREAT2_P)) { monLeave(s, t, ev); return; }
+    m.pos = Math.min(3, m.pos + (rnd() < M.SKIP_P ? 2 : 1)); m.moveAt = t + monStep(s, rnd);
+    if (m.pos === 3) arrive(s, t, rnd); else maybeGlitch(s, t, rnd);
     ev.push({ type: 'monMove', pos: m.pos, side: m.side });
   } else if (m.pos === 3) {
-    if (s.hiding) m.attackAt += dt;
+    if (s.hiding && !m.doomed) m.attackAt += dt;
     else if (t >= m.attackAt) { m.attacked = true; ev.push({ type: 'monAttack' }); }
   }
 }
@@ -82,6 +87,8 @@ export function advance(s, dt, rnd = Math.random) {
   const t = s.elapsedTime;
 
   while (s.nextTick <= t) { s.nextTick++; tickPrices(s.market, rnd); }
+
+  for (const sym of liquidate(s.market)) ev.push({ type: 'liquidate', sym });
 
   while (s.newsIdx < NEWS.length && NEWS[s.newsIdx].t <= t) {
     const idx = s.newsIdx++;
@@ -97,7 +104,13 @@ export function advance(s, dt, rnd = Math.random) {
     s.hiding = false;
     s.hideCooldownUntil = t + H.COOLDOWN;
     ev.push({ type: 'hideEnd' });
-    if (s.mon.pos >= 3) monLeave(s, t, ev); // 숨어 있는 동안 문 앞에 온 괴물은 포기하고 떠난다
+    if (s.mon.pos >= 3 && !s.mon.doomed) monLeave(s, t, ev); // 숨어 있는 동안 문 앞에 온 괴물은 포기하고 떠난다
+  }
+
+  // 전 재산 상실: 퉁퉁퉁사후르가 곧장 문 앞에 나타나 습격한다 (은신 불가)
+  if (!s.mon.doomed && t < CFG.GAME_SECONDS && totalAssets(s.market) < CFG.BROKE_BELOW) {
+    const m = s.mon; m.doomed = true; m.side = m.side || (rnd() < 0.5 ? 'L' : 'R'); m.pos = 3; m.graceLen = CFG.DOOM_SECONDS; m.attackAt = t + m.graceLen;
+    ev.push({ type: 'doom', side: m.side });
   }
 
   while (s.nextMonTick <= t) { const mt = s.nextMonTick++; monsterSpawn(s, mt, rnd, ev); }
