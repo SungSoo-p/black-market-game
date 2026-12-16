@@ -1,0 +1,137 @@
+import { CFG, STOCKS } from './config.js';
+
+const newCandle = (p) => ({ o: p, h: p, l: p, c: p, v: 0, n: 0 });
+// 난수 3개를 더해 종 모양에 가까운 변동폭을 만든다 (-3 ~ 3)
+const noise = (rnd) => (rnd() + rnd() + rnd() - 1.5) * 2;
+
+export function createMarket(rnd = Math.random) {
+  const m = { prices: {}, ref: {}, listed: {}, candles: {}, cur: {}, drifts: [], holdings: {}, cash: CFG.START_CASH, tickN: 0 };
+  for (const s of STOCKS) {
+    m.holdings[s.sym] = { qty: 0, cost: 0, sq: 0, sm: 0, sl: 0 }; // qty/cost: 롱 · sq: 숏 수량 · sm: 숏 진입 금액 · sl: 묶인 증거금
+    m.listed[s.sym] = !s.special;
+    m.candles[s.sym] = [];
+    let p = s.base;
+    if (!s.special) {
+      // 시작 전 과거 캔들 40개
+      for (let i = 0; i < 40; i++) {
+        const c = newCandle(p);
+        for (let k = 0; k < CFG.CANDLE_TICKS; k++) {
+          p = Math.max(1, Math.round(p * (1 + s.vol * noise(rnd))));
+          c.h = Math.max(c.h, p); c.l = Math.min(c.l, p); c.c = p; c.v += Math.round(20 + rnd() * 40);
+        }
+        m.candles[s.sym].push(c);
+      }
+    }
+    m.prices[s.sym] = p;
+    m.ref[s.sym] = p;
+    m.cur[s.sym] = newCandle(p);
+  }
+  return m;
+}
+
+export function listStock(m, sym) {
+  const s = STOCKS.find((x) => x.sym === sym);
+  m.listed[sym] = true; m.prices[sym] = s.base; m.ref[sym] = s.base;
+  m.candles[sym] = []; m.cur[sym] = newCandle(s.base);
+}
+
+// ticks 동안 총 pct 만큼 이동하는 충격
+export function addShock(m, sym, pct, ticks) {
+  m.drifts.push({ sym, per: Math.pow(Math.max(0.01, 1 + pct), 1 / ticks) - 1, left: ticks });
+}
+
+export function tickPrices(m, rnd = Math.random) {
+  for (const s of STOCKS) {
+    if (!m.listed[s.sym]) continue;
+    let r = s.vol * noise(rnd);
+    for (const d of m.drifts) if (d.sym === s.sym && d.left > 0) r += d.per;
+    const p = Math.max(1, Math.round(m.prices[s.sym] * (1 + r)));
+    m.prices[s.sym] = p;
+    const c = m.cur[s.sym];
+    c.h = Math.max(c.h, p); c.l = Math.min(c.l, p); c.c = p;
+    c.v += Math.round(15 + rnd() * 30 + Math.abs(r) * 3000); c.n++;
+    if (c.n >= CFG.CANDLE_TICKS) {
+      const list = m.candles[s.sym];
+      list.push(c);
+      if (list.length > CFG.MAX_CANDLES) list.shift();
+      m.cur[s.sym] = newCandle(p);
+    }
+  }
+  for (const d of m.drifts) d.left--;
+  m.drifts = m.drifts.filter((d) => d.left > 0);
+  m.tickN++;
+}
+
+const fail = (msg) => ({ ok: false, msg });
+
+export function buy(m, sym, qty) {
+  qty = Math.floor(Number(qty));
+  if (!Number.isFinite(qty) || qty <= 0) return fail('수량을 1 이상 정수로 입력하세요.');
+  if (!m.listed[sym]) return fail('아직 상장되지 않은 종목입니다.');
+  const price = m.prices[sym], total = qty * price;
+  if (total > m.cash) return fail('현금이 부족합니다.');
+  const h = m.holdings[sym];
+  if (h.sq > 0) return fail('이 종목은 숏 포지션이 있습니다. 먼저 환매하세요.');
+  m.cash -= total; h.qty += qty; h.cost += total;
+  return { ok: true, qty, price, total };
+}
+
+export function sell(m, sym, qty) {
+  qty = Math.floor(Number(qty));
+  if (!Number.isFinite(qty) || qty <= 0) return fail('수량을 1 이상 정수로 입력하세요.');
+  const h = m.holdings[sym];
+  if (qty > h.qty) return fail('보유 수량이 부족합니다.');
+  const price = m.prices[sym], total = qty * price;
+  h.cost = qty === h.qty ? 0 : Math.round((h.cost * (h.qty - qty)) / h.qty);
+  h.qty -= qty; m.cash += total;
+  return { ok: true, qty, price, total };
+}
+
+// 숏(공매도): 진입 금액 × SHORT_MARGIN 만큼 현금을 증거금으로 묶는다(레버리지 없음, 오히려 여유분을 더 묶음).
+// 환매 시 돌려받는 금액 = 증거금 + (진입가 - 현재가) × 수량. 손실은 증거금까지만(0 미만 없음).
+const marginOf = (total) => Math.round(total * CFG.SHORT_MARGIN);
+export function shortOpen(m, sym, qty) {
+  qty = Math.floor(Number(qty));
+  if (!Number.isFinite(qty) || qty <= 0) return fail('수량을 1 이상 정수로 입력하세요.');
+  if (!m.listed[sym]) return fail('아직 상장되지 않은 종목입니다.');
+  const h = m.holdings[sym];
+  if (h.qty > 0) return fail('이 종목은 롱 보유 중입니다. 먼저 매도하세요.');
+  const price = m.prices[sym], total = qty * price, lock = marginOf(total);
+  if (lock > m.cash) return fail(`증거금(진입 금액의 ${Math.round(CFG.SHORT_MARGIN * 100)}%)이 부족합니다.`);
+  m.cash -= lock; h.sq += qty; h.sm += total; h.sl += lock;
+  return { ok: true, qty, price, total: lock };
+}
+
+export function shortCover(m, sym, qty) {
+  qty = Math.floor(Number(qty));
+  if (!Number.isFinite(qty) || qty <= 0) return fail('수량을 1 이상 정수로 입력하세요.');
+  const h = m.holdings[sym];
+  if (qty > h.sq) return fail('숏 수량이 부족합니다.');
+  const price = m.prices[sym], total = qty * price, all = qty === h.sq;
+  const entry = all ? h.sm : Math.round((h.sm * qty) / h.sq), lock = all ? h.sl : Math.round((h.sl * qty) / h.sq);
+  const ret = Math.max(0, lock + entry - total);
+  h.sm -= entry; h.sl -= lock; h.sq -= qty; m.cash += ret;
+  return { ok: true, qty, price, total: ret, pnl: entry - total };
+}
+
+// 롱 매도 + 숏 환매 전부. 회수한 현금 합계를 돌려준다.
+export function sellAll(m) {
+  let sum = 0;
+  for (const s of STOCKS) {
+    const h = m.holdings[s.sym];
+    if (h.qty > 0) sum += sell(m, s.sym, h.qty).total;
+    if (h.sq > 0) sum += shortCover(m, s.sym, h.sq).total;
+  }
+  return sum;
+}
+
+export const maxBuy = (m, sym) => Math.floor(m.cash / m.prices[sym]);
+export const maxShort = (m, sym) => Math.floor(m.cash / (m.prices[sym] * CFG.SHORT_MARGIN));
+export const avgPrice = (m, sym) => { const h = m.holdings[sym]; return h.qty ? h.cost / h.qty : 0; };
+export const avgShortPrice = (m, sym) => { const h = m.holdings[sym]; return h.sq ? h.sm / h.sq : 0; };
+export const holdingValue = (m, sym) => m.holdings[sym].qty * m.prices[sym];
+export const shortValue = (m, sym) => { const h = m.holdings[sym]; return h.sq ? Math.max(0, h.sl + h.sm - h.sq * m.prices[sym]) : 0; }; // 숏 평가액(증거금+손익)
+export const shortPnl = (m, sym) => { const h = m.holdings[sym]; return h.sq ? h.sm - h.sq * m.prices[sym] : 0; };
+export const totalAssets = (m) => m.cash + STOCKS.reduce((a, s) => a + holdingValue(m, s.sym) + shortValue(m, s.sym), 0);
+export const profitRate = (m) => (totalAssets(m) / CFG.START_CASH - 1) * 100;
+export const goalRate = (m) => (totalAssets(m) / CFG.GOAL_CASH) * 100;

@@ -1,0 +1,56 @@
+// node src/sim.test.mjs  — 로직만 헤드리스로 검증
+import { createState, advance, startHide } from './events.js';
+import { buy, sell, shortOpen, shortCover, sellAll, totalAssets } from './market.js';
+import assert from 'node:assert';
+let x = 7; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
+function run(name, plan) {
+  const s = createState(rnd); let end = null;
+  for (let t = 0; t < 400 && !s.ending; t++) { plan(s, t); for (const e of advance(s, 1, rnd)) if (e.type === 'ending') end = e.ending; }
+  console.log(name.padEnd(22), end, 'cash', Math.round(s.market.cash));
+  return { s, end };
+}
+const autoHide = (s) => { if (s.mon.pos >= 3) startHide(s); };
+run('현금만', () => {});
+run('현금만+자동은신', autoHide);
+run('HELIX 풀매수', (s, t) => { if (t === 1) buy(s.market, 'HELIX', Math.floor(s.market.cash / s.market.prices.HELIX)); });
+run('TUNG 풀매수', (s, t) => { if (t === 181) buy(s.market, 'TUNG', Math.floor(s.market.cash / s.market.prices.TUNG)); });
+run('TUNG 풀+자동은신', (s, t) => { if (t === 181) buy(s.market, 'TUNG', Math.floor(s.market.cash / s.market.prices.TUNG)); autoHide(s); });
+run('ORION 매매+마감매도', (s, t) => { if (t === 1) buy(s.market, 'ORION', Math.floor(s.market.cash / s.market.prices.ORION)); if (t === 350) sellAll(s.market); autoHide(s); });
+// 정확성
+const s = createState(rnd); const m = s.market;
+assert.equal(buy(m, 'ORION', 0).ok, false); assert.equal(buy(m, 'TUNG', 1).ok, false);
+assert.equal(sell(m, 'ORION', 1).ok, false);
+const cash0 = m.cash; buy(m, 'ORION', 10); assert.equal(m.cash, cash0 - 10 * m.prices.ORION);
+sell(m, 'ORION', 10); assert.equal(m.holdings.ORION.qty, 0); assert.equal(m.holdings.ORION.cost, 0);
+assert(m.cash >= 0); assert.equal(Math.round(totalAssets(m)), m.cash);
+console.log('정확성 검사 통과');
+
+// 괴물: 위험 0이어도 무작위로 나타나고, 문 앞에서 숨지 않으면 BAD, 숨으면 물러간다
+{
+  const a = run('괴물 무대응', () => {}); assert.equal(a.end, 'BAD');
+  const b = run('괴물 은신 대응', (s) => { if (s.mon.pos >= 3) startHide(s); }); assert.notEqual(b.end, 'BAD');
+  const c = createState(rnd); c.elapsedTime = 30; c.mon.cooldownUntil = 0; c.nextMonTick = 30; let seen = 0;
+  for (let i = 0; i < 200 && !seen; i++) { for (const e of advance(c, 1, rnd)) if (e.type === 'monMove') seen++; if (c.ending) break; }
+  assert(seen > 0, '위험 요소 없이도 무작위 출현'); assert.equal('risk' in c, false, '위험 게이지 제거');
+  console.log('괴물 검사 통과');
+}
+
+// 숏(공매도): 증거금(진입 금액의 150%) 묶임, 하락 시 이익, 상승 시 손실(증거금 한도), 롱과 동시 보유 불가
+{
+  const K = 1.5, m = createState(rnd).market; const c0 = m.cash, p = m.prices.ORION;
+  assert.equal(shortOpen(m, 'ORION', 0).ok, false); assert.equal(shortCover(m, 'ORION', 1).ok, false);
+  assert.equal(shortOpen(m, 'TUNG', 1).ok, false);
+  assert.equal(shortOpen(m, 'ORION', Math.floor(c0 / p / K) + 1).ok, false, '증거금 초과 불가');
+  assert.equal(shortOpen(m, 'ORION', 10).ok, true); assert.equal(m.cash, c0 - Math.round(10 * p * K));
+  assert.equal(Math.round(totalAssets(m)), c0, '진입 직후 총자산 불변');
+  assert.equal(buy(m, 'ORION', 1).ok, false, '숏 중 롱 매수 불가');
+  m.prices.ORION = Math.round(p * 0.8);
+  assert.equal(Math.round(totalAssets(m)), c0 + 10 * (p - m.prices.ORION));
+  const r = shortCover(m, 'ORION', 4); assert.equal(r.pnl, 4 * (p - m.prices.ORION));
+  assert.equal(shortCover(m, 'ORION', 7).ok, false);
+  m.prices.ORION = p * 5; assert(totalAssets(m) >= m.cash);
+  shortCover(m, 'ORION', 6); assert.equal(m.holdings.ORION.sq, 0); assert.equal(m.holdings.ORION.sl, 0); assert(m.cash >= 0);
+  const m2 = createState(rnd).market; buy(m2, 'ORION', 5); assert.equal(shortOpen(m2, 'ORION', 1).ok, false, '롱 중 숏 불가');
+  shortOpen(m2, 'NEXUS', 3); const back = sellAll(m2); assert(back > 0); assert.equal(m2.holdings.NEXUS.sq, 0);
+  console.log('숏 검사 통과');
+}

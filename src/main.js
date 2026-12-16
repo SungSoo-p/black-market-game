@@ -1,0 +1,353 @@
+import './style.css';
+import { CFG, STOCKS } from './config.js';
+import { createState, newMon, advance, startHide, hideCooldownLeft, clockText } from './events.js';
+import { buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, totalAssets, profitRate, goalRate } from './market.js';
+import { drawChart } from './chart.js';
+import { createOffice } from './office.js';
+import * as sfx from './audio.js';
+import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as crtShake, titleMode, updateBarrelMap } from './crt.js';
+
+const $ = (id) => document.getElementById(id);
+const fe = (n) => Math.round(n).toLocaleString('ko-KR');
+const SIDES = { buy, sell, short: shortOpen, cover: shortCover };
+const LABEL = { buy: '매수(롱)', sell: '매도(롱 청산)', short: '공매도(숏)', cover: '환매(숏 청산)' };
+const TEXT_BEND = 0.05; // 타이틀 글자 휨 정도 (배경 3D는 office.js의 k)
+
+let S = createState();
+let office = null;
+let sel = 'ORION', side = 'buy';
+let quality = { scale: 1, fps: 60 };
+let lastUi = 0, lastTick = -1, forceChart = true, lastFrame = performance.now(), jumpT = 0, lastStage = 0;
+let timers = { drum: 2, knock: 3, step: 2 };
+let cctvSide = 'L', cctvFrom = 'office';
+const playing = () => S.mode !== 'title' && !S.ending;
+
+// ── 로그 · 토스트
+function log(tag, text) {
+  const ul = $(tag === 'hint' ? 'log-hint' : tag === 'news' || tag === 'horror' ? 'log-news' : 'log-sys');
+  const li = document.createElement('li');
+  li.className = tag;
+  li.innerHTML = `<small>${clockText(S.elapsedTime)}</small>`;
+  li.append(text);
+  ul.prepend(li);
+  while (ul.children.length > 30) ul.lastChild.remove();
+}
+const sysLog = (text, cls = 'sys') => { const ul = $('log-sys'), li = document.createElement('li'); li.className = cls; li.textContent = text; ul.prepend(li); };
+const toast = (t) => { $('status').textContent = t; $('h-toast').textContent = t; };
+
+// ── 모드 전환 (2D 거래 ↔ 3D 사무실 ↔ 은신)
+function setMode(m) {
+  const prev = S.mode;
+  if ((prev === 'trade' && m === 'office') || (prev === 'office' && m === 'trade')) { crtBurst(150); sfx.staticBurst(); }
+  S.mode = m;
+  if (m === 'cctv' && prev !== 'cctv') { crtBurst(150); sfx.staticBurst(); }
+  const is3d = m === 'office' || m === 'hide' || m === 'jumpscare' || m === 'cctv';
+  const showThree = is3d || m === 'title';
+  $('trade').style.display = showThree ? 'none' : 'grid';
+  $('three').classList.toggle('on', showThree);
+  $('hud').style.display = m === 'title' ? 'none' : '';
+  office.setTitleView(m === 'title'); titleMode(m === 'title');
+  $('slit').style.display = m === 'hide' ? 'block' : 'none';
+  $('cctv').style.display = m === 'cctv' ? 'block' : 'none'; $('gl').classList.toggle('cctv', m === 'cctv');
+  office.setCctv(m === 'cctv' ? cctvSide : null); setCamLabel();
+  $('h-help').textContent = m === 'cctv' ? '1·2 / ←→: 카메라 전환 · C: CCTV 닫기 · SPACE: 거래 화면 · E: 은신'
+    : '모니터 클릭 / SPACE: 거래 · 작은 모니터 클릭 / C: CCTV · 사물함 클릭 / E: 은신 · 마우스: 주변 보기';
+  if (showThree) { resize3d(); office.setHide(m === 'hide'); }
+  if (m === 'trade') { forceChart = true; renderTrade(true); }
+}
+function setCamLabel() {
+  $('cc-name').textContent = cctvSide === 'L' ? 'CAM 1 · 좌측 복도' : 'CAM 2 · 우측 복도';
+  document.querySelectorAll('#cctv [data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === cctvSide));
+}
+function setCam(side) { if (S.mode !== 'cctv' || side === cctvSide) return; cctvSide = side; office.setCctv(side); setCamLabel(); crtBurst(120); sfx.staticBurst(); }
+function toggleCctv() {
+  if (!playing() || S.paused || S.hiding) return;
+  if (S.mode === 'cctv') setMode(cctvFrom);
+  else if (S.mode === 'trade' || S.mode === 'office') { cctvFrom = S.mode; setMode('cctv'); }
+}
+const resize3d = () => office && office.setSize(innerWidth, innerHeight, quality.scale);
+
+// ── 2D 거래 화면
+function buildList() {
+  $('list').innerHTML = STOCKS.map((s) => `
+    <div class="stock ${s.special ? 'sp' : ''} ${s.sym === sel ? 'sel' : ''}" data-sym="${s.sym}">
+      <div class="nm"><span>${s.name}</span>${s.risky ? `<span class="tag ${s.special ? 'sp' : ''}">고변동</span>` : ''}</div>
+      <div class="kd">${s.kind}</div>
+      <div class="pr"><span id="p-${s.sym}"></span><span id="c-${s.sym}"></span></div></div>`).join('');
+  updateList();
+}
+function updateList() {
+  const m = S.market;
+  for (const s of STOCKS) {
+    const p = $('p-' + s.sym), c = $('c-' + s.sym);
+    if (!m.listed[s.sym]) { p.textContent = '상장 대기'; c.textContent = '02:00'; continue; }
+    const pct = (m.prices[s.sym] / m.ref[s.sym] - 1) * 100;
+    p.textContent = fe(m.prices[s.sym]);
+    c.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
+    c.className = pct >= 0 ? 'up' : 'dn';
+  }
+}
+function renderTrade(force) {
+  const m = S.market;
+  $('clock').textContent = clockText(S.elapsedTime);
+  $('assets').textContent = fe(totalAssets(m)) + '원';
+  $('cash').textContent = fe(m.cash) + '원';
+  const pr = profitRate(m);
+  $('rate').textContent = (pr >= 0 ? '+' : '') + pr.toFixed(2) + '%';
+  $('rate').className = pr >= 0 ? 'up' : 'dn';
+  $('goalbar').style.width = Math.min(100, goalRate(m)) + '%'; $('goalv').textContent = goalRate(m).toFixed(1) + '%';
+  const wb = $('warnbar'), atDoor = S.mon.pos >= 3 && !S.hiding;
+  wb.style.display = atDoor ? 'block' : 'none';
+  if (atDoor) wb.textContent = '⚠ 문 앞에 퉁퉁퉁사후르가 있습니다 — 사물함(E)에 숨으세요!';
+  const cd = hideCooldownLeft(S);
+  $('btn-hide').textContent = cd > 0 ? `은신 대기 ${Math.ceil(cd)}s` : '은신 [E]';
+  $('btn-hide').disabled = cd > 0;
+  for (const id of ['btn-buy', 'btn-sell', 'btn-short', 'btn-cover', 'btn-panic']) $(id).disabled = !!S.ending || S.hiding;
+
+  const st = STOCKS.find((x) => x.sym === sel), h = m.holdings[sel], listed = m.listed[sel], price = m.prices[sel];
+  const pct = (price / m.ref[sel] - 1) * 100, c = pct >= 0 ? 'up' : 'dn';
+  $('phead').innerHTML = `<span class="name" style="${st.special ? 'color:#A855F7' : ''}">${st.name}</span>` +
+    `<span class="price ${c}">${listed ? fe(price) : '-'}</span><span class="${c}">${listed ? (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%' : '상장 전'}</span>`;
+  const pl = (price - avgPrice(m, sel)) * h.qty;
+  const sp = shortPnl(m, sel);
+  $('holdinfo').innerHTML = '<div>' + (h.sq
+    ? `<span style="color:#d9b8ff">숏 ${fe(h.sq)}주</span> · 진입가 ${fe(avgShortPrice(m, sel))} · 손익 ${(sp >= 0 ? '+' : '') + fe(sp)}<br>증거금 ${fe(h.sl)} · 숏가능 ${fe(maxShort(m, sel))}주`
+    : `롱 ${fe(h.qty)}주 · 평균가 ${h.qty ? fe(avgPrice(m, sel)) : '-'}<br>` +
+      `평가손익 ${h.qty ? (pl >= 0 ? '+' : '') + fe(pl) : '-'} · 매수 가능 ${fe(maxBuy(m, sel))}주 · 숏 가능 ${fe(maxShort(m, sel))}주`) + '</div>';
+  updateList();
+  if (force || forceChart || m.tickN !== lastTick) {
+    lastTick = m.tickN; forceChart = false;
+    drawChart($('chart'), m.candles[sel], m.cur[sel], !!st.special);
+  }
+}
+function renderHud() {
+  const m = S.market;
+  $('h-clock').textContent = clockText(S.elapsedTime);
+  $('h-assets').textContent = '총자산 ' + fe(totalAssets(m)) + '원';
+  $('h-hide').textContent = S.hiding ? `은신 중… ${Math.max(0, S.hiddenUntil - S.elapsedTime).toFixed(1)}s` : '';
+  const cd = hideCooldownLeft(S);
+  $('cc-time').textContent = clockText(S.elapsedTime);
+  office.updateScreen([`TIME  ${clockText(S.elapsedTime)}`, `ASSET ${fe(totalAssets(m))}`, `CASH  ${fe(m.cash)}`,
+    cd > 0 ? `HIDE  ${Math.ceil(cd)}s` : 'HIDE  READY'], S.mon.pos >= 3 ? '#FF4040' : '#00E676');
+}
+
+// ── 행동
+function trade(kind) {
+  if (!playing() || S.hiding) return;
+  side = kind;
+  const r = SIDES[kind](S.market, sel, $('qty').value);
+  sfx.blip(r.ok ? (kind === 'buy' || kind === 'short' ? 'buy' : 'sell') : 'err');
+  if (r.ok && (kind === 'buy' || kind === 'short') && (sel === 'HELIX' || sel === 'TUNG')) crtShake(200);
+  toast(r.ok ? `${LABEL[kind]} 체결: ${sel} ${fe(r.qty)}주 @ ${fe(r.price)}` + (kind === 'cover' ? ` (손익 ${r.pnl >= 0 ? '+' : ''}${fe(r.pnl)})` : '') : r.msg);
+  renderTrade(true);
+}
+function tryHide() {
+  if (!playing() || S.paused || S.mode === 'hide') return;
+  const r = startHide(S);
+  if (!r.ok) { if (r.msg) toast(r.msg); return; }
+  sfx.hideSound(); setMode('hide');
+}
+function toggleLook() {
+  if (!playing() || S.paused) return;
+  if (S.mode === 'trade') setMode('office'); else if (S.mode === 'office' || S.mode === 'cctv') setMode('trade');
+}
+function pause(v) {
+  if (!playing()) return;
+  S.paused = v; $('pause').classList.toggle('hidden', !v); sfx.suspendAudio(v);
+  if (!v) lastFrame = performance.now();
+}
+function toggleMute() { sfx.setMuted(!sfx.isMuted()); $('btn-mute').textContent = sfx.isMuted() ? '효과음 켜기 [M]' : '효과음 끄기 [M]'; }
+
+// ── 시작 · 종료
+const SAVE_KEY = 'blackmarket-v2-save';
+const hasSave = () => { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } };
+const clearSave = () => { try { localStorage.removeItem(SAVE_KEY); } catch { /* 무시 */ } };
+let lastSave = 0;
+function saveGame() { // 은신 중에는 저장하지 않는다 (복원 시 상태 꼬임 방지)
+  if (!playing() || S.hiding) return;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...S, mode: 'trade', paused: false })); } catch { /* 무시 */ }
+}
+function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; } }
+addEventListener('beforeunload', saveGame);
+
+function start(loaded) {
+  sfx.initAudio(); sfx.startSound(); office.setFpsCap(quality.fps);
+  if (!loaded) clearSave();
+  if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; } loaded.mon = loaded.mon || newMon(); loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1; }
+  S = loaded || createState(); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 };
+  for (const id of ['log-news', 'log-hint', 'log-sys']) $(id).innerHTML = '';
+  for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
+  $('flash').style.opacity = 0; document.body.classList.remove('shaking');
+  $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
+  sel = 'ORION'; buildList(); setMode('office');
+  sysLog(loaded ? `[${clockText(S.elapsedTime)}] 저장된 지점부터 이어서 진행합니다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
+  toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
+}
+function onEnding(kind) {
+  clearSave();
+  sfx.setDrone(0);
+  if (kind === 'BAD') {
+    setMode('jumpscare'); office.startJump(); jumpT = 0; sfx.scream();
+    $('hud').style.display = 'none'; $('flash').style.opacity = 1; document.body.classList.add('shaking');
+  } else { kind === 'GOOD' ? sfx.winSound() : sfx.loseSound(); showEnding(); }
+}
+function showEnding() {
+  const k = S.ending, m = S.market;
+  const T = {
+    GOOD: ['GOOD ENDING', '탈출', 'good', '04:00. 현금 2,000만 원을 채우고 사무실 문을 열자, 북소리가 멀어졌다. 당신은 살아서 아침을 맞았다.'],
+    NORMAL: ['NORMAL ENDING', '계약 실패', 'normal', '04:00. 목표 금액에 닿지 못했다. 문은 열렸지만, 계약서에는 당신의 이름만 남았다.'],
+    BAD: ['BAD ENDING', '희생', 'bad', '퉁퉁퉁사후르가 문을 열고 들어왔다. 노크 소리가 멈췄다. 이제 당신이 이 사무실의 새 장부다.'],
+  }[k];
+  document.body.classList.remove('shaking');
+  $('end').firstElementChild.className = 'card end-' + T[2];
+  $('end-tag').textContent = T[0]; $('end-title').textContent = T[1]; $('end-desc').textContent = T[3];
+  $('end-stats').innerHTML = [['도달 시각', clockText(S.elapsedTime)], ['최종 현금', fe(m.cash) + '원'], ['총자산', fe(totalAssets(m)) + '원'],
+    ['총수익률', profitRate(m).toFixed(1) + '%'], ['목표 달성률', goalRate(m).toFixed(1) + '%']]
+    .map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+  $('end').classList.remove('hidden');
+  $('three').classList.remove('on'); $('trade').style.display = 'grid'; S.mode = 'end';
+  saveBest(k); renderTrade(true);
+}
+const BEST_KEY = 'blackmarket-v2-best';
+function saveBest(k) {
+  try {
+    const b = JSON.parse(localStorage.getItem(BEST_KEY) || '{}');
+    b.plays = (b.plays || 0) + 1; b[k] = (b[k] || 0) + 1;
+    if (k !== 'BAD') b.maxAssets = Math.max(b.maxAssets || 0, Math.round(totalAssets(S.market)));
+    localStorage.setItem(BEST_KEY, JSON.stringify(b)); showBest();
+  } catch { /* 저장 불가 환경 무시 */ }
+}
+function showBest() {
+  try {
+    const b = JSON.parse(localStorage.getItem(BEST_KEY) || '{}');
+    $('best').textContent = b.plays ? `플레이 ${b.plays}회 · GOOD ${b.GOOD || 0} / NORMAL ${b.NORMAL || 0} / BAD ${b.BAD || 0} · 최고 자산 ${fe(b.maxAssets || 0)}원` : '';
+  } catch { /* 무시 */ }
+}
+
+// ── 이벤트 처리 · 공포 연출
+function handle(events) {
+  for (const e of events) {
+    if (e.type === 'news') { log(e.item.tag, e.item.text); if (e.item.fx === 'drum') sfx.drum(1); if (e.item.list) { buildList(); crtShake(200); } }
+    else if (e.type === 'hideEnd') { sysLog(`은신 완료. (재사용 대기 ${CFG.HIDE.COOLDOWN}초)`); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
+    else if (e.type === 'monMove') {
+      if (e.pos === 2) sfx.step(0.3);
+      else if (e.pos === 3) { sysLog('[경고] 문 앞에 퉁퉁퉁사후르가 서 있습니다! 사물함(E)으로 숨으세요!', 'horror'); sfx.warnSound(); sfx.knock(); office.knockDoor(); crtShake(250); timers.knock = 2.2; }
+    }
+    else if (e.type === 'monLeave') { if (e.from >= 3) sysLog('문 앞의 기척이 물러갔습니다.'); }
+    else if (e.type === 'ending') onEnding(e.ending);
+  }
+}
+function ambience(dt) {
+  const pos = S.mon.pos;
+  sfx.setDrone(0.12 + pos * 0.28);                                                            // 가까워질수록 저음이 짙어진다
+  if (pos >= 2 && (timers.drum -= dt) <= 0) { sfx.drum(0.3 + pos * 0.2); timers.drum = (pos === 2 ? 4.5 : 2.5) + Math.random(); } // 북소리
+  if (pos === 2 && (timers.step -= dt) <= 0) { sfx.step(0.3); timers.step = 1.8; }            // 문 근처: 희미한 발소리
+  if (pos >= 3 && !S.hiding && (timers.knock -= dt) <= 0) { sfx.knock(); office.knockDoor(); timers.knock = 2.2; } // 문 앞: 노크
+  if (pos >= 3 && S.hiding && (timers.step -= dt) <= 0) { sfx.step(1); timers.step = 0.9; }   // 은신 중: 사무실 안 발소리
+}
+
+// ── 메인 루프: 시장·시간·괴물은 항상 갱신, 렌더는 현재 모드만
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
+  if (playing() && !S.paused) {
+    const d = dt * CFG.TIME_SCALE;
+    handle(advance(S, d)); if (!S.ending) ambience(d);
+    if (now - lastSave > 5000) { lastSave = now; saveGame(); }
+  }
+  crtRisk(playing() ? [0, 0, 50, 90][S.mon.pos] : 0); // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가
+  const m = S.mode;
+  if (m === 'title') {
+    office.setStage(1, 12); office.setMonster(null, 0, 0); office.update(dt, now / 1000); office.render(now);
+  } else if (m === 'trade') { if (now - lastUi > 250 || forceChart || S.market.tickN !== lastTick) { lastUi = now; renderTrade(false); } }
+  else if (m === 'office' || m === 'hide' || m === 'cctv') {
+    if (S.paused) return;
+    office.setStage(S.mon.pos, S.mon.pos * 30); office.setMonster(S.mon.side, S.mon.pos, S.mon.pos >= 3 ? 1 - (S.mon.attackAt - S.elapsedTime) / CFG.MON.DOOR_GRACE : 0); office.update(dt, now / 1000); office.render(now);
+    if (now - lastUi > 250) { lastUi = now; renderHud(); }
+  } else if (m === 'jumpscare') {
+    jumpT += dt; office.update(dt, now / 1000); office.render(now);
+    $('flash').style.opacity = Math.max(0, 1 - jumpT * 5);
+    if (jumpT > 2.2) showEnding();
+  }
+}
+
+// ── 입력
+$('list').addEventListener('click', (e) => { const el = e.target.closest('.stock'); if (!el) return; sel = el.dataset.sym; buildList(); forceChart = true; renderTrade(true); });
+document.querySelectorAll('.pct').forEach((b) => b.addEventListener('click', () => {
+  const p = Number(b.dataset.p), hh = S.market.holdings[sel], base = side === 'buy' ? maxBuy(S.market, sel) : side === 'short' ? maxShort(S.market, sel) : side === 'cover' ? hh.sq : hh.qty;
+  $('qty').value = Math.max(base > 0 ? 1 : 0, p === 1 ? base : Math.floor(base * p));
+}));
+$('btn-buy').onclick = () => trade('buy');
+$('btn-sell').onclick = () => trade('sell');
+$('btn-short').onclick = () => trade('short');
+$('btn-cover').onclick = () => trade('cover');
+$('btn-panic').onclick = () => { if (!playing() || S.hiding) return; toast(`비상 전량 청산(롱 매도·숏 환매): ${fe(sellAll(S.market))}원 회수`); renderTrade(true); };
+$('btn-look').onclick = toggleLook;
+$('btn-cctv').onclick = toggleCctv; $('cc-close').onclick = toggleCctv;
+document.querySelectorAll('#cctv [data-cam]').forEach((b) => { b.onclick = () => setCam(b.dataset.cam); });
+$('btn-hide').onclick = tryHide;
+$('btn-restart').onclick = () => start();
+$('btn-resume').onclick = () => pause(false);
+$('btn-mute').onclick = toggleMute;
+$('quality').onchange = (e) => { const v = e.target.value; quality = { scale: Number(v), fps: v === '0.4' ? 30 : 60 }; document.body.classList.toggle('lowfx', v === '0.4'); office.setFpsCap(quality.fps); resize3d(); };
+// ── 타이틀 메뉴
+const MENU = [...document.querySelectorAll('#menu .mi')];
+let mi = 0;
+const tmsg = (t) => { $('t-msg').textContent = t; };
+function menuSel(i) { mi = (i + MENU.length) % MENU.length; MENU.forEach((b, k) => b.classList.toggle('sel', k === mi)); }
+function menuAct(act) {
+  sfx.initAudio();
+  if (act === 'start') start();
+  else if (act === 'continue') { const sv = hasSave() && loadSave(); if (sv && sv.market) start(sv); else { sfx.blip('err'); tmsg('저장된 기록이 없습니다.'); } }
+  else if (act === 'settings') { $('t-set').classList.toggle('hidden'); $('menu').classList.toggle('hidden'); tmsg(''); }
+  else if (act === 'quit') { tmsg(''); document.body.classList.add('off'); setTimeout(() => sfx.suspendAudio(true), 600); }
+}
+MENU.forEach((b, k) => { b.onmouseenter = () => menuSel(k); b.onclick = () => menuAct(b.dataset.act); });
+$('poweroff').onclick = () => { document.body.classList.remove('off'); sfx.suspendAudio(false); };
+const inTitle = () => S.mode === 'title' && !$('title').classList.contains('hidden');
+$('quality-t').onchange = (e) => { $('quality').value = e.target.value; $('quality').onchange({ target: e.target }); };
+$('btn-mute-t').onclick = () => { toggleMute(); $('btn-mute-t').textContent = $('btn-mute').textContent; };
+$('btn-set-back').onclick = () => menuAct('settings');
+
+addEventListener('keydown', (e) => {
+  if (document.body.classList.contains('off')) { if (e.code === 'Enter' || e.code === 'Space') $('poweroff').onclick(); return; }
+  if (inTitle()) {
+    const k = e.code, open = !$('t-set').classList.contains('hidden');
+    if (k === 'ArrowDown' || k === 'KeyS') { sfx.initAudio(); sfx.blip('buy'); menuSel(mi + 1); }
+    else if (k === 'ArrowUp' || k === 'KeyW') { sfx.initAudio(); sfx.blip('buy'); menuSel(mi - 1); }
+    else if (k === 'Enter' || k === 'Space') { if (!open && !(e.target && e.target.tagName === 'BUTTON' && e.target.closest('#t-set'))) { e.preventDefault(); menuAct(MENU[mi].dataset.act); } }
+    else if (k === 'Escape' && open) menuAct('settings');
+    else if (k === 'KeyM') { toggleMute(); $('btn-mute-t').textContent = $('btn-mute').textContent; }
+    return;
+  }
+  const typing = e.target && e.target.tagName === 'INPUT';
+  if (e.code === 'Escape') { pause(!S.paused); e.preventDefault(); }
+  else if (e.code === 'KeyM' && !typing) toggleMute();
+  else if (e.code === 'Space' && !typing) { e.preventDefault(); toggleLook(); }
+  else if (e.code === 'KeyE' && !typing) tryHide();
+  else if (e.code === 'KeyC' && !typing) toggleCctv();
+  else if (S.mode === 'cctv' && !typing && (e.code === 'Digit1' || e.code === 'ArrowLeft')) setCam('L');
+  else if (S.mode === 'cctv' && !typing && (e.code === 'Digit2' || e.code === 'ArrowRight')) setCam('R');
+});
+addEventListener('resize', () => { updateBarrelMap(TEXT_BEND); if (S.mode === 'office' || S.mode === 'hide' || S.mode === 'cctv' || S.mode === 'title') resize3d(); forceChart = true; });
+
+initCrt();
+office = createOffice($('gl'));
+$('title').addEventListener('mousemove', (e) => office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
+$('gl').addEventListener('mousemove', (e) => office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
+$('gl').addEventListener('click', (e) => {
+  if (S.paused || S.mode !== 'office') return;
+  const hit = office.pickAt(e.clientX, e.clientY);
+  if (hit === 'monitor') setMode('trade'); else if (hit === 'locker') tryHide(); else if (hit === 'cctv') toggleCctv();
+});
+
+buildList(); renderTrade(true); showBest();
+office.setFpsCap(30);
+office.updateScreen(['TIME  00:00', 'ASSET 10,000,000', 'CASH  10,000,000', 'HIDE  READY']);
+setMode('title');
+updateBarrelMap(TEXT_BEND);
+MENU[1].classList.toggle('dim', !hasSave());
+let recSec = 0;
+setInterval(() => { if (inTitle()) { recSec++; $('rec-time').textContent = [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); } }, 1000);
+requestAnimationFrame(frame);
+window.__bm = { get state() { return S; }, get office() { return office; }, setMode, start, step: (n) => handle(advance(S, n)) }; // 디버그용

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BLACK MARKET: 상한가의 저주 v2</title>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="crt-barrel" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB" x="0" y="0" width="1280" height="720">
+    <feImage id="barrel-map" x="0" y="0" width="1280" height="720" preserveAspectRatio="none" result="map" />
+    <feDisplacementMap in="SourceGraphic" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" />
+  </filter>
+</svg>
+<div id="poweroff"><p>전원이 꺼졌습니다<br><small>클릭하면 다시 켜집니다</small></p></div>
+<div id="app">
+  <!-- 2D 거래 화면 -->
+  <div id="trade">
+    <header id="top">
+      <div class="cell"><span class="lb">게임 시각</span><b id="clock">00:00</b></div>
+      <div class="cell"><span class="lb">총자산</span><b id="assets">-</b></div>
+      <div class="cell"><span class="lb">현금</span><b id="cash">-</b></div>
+      <div class="cell"><span class="lb">총수익률</span><b id="rate">-</b></div>
+    </header>
+    <aside id="list"></aside>
+    <main id="center">
+      <div id="phead"></div>
+      <canvas id="chart"></canvas>
+    </main>
+    <aside id="side">
+      <section><h3>뉴스</h3><ul id="log-news"></ul></section>
+      <section><h3>내부자 제보</h3><ul id="log-hint"></ul></section>
+      <section><h3>시스템 경고</h3><ul id="log-sys"></ul></section>
+    </aside>
+    <footer id="bottom">
+      <div class="grp">
+        <label>수량 <input id="qty" type="number" min="1" step="1" value="1" /></label>
+        <button class="pct" data-p="0.25">25%</button>
+        <button class="pct" data-p="0.5">50%</button>
+        <button class="pct" data-p="1">MAX</button>
+      </div>
+      <div class="grp">
+        <button id="btn-buy" class="buy" title="롱: 오를 때 이익">매수 (롱)</button>
+        <button id="btn-sell" class="sell" title="롱 포지션 청산">매도 (롱 청산)</button>
+        <button id="btn-short" class="short" title="숏: 내릴 때 이익">공매도 (숏)</button>
+        <button id="btn-cover" class="cover" title="숏 포지션 청산">환매 (숏 청산)</button>
+        <button id="btn-panic" class="panic">비상 전량 청산</button>
+      </div>
+      <div class="grp info" id="holdinfo"></div>
+      <div class="grp goal"><span class="lb">목표 달성률 (2,000만 원)</span><div class="gauge goalbar"><i id="goalbar"></i></div><b id="goalv">0%</b></div>
+      <div class="grp">
+        <button id="btn-look" class="look">주변 확인 [SPACE]</button>
+        <button id="btn-cctv" class="cctvbtn">CCTV [C]</button>
+        <button id="btn-hide" class="hide">은신 [E]</button>
+      </div>
+      <div id="status"></div>
+    </footer>
+    <div id="warnbar"></div>
+  </div>
+
+  <!-- 3D 사무실 -->
+  <div id="three">
+    <canvas id="gl"></canvas>
+    <div id="slit"></div>
+    <div id="cctv" style="display:none">
+      <div class="cc-top"><span class="rec"><i></i>REC</span><b id="cc-name">CAM 1</b><span id="cc-time">00:00</span></div>
+      <div class="cc-btns"><button data-cam="L">CAM 1 · 좌측 [1]</button><button data-cam="R">CAM 2 · 우측 [2]</button><button id="cc-close">닫기 [C]</button></div>
+    </div>
+    <div id="flash"></div>
+    <div id="vignette"></div>
+    <div id="hud">
+      <div class="hrow"><span id="h-clock">00:00</span><span id="h-assets"></span></div>
+      <div id="h-toast"></div>
+      <div id="h-help">모니터 클릭 / SPACE: 거래 화면 · 사물함 클릭 / E: 은신 · 마우스: 주변 보기</div>
+      <div id="h-hide"></div>
+    </div>
+  </div>
+
+  <!-- 오버레이 -->
+  <div id="title" class="overlay">
+    <div class="tv-frame"></div>
+    <div class="tv-ui">
+    <div class="notice">
+      <div class="nh">[ SYSTEM NOTICE ]</div>
+      <ul><li>새벽 00:00 ~ 04:00</li><li>목표: 현금 2,000만 원 달성 후 생존</li><li>'퉁퉁퉁사후르'가 무작위로 복도에 나타납니다</li><li>CCTV(C)로 접근을 미리 확인하세요</li><li>문 앞까지 오면 사물함(E)에 은신</li></ul>
+    </div>
+    <div class="tv-left">
+      <div class="tv-top">
+        <div class="vcr"><span class="rec"><i></i>REC <b id="rec-time">00:00:00</b></span><span class="ch">VCR CH 03</span></div>
+        <h1 class="t-main">BLACK MARKET</h1>
+        <h2 class="t-sub" data-t="상한가의 저주">상한가의 저주</h2>
+        <ul id="menu">
+          <li><button id="btn-start" class="mi sel" data-act="start"><span class="ar">▶</span>게임 시작</button></li>
+          <li><button class="mi dim" data-act="continue"><span class="ar">▶</span>이어하기</button></li>
+          <li><button class="mi" data-act="settings"><span class="ar">▶</span>설정</button></li>
+          <li><button class="mi" data-act="quit"><span class="ar">▶</span>종료</button></li>
+        </ul>
+        <div id="t-set" class="hidden">
+          <label>화질
+            <select id="quality-t"><option value="1">보통 (100%)</option><option value="0.6">낮음 (60%)</option><option value="0.4">매우 낮음 (40%)</option></select>
+          </label>
+          <button id="btn-mute-t" class="mi2">효과음 끄기 [M]</button>
+          <button id="btn-set-back" class="mi2">뒤로</button>
+        </div>
+        <div id="t-msg"></div>
+      </div>
+      <div class="tv-bottom">
+        <div id="best"></div>
+        <div class="keys">↑↓ 선택 · ENTER 확인</div>
+      </div>
+    </div></div>
+  </div>
+  <div id="pause" class="overlay hidden">
+    <div class="card small">
+      <h2>일시정지</h2>
+      <p>시장과 시간이 멈췄습니다.</p>
+      <button id="btn-resume" class="big">계속하기 [ESC]</button>
+      <button id="btn-mute">효과음 끄기 [M]</button>
+      <label class="q">화질
+        <select id="quality">
+          <option value="1">보통 (100%)</option>
+          <option value="0.6">낮음 (60% / 60FPS)</option>
+          <option value="0.4">매우 낮음 (40% / 30FPS)</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <div id="end" class="overlay hidden">
+    <div class="card">
+      <div id="end-tag"></div>
+      <h1 id="end-title"></h1>
+      <p id="end-desc" class="lead"></p>
+      <table id="end-stats"></table>
+      <button id="btn-restart" class="big">다시 출근하기</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
