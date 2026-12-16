@@ -573,7 +573,7 @@ export function createOffice(canvas) {
         vec2 uv = c * (1.0 + mix(0.035, 0.08, cctv) * r2) * 0.5 + 0.5;            // 렌즈 왜곡 (CCTV 볼록 브라운관 0.08)
         float pd = 0.0;
         if (peep > 0.5) { // 문구멍: 화면 가운데 둥근 어안 렌즈. 밖은 문 안쪽의 어둠
-          float asp = px.y / px.x; vec2 q = c * vec2(asp, 1.0) / 0.88; pd = length(q);
+          float asp = px.y / px.x; vec2 q = c * vec2(asp, 1.0) / 1.08; pd = length(q); // 렌즈 반지름 = 화면 높이의 0.54배(위아래가 살짝 잘린다)
           if (pd > 1.0) { float rim = smoothstep(1.12, 1.0, pd) * 0.05; gl_FragColor = vec4(vec3(rim * 0.8, rim * 0.7, rim * 0.5), 1.0); return; }
           vec2 s = q * (1.0 + 0.6 * pd * pd) * 0.42;                               // 가운데는 크게, 가장자리는 오므라든다
           uv = vec2(0.5 + s.x / asp, 0.5 + s.y); r2 = pd * pd * 2.0;
