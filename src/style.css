@@ -273,3 +273,5 @@ body.off #poweroff{display:flex;animation:poin .3s .55s both}
 #bottom{gap:8px 18px;padding:8px 12px}
 .buy,.sell{padding:9px 16px}
 #warnbar{top:60px}
+
+.wide{width:100%;margin-top:8px;padding:10px}

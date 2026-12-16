@@ -252,6 +252,7 @@ function start(loaded) {
   sfx.initAudio(); sfx.startSound(); office.setFpsCap(quality.fps);
   if (!loaded) clearSave();
   if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; h.debt = h.debt || 0; } loaded.mon = loaded.mon || newMon(); const lm = loaded.market; lm.orders = lm.orders || []; lm.fills = lm.fills || []; lm.seq = lm.seq || Object.fromEntries(STOCKS.map((x) => [x.sym, lm.candles[x.sym].length])); lm.fees = lm.fees || 0; loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1; }
+  office.reset();
   S = loaded || createState(); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 };
   for (const id of ['log-news', 'log-hint', 'log-sys']) $(id).innerHTML = '';
   for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
@@ -398,6 +399,18 @@ $('btn-cctv').onclick = toggleCctv; $('cc-close').onclick = toggleCctv;
 document.querySelectorAll('#cctv [data-cam]').forEach((b) => { b.onclick = () => setCam(b.dataset.cam); });
 $('btn-hide').onclick = tryHide;
 $('btn-restart').onclick = () => start();
+// 메인 메뉴로: 진행 중이면 저장해 두고(타이틀의 '이어하기'로 복귀) 타이틀 화면으로 돌아간다
+function goTitle() {
+  if (playing()) { S.paused = false; saveGame(); }
+  sfx.suspendAudio(false); sfx.setDrone(0);
+  for (const id of ['end', 'pause']) $(id).classList.add('hidden');
+  $('flash').style.opacity = 0; document.body.classList.remove('shaking'); closeMenu();
+  office.reset(); office.updateScreen(['TIME  00:00', 'ASSET 10,000,000', 'CASH  10,000,000', 'HIDE  READY']); S.mode = 'end'; setMode('title');
+  $('title').classList.remove('hidden'); $('t-set').classList.add('hidden'); $('menu').classList.remove('hidden'); tmsg('');
+  MENU[1].classList.toggle('dim', !hasSave()); menuSel(hasSave() ? 1 : 0); showBest();
+}
+$('btn-menu').onclick = goTitle;
+$('btn-end-menu').onclick = goTitle;
 $('btn-resume').onclick = () => pause(false);
 $('btn-mute').onclick = toggleMute;
 $('quality').onchange = (e) => { const v = e.target.value; quality = { scale: Number(v), fps: v === '0.4' ? 30 : 60 }; document.body.classList.toggle('lowfx', v === '0.4'); office.setFpsCap(quality.fps); resize3d(); };
@@ -432,7 +445,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   const typing = e.target && e.target.tagName === 'INPUT';
-  if (e.code === 'Escape') { pause(!S.paused); e.preventDefault(); }
+  if (e.code === 'Escape') { if (!$('cmenu').classList.contains('hidden')) { closeMenu(); return; } pause(!S.paused); e.preventDefault(); }
   else if (e.code === 'KeyM' && !typing) toggleMute();
   else if (e.code === 'Space' && !typing) { e.preventDefault(); toggleLook(); }
   else if (e.code === 'KeyE' && !typing) tryHide();

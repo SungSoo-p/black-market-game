@@ -366,6 +366,14 @@ export function createOffice(canvas) {
     setTitleView(v) { titleView = v; camera.fov = v ? 72 : 65; camera.updateProjectionMatrix(); },
     look(nx, ny) { tyaw = nx * 0.6; tpitch = -ny * 0.22; },
     knockDoor() { if (doors[monSide]) doors[monSide].shake = 0.5; },
+    // 새 판 시작·메인 메뉴 복귀: 점프 스케어·은신·문·괴물 상태를 처음으로 되돌린다
+    reset() {
+      jumping = false; jumpT = 0; hiding = false; cctv = null; monSide = null; monPos = 0; monFrac = 0; stage = 0;
+      monster.visible = false; monster.scale.set(1, 1, 1); monster.rotation.set(0, 0, 0); setIR(false);
+      for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.pivot.rotation.y = 0; }
+      yaw = pitch = tyaw = tpitch = 0;
+    },
+    debug() { return { jumping, hiding, monsterVisible: monster.visible, monPos, doors: Object.fromEntries(Object.entries(doors).map(([k, d]) => [k, +d.angle.toFixed(2)])) }; },
     startJump() { jumping = true; jumpT = 0; monster.scale.set(1, 1, 1); monster.visible = true; hiding = false; },
     pickAt(cx, cy) {
       const r = canvas.getBoundingClientRect();
