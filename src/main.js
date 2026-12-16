@@ -600,8 +600,8 @@ const stageOpen = () => !$('t-stage').classList.contains('hidden');
 // 스토리 안내(고용 계약서): 사이트에 들어올 때마다 타이틀 위에 먼저 뜨고, 메뉴의 '스토리'로 다시 본다. then = 확인 후 할 일
 let storyThen = null;
 const storyOpen = () => !$('t-story').classList.contains('hidden');
-function openStory(open, then = null) {
-  storyThen = then;
+function openStory(open, then = null, forced = false) {   // forced: 첫 접속 계약서. 뒤로/ESC 없이 서명만 가능
+  storyThen = then; $('t-story').classList.toggle('forced', open && forced);
   $('t-story').classList.toggle('hidden', !open); $('title').classList.toggle('story', open); $('menu').classList.toggle('hidden', open); tmsg('');
   if (open) { $('t-story').scrollTop = 0; if (sfx.audioOn()) sfx.blip('order'); storyType(); } else storyFinish(false);
 }
@@ -673,7 +673,7 @@ $('poweroff').onclick = () => {
   const boot = b.contains('boot');
   b.remove('off', 'boot'); b.add('on'); sfx.initAudio(); sfx.suspendAudio(false); sfx.powerOn();
   setTimeout(() => b.remove('on'), 1000); // tvon 애니메이션(.95s) 뒤 정리
-  if (boot) setTimeout(() => openStory(true), 500); // 첫 접속: TV가 켜진 뒤 계약서(이때는 소리가 풀려 있어 타자 소리도 난다)
+  if (boot) setTimeout(() => openStory(true, null, true), 500); // 첫 접속: TV가 켜진 뒤 계약서(이때는 소리가 풀려 있어 타자 소리도 난다)
 };
 // 브라우저는 첫 클릭·키 입력 전에는 소리를 막는다. 어떤 입력이든 처음 들어오면 오디오를 깨운다.
 addEventListener('pointerdown', () => sfx.initAudio(), { once: true });
@@ -691,7 +691,7 @@ addEventListener('keydown', (e) => {
     const k = e.code, open = !$('t-set').classList.contains('hidden');
     if (storyOpen()) {
       if (k === 'Enter' || k === 'Space') { if (!(e.target && e.target.id === 'btn-sy-back')) { e.preventDefault(); if (storyTyping()) storyFinish(true); else storyOk(); } }
-      else if (k === 'Escape') openStory(false);
+      else if (k === 'Escape' && !$('t-story').classList.contains('forced')) openStory(false);
       return;
     }
     if (stageOpen()) {

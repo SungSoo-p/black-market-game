@@ -193,6 +193,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 /* 스토리 안내(고용 계약서): 줄마다 차례로 나타남 */
 #t-story{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;width:min(600px,92vw);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:20px 24px;background:rgba(0,0,0,.86);border:1px solid #2c6b44;color:#9bd8ae}
 #t-story.hidden{display:none}
+#t-story.forced #btn-sy-back{display:none}
 #title.story .tv-left,#title.story .notice{opacity:.12;transition:opacity .4s}
 .sy-h{font-weight:700;letter-spacing:.2em;text-align:center;font-size:15px;color:#c8f5d6}
 .sy-l{word-break:keep-all;margin:4px 0 0 20px;display:flex;flex-direction:column;gap:8px;font-size:clamp(13px,1.6vw,15px);line-height:1.55}
