@@ -14,6 +14,7 @@
 - 타이머(setInterval 등)를 중복 생성하지 않는다. 게임 루프는 하나만 둔다. 배경음악도 루프가 부르는 `audioTick()`으로 예약한다.
 - 로직을 바꾼 뒤에는 `node src/sim.test.mjs`를 통과시킨다. 밸런스를 건드렸다면 `node src/balance.mjs [판수]`로 엔딩 비율을 확인한다.
 - 배포 파일(`docs/index.html`)은 직접 고치지 않는다. `npm run build` 후 `dist/index.html`을 `docs/`로 복사해 갱신한다.
+- 수정이 끝나면 매번 빌드하고 GitHub에 올려 https://sungsoo-p.github.io/black-market-game/ 에서 확인할 수 있게 한다(사용자 상시 요청). 순서: 테스트 통과 → `npm run build` → `docs/` 복사 → 커밋·푸시 → Pages 배포 성공과 사이트 반영 확인. 8장 참고.
 
 ## 2. 기술 스택
 
