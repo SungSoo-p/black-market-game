@@ -73,6 +73,7 @@ export function createOffice(canvas) {
     box(0.09, 2.38, 0.025, cx - 0.525, 1.19, -3.92, frameM, 1); box(0.09, 2.38, 0.025, cx + 0.525, 1.19, -3.92, frameM, 1);
     box(1.14, 0.1, 0.025, cx, 2.34, -3.92, frameM, 1); box(1.14, 0.025, 0.03, cx, 2.4, -3.915, frameM, 1);
     box(0.88, 0.018, 0.16, cx, 0.009, -4.0, brassM, 0);
+    box(0.4, 0.15, 0.07, cx, 2.64, -3.965, plasticM, 0);                                     // 비상등(비상구 표지) 케이스
   }
 
   // ── 창문 (왼쪽 벽): 바깥은 어두운 밤 + 창틀·십자살 + 창턱, 아래 라디에이터
@@ -209,6 +210,40 @@ export function createOffice(canvas) {
   // ── 빛 번짐(스프라이트)과 빛 기둥(원뿔): 볼류메트릭 조명 흉내
   const glow = (color, x, y, z, s, o) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), color, opacity: o, ...add(true) })); sp.position.set(x, y, z); sp.scale.set(s, s * 0.6, 1); scene.add(sp); return sp; };
   const cone = (color, x, y, z, r, h, o) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 20, 1, true), new THREE.MeshBasicMaterial({ map: beam(), color, opacity: o, side: THREE.DoubleSide, ...add(true) })); c.position.set(x, y, z); scene.add(c); return c; };
+  // ── 문 위 비상등: 빛나는 비상구 표지 + 문·바닥에 번지는 희미한 초록 빛 (실제 광원 대신 가산 합성 판 2장으로 흉내)
+  const exitCv = document.createElement('canvas'); exitCv.width = 256; exitCv.height = 96;
+  {
+    const g = exitCv.getContext('2d');
+    g.fillStyle = '#0b5a2a'; g.fillRect(0, 0, 256, 96);
+    g.fillStyle = '#7dffb0'; g.fillRect(8, 8, 240, 80); g.fillStyle = '#0d6a32'; g.fillRect(14, 14, 228, 68);
+    g.fillStyle = '#c8ffd9';   // 달리는 사람 (단순화)
+    g.beginPath(); g.arc(46, 28, 7, 0, 7); g.fill();
+    g.lineWidth = 7; g.lineCap = 'round'; g.strokeStyle = '#c8ffd9';
+    g.beginPath(); g.moveTo(44, 38); g.lineTo(38, 58); g.lineTo(26, 72); g.moveTo(38, 58); g.lineTo(52, 66); g.lineTo(50, 78); g.moveTo(44, 42); g.lineTo(30, 48); g.moveTo(44, 42); g.lineTo(58, 50); g.stroke();
+    g.fillRect(64, 22, 6, 54);   // 문
+    g.font = 'bold 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('비상구', 160, 50);
+  }
+  const exitTex = new THREE.CanvasTexture(exitCv); exitTex.colorSpace = THREE.SRGBColorSpace;
+  const exitM = new THREE.MeshBasicMaterial({ map: exitTex, color: 0xffffff });
+  const washCv = document.createElement('canvas'); washCv.width = 128; washCv.height = 256;
+  {
+    const g = washCv.getContext('2d'), r = g.createRadialGradient(64, 0, 4, 64, 0, 250);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.18, 'rgba(255,255,255,0.55)'); r.addColorStop(0.6, 'rgba(255,255,255,0.12)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 128, 256);
+    g.globalCompositeOperation = 'destination-in';   // 좌우·아래 가장자리는 0으로: 판의 네모난 경계가 보이지 않게
+    const h = g.createLinearGradient(0, 0, 128, 0); h.addColorStop(0, 'rgba(0,0,0,0)'); h.addColorStop(0.3, 'rgba(0,0,0,1)'); h.addColorStop(0.7, 'rgba(0,0,0,1)'); h.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = h; g.fillRect(0, 0, 128, 256);
+    const v = g.createLinearGradient(0, 0, 0, 256); v.addColorStop(0, 'rgba(0,0,0,1)'); v.addColorStop(0.75, 'rgba(0,0,0,1)'); v.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = v; g.fillRect(0, 0, 128, 256);
+  }
+  const washM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(washCv), color: 0x52e08c, opacity: 0.14, ...add(true) });
+  const exitMg = new Merger();
+  for (const cx of [-3, 3]) {
+    exitMg.add(new THREE.PlaneGeometry(0.34, 0.11), exitM, M(cx, 2.64, -3.929));
+    exitMg.add(new THREE.PlaneGeometry(1.4, 2.75), washM, M(cx, 1.3, -3.9));                         // 문·문틀에 번지는 빛 (위가 밝다)
+    exitMg.add(new THREE.PlaneGeometry(1.3, 1.1), washM, M(cx, 0.008, -3.4, -Math.PI / 2));        // 문 앞 바닥 (벽 쪽이 밝다)
+  }
+  exitMg.build(scene);
   const lampGlow = glow(0xd8f0e6, 0, 2.86, -1, 2.4, 0.3), lampCone = cone(0xcfe8dc, 0, 1.5, -1, 1.7, 2.9, 0.022);
   for (const cx of [-3, 3]) { glow(0x9fe8cf, cx, 2.68, -14, 1.4, 0.18); cone(0x9fe8cf, cx, 1.35, -14, 1.0, 2.75, 0.014); }
 
@@ -429,6 +464,9 @@ export function createOffice(canvas) {
     if (stage >= 1) k = Math.random() < 0.04 * stage ? 0.12 : k * (1 - stage * 0.12); // 괴물이 가까울수록 형광등이 깜빡인다
     lamp.intensity = 17 * k; tubeM.emissiveIntensity = 2.2 * k;
     lampGlow.material.opacity = 0.22 * k; lampCone.material.opacity = 0.012 * k;
+    // 비상등: 배터리 등이라 보통은 꾸준히 켜져 있고, 괴물이 가까우면 가끔 지직거린다
+    const e = stage >= 2 && Math.random() < 0.05 * stage ? 0.25 : 0.92 + Math.sin(t * 2.1) * 0.03;
+    exitM.color.setScalar(e); washM.opacity = 0.14 * e;
     ambient.intensity = cctv ? 0.35 : 0.34;
     if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, -14); corridorLamp.intensity = 5; }
     else { // 문 앞에 괴물이 서면 그쪽 문 주변이 붉게 깜빡인다
