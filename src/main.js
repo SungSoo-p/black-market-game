@@ -184,7 +184,7 @@ function renderHud() {
   const m = S.market;
   $('h-clock').textContent = clockText(S.elapsedTime);
   $('h-assets').textContent = '총자산 ' + fe(totalAssets(m)) + '원';
-  $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…숨을 참아라' : S.hiding ? `은신 중… ${Math.max(0, S.hiddenUntil - S.elapsedTime).toFixed(1)}s` : '';
+  $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? `은신 중… ${Math.max(0, S.hiddenUntil - S.elapsedTime).toFixed(1)}s` : '';
   const cd = hideCooldownLeft(S);
   $('cc-time').textContent = clockText(S.elapsedTime);
   office.updateScreen([`TIME  ${clockText(S.elapsedTime)}`, `ASSET ${fe(totalAssets(m))}`, `CASH  ${fe(m.cash)}`,
