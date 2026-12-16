@@ -196,12 +196,15 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #title.story .tv-left,#title.story .notice{opacity:.12;transition:opacity .4s}
 .sy-h{font-weight:700;letter-spacing:.2em;text-align:center;font-size:15px;color:#c8f5d6}
 .sy-l{word-break:keep-all;margin:4px 0 0 20px;display:flex;flex-direction:column;gap:8px;font-size:clamp(13px,1.6vw,15px);line-height:1.55}
-.sy-l li{opacity:0;animation:syin .5s ease-out forwards}
 .sy-l b{color:#e6ffee}.sy-l em{font-style:normal;color:#FFB000}.sy-l i{font-style:normal;color:#FF4040}
-.sy-sign{opacity:0;animation:syin .5s ease-out forwards;align-self:flex-end;font-size:13px;letter-spacing:.2em}
+.sy-sign{margin-top:auto;align-self:flex-end;font-size:13px;letter-spacing:.2em}
 .sy-sign span{display:inline-block;width:140px;border-bottom:1px solid #2c6b44;margin-left:8px}
-#t-story .st{justify-content:center;opacity:0;animation:syin .5s ease-out forwards}
-.sy-l li:nth-child(1){animation-delay:0.15s}.sy-l li:nth-child(2){animation-delay:0.60s}.sy-l li:nth-child(3){animation-delay:1.05s}.sy-l li:nth-child(4){animation-delay:1.50s}.sy-l li:nth-child(5){animation-delay:1.95s}.sy-l li:nth-child(6){animation-delay:2.40s}.sy-l li:nth-child(7){animation-delay:2.85s}.sy-l li:nth-child(8){animation-delay:3.30s}.sy-sign{animation-delay:3.9s}#t-story .st{animation-delay:4.2s}
+#t-story .st{justify-content:center}
+/* 타자 효과: 다 칠 때까지 서명란·서명 버튼은 자리만 차지하고 숨김. 커서가 치는 위치를 따라간다 */
+#t-story:not(.done) .sy-sign,#t-story:not(.done) .st{visibility:hidden}
+#t-story.done .sy-sign,#t-story.done .st{animation:syin .4s ease-out}
+.sy-cur{display:inline-block;width:.55em;height:1.05em;margin-left:1px;vertical-align:-.15em;background:#9bd8ae;animation:sycur .9s steps(1) infinite}
+@keyframes sycur{50%{opacity:0}}
 @keyframes syin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 .st-h{color:#9bd8ae;font-weight:700;letter-spacing:.2em;text-align:center;font-size:14px;margin-bottom:4px}
 #st-list{display:flex;flex-direction:column;gap:10px}

@@ -604,10 +604,44 @@ const storyOpen = () => !$('t-story').classList.contains('hidden');
 function openStory(open, then = null) {
   storyThen = then;
   $('t-story').classList.toggle('hidden', !open); $('title').classList.toggle('story', open); $('menu').classList.toggle('hidden', open); tmsg('');
-  if (open) { const el = $('t-story'); el.classList.add('hidden'); void el.offsetWidth; el.classList.remove('hidden'); el.scrollTop = 0; sfx.blip('order'); } // 다시 열 때 등장 애니메이션 재생
+  if (open) { $('t-story').scrollTop = 0; sfx.blip('order'); storyType(); } else storyFinish(false);
 }
+// 계약서 타자 효과: 조항을 한 글자씩 친다(굵게·색 강조 태그는 유지). 타이머는 이 체인 하나만, 닫거나 끝나면 지운다.
+const SY_LI = [...document.querySelectorAll('#t-story .sy-l li')], SY_HTML = SY_LI.map((li) => li.innerHTML);
+const SY_CHAR = 0.024, SY_LINE = 0.28; // 글자당·줄 사이 초
+let syTimer = 0, syQueue = [], syCur = null;
+function storyType() {
+  const el = $('t-story');
+  clearTimeout(syTimer); el.classList.remove('done'); el.style.minHeight = '';
+  SY_LI.forEach((li, i) => { li.innerHTML = SY_HTML[i]; });
+  el.style.minHeight = el.offsetHeight + 'px';   // 다 친 크기로 상자를 고정해 치는 동안 흔들리지 않게
+  syQueue = [];
+  SY_LI.forEach((li, i) => {
+    const w = document.createTreeWalker(li, NodeFilter.SHOW_TEXT), nodes = [];
+    while (w.nextNode()) nodes.push(w.currentNode);
+    nodes.forEach((n) => { syQueue.push({ n, full: n.textContent, at: 0, li: i }); n.textContent = ''; });
+  });
+  syCur = document.createElement('span'); syCur.className = 'sy-cur';
+  syTick();
+}
+function syTick() {
+  let q = syQueue[0];
+  while (q && q.at >= q.full.length) { syQueue.shift(); const nx = syQueue[0]; if (nx && nx.li !== q.li) { syTimer = setTimeout(syTick, SY_LINE * 1000); return; } q = nx; }
+  if (!q) { storyFinish(true); return; }
+  const ch = q.full[q.at++]; q.n.textContent += ch; q.n.after(syCur);
+  if (ch.trim()) sfx.typeKey();
+  syTimer = setTimeout(syTick, SY_CHAR * 1000 * (/[.,…]/.test(ch) ? 5 : 1));
+}
+function storyFinish(show) {   // 남은 글자를 한 번에 채우고 서명란·버튼을 보인다(show=false면 정리만)
+  clearTimeout(syTimer); syTimer = 0;
+  syQueue.forEach((q) => { q.n.textContent = q.full; }); syQueue = [];
+  if (syCur) syCur.remove();
+  if (show) $('t-story').classList.add('done');
+}
+const storyTyping = () => !$('t-story').classList.contains('done');
+$('t-story').addEventListener('click', (e) => { if (storyTyping() && !e.target.closest('#btn-sy-back')) storyFinish(true); });
 function storyOk() { try { localStorage.setItem(STORY_KEY, '1'); } catch {} const then = storyThen; openStory(false); sfx.blip('fill'); if (then) then(); }
-$('btn-sy-ok').onclick = storyOk;
+$('btn-sy-ok').onclick = () => { if (!storyTyping()) storyOk(); };
 $('btn-sy-back').onclick = () => openStory(false);
 function openStages(open) {
   $('t-stage').classList.toggle('hidden', !open); $('menu').classList.toggle('hidden', open); tmsg('');
@@ -652,7 +686,7 @@ addEventListener('keydown', (e) => {
   if (inTitle()) {
     const k = e.code, open = !$('t-set').classList.contains('hidden');
     if (storyOpen()) {
-      if (k === 'Enter' || k === 'Space') { if (!(e.target && e.target.id === 'btn-sy-back')) { e.preventDefault(); storyOk(); } }
+      if (k === 'Enter' || k === 'Space') { if (!(e.target && e.target.id === 'btn-sy-back')) { e.preventDefault(); if (storyTyping()) storyFinish(true); else storyOk(); } }
       else if (k === 'Escape') openStory(false);
       return;
     }
