@@ -234,7 +234,17 @@ export const drag = guard(() => {
   wood(0.9, 0.4, 0.7, { wet: 0.4 }); wood(2.0, 0.35, 0.75, { wet: 0.4 });
 });
 export const step = guard((v = 1) => { wood(0, 0.15 + 0.6 * v, 0.55, { wet: 0.55 }); N(0.05, 0.25, 0.12 * v, { brown: true, type: 'lowpass', f: 600, wet: 0.5 }); });
-export const knock = guard(() => { for (let i = 0; i < 3; i++) { metal(i * 0.26, 130, 0.25, 0.7, { wet: 0.4 }); wood(i * 0.26, 0.7, 0.7, { wet: 0.4 }); } });
+export const knock = guard(() => {   // 나무 문을 주먹으로 쿵쿵쿵: 묵직한 저음 + 문판 울림 + 손마디 딱
+  const gap = rnd(0.17, 0.22), times = Math.random() < 0.3 ? [0, gap, gap * 2.3] : [0, gap, gap * 2];
+  times.forEach((t, i) => {
+    const v = (i === times.length - 1 ? 1 : rnd(0.75, 0.9)) * rnd(0.9, 1);
+    O('sine', rnd(115, 130), t, 0.16, 0.9 * v, { to: 70, glide: 0.12, wet: 0.35 });          // 문짝 전체가 울리는 둔탁한 쿵
+    N(t, 0.1, 0.55 * v, { f: rnd(260, 320), q: 3, wet: 0.35 });                             // 속 빈 나무판 울림
+    N(t, 0.05, 0.3 * v, { f: rnd(700, 850), q: 4, wet: 0.3 });                              // 문판 중음
+    N(t, 0.012, 0.25 * v, { type: 'highpass', f: 1800, wet: 0.2 });                        // 손마디가 닿는 딱
+    O('triangle', rnd(180, 200), t, 0.08, 0.2 * v, { to: 140, wet: 0.35 });
+  });
+});
 export const rattle = guard(() => {   // 문고리 덜컥덜컥: 문짝이 문틀에 쿵 + 걸쇠가 받이쇠를 치는 철컥 + 손잡이 유격 딸깍
   const n = Math.random() < 0.5 ? 2 : 3;
   let t = 0;
