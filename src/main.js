@@ -671,9 +671,11 @@ $('poweroff').onclick = () => {
   const b = document.body.classList;
   if (!b.contains('off')) return;
   const boot = b.contains('boot');
-  b.remove('off', 'boot'); b.add('on'); sfx.initAudio(); sfx.suspendAudio(false); sfx.powerOn();
+  b.remove('off', 'boot'); b.add('on'); sfx.initAudio(); sfx.suspendAudio(false);
+  // 첫 접속의 자동 켜짐은 클릭 없이 일어나 보통 오디오가 잠겨 있다: 그때는 켜지는 소리를 예약하지 않는다(풀릴 때 뒤늦게 터지지 않게)
+  if (!boot || sfx.audioOn()) sfx.powerOn();
   setTimeout(() => b.remove('on'), 1000); // tvon 애니메이션(.95s) 뒤 정리
-  if (boot) setTimeout(() => openStory(true, null, true), 500); // 첫 접속: TV가 켜진 뒤 계약서(이때는 소리가 풀려 있어 타자 소리도 난다)
+  if (boot) setTimeout(() => openStory(true, null, true), 500); // 첫 접속: TV가 켜진 뒤 계약서
 };
 // 브라우저는 첫 클릭·키 입력 전에는 소리를 막는다. 어떤 입력이든 처음 들어오면 오디오를 깨운다.
 addEventListener('pointerdown', () => sfx.initAudio(), { once: true });
@@ -737,7 +739,7 @@ office.updateScreen(['TIME  00:00', 'ASSET 10,000,000', 'CASH  10,000,000', 'HID
 setMode('title');
 updateBarrelMap(TEXT_BEND);
 MENU[1].classList.toggle('dim', !hasSave());
-// 사이트에 들어오면 꺼진 TV(body.off.boot)부터: 클릭하면 켜지는 소리와 함께 화면이 켜지고 계약서가 나온다
+setTimeout(() => $('poweroff').onclick(), 700);   // 사이트에 들어오면 꺼진 TV(body.off.boot)가 잠시 뒤 저절로 켜지고 계약서가 나온다. 소리는 첫 클릭·키 입력부터
 let recSec = 0;
 setInterval(() => { if (inTitle()) { recSec++; $('rec-time').textContent = [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); } }, 1000);
 requestAnimationFrame(frame);

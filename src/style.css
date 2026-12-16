@@ -240,11 +240,11 @@ body.off #app{animation:tvoff .55s ease-in forwards}
 @keyframes tvoff{0%{transform:scale(1,1);filter:brightness(1)}45%{transform:scale(1,.006);filter:brightness(3)}100%{transform:scale(0,.006);filter:brightness(6)}}
 #poweroff{position:fixed;top:0;right:0;bottom:0;left:0;z-index:200;background:#000;display:none;align-items:center;justify-content:center;cursor:pointer;text-align:center;color:#3c4a42;font-size:14px;letter-spacing:.2em;line-height:2}
 #poweroff small{font-size:11px;color:#2a332e}
-.po-boot,body.boot .po-off{display:none}body.boot .po-boot{display:inline}
+body.boot #poweroff p{display:none}
 body.off #poweroff{display:flex;animation:poin .3s .55s both}
 @keyframes poin{from{opacity:0}to{opacity:1}}
 body.boot #app{animation:none;transform:scale(0,.006)}
-body.boot #poweroff{animation:none;color:#7fa18c}body.boot #poweroff small{color:#5a7466}
+body.boot #poweroff{animation:none}
 body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
 @keyframes tvon{0%{transform:scale(0,.006);filter:brightness(6)}12%{transform:scale(.08,.006);filter:brightness(7)}32%{transform:scale(1,.006);filter:brightness(5)}55%{transform:scale(1,1.035);filter:brightness(2.4) contrast(1.5)}68%{transform:scale(1,.985);filter:brightness(.7)}78%{transform:scale(1,1.005);filter:brightness(1.6)}88%{filter:brightness(.9)}100%{transform:scale(1,1);filter:brightness(1)}}
 
