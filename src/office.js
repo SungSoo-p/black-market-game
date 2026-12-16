@@ -98,10 +98,42 @@ export function createOffice(canvas) {
   box(0.04, 0.34, 0.04, chX, 0.28, chZ + 0.24, metalM, 0.5, -0.12);
   st.add(new THREE.CylinderGeometry(0.025, 0.025, 0.36, 8), metalM, M(chX, 0.27, chZ));
   for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; box(0.3, 0.03, 0.04, chX + Math.cos(a) * 0.15, 0.06, chZ + Math.sin(a) * 0.15, plasticM, 0, 0, -a); }
-  // 벽시계 (멈춰 있다)
-  st.add(new THREE.CylinderGeometry(0.17, 0.17, 0.04, 24), plasticM, M(-0.7, 2.35, -3.98, Math.PI / 2));
-  st.add(new THREE.CircleGeometry(0.15, 24), paperM, M(-0.7, 2.35, -3.955));
-  box(0.012, 0.1, 0.004, -0.7, 2.39, -3.95, plasticM, 0, 0, 0, 0.4); box(0.01, 0.13, 0.004, -0.66, 2.33, -3.95, plasticM, 0, 0, 0, -2.2);
+  // 벽시계: 검은 플라스틱 케이스 + 누렇게 바랜 문자판(절차적 텍스처) + 볼록 유리 + 움직이는 바늘 3개 (setClock으로 시각을 맞춘다)
+  const CK = [-0.7, 2.35];
+  st.add(new THREE.CylinderGeometry(0.19, 0.185, 0.05, 40), plasticM, M(CK[0], CK[1], -3.975, Math.PI / 2));   // 케이스 몸통
+  st.add(new THREE.TorusGeometry(0.176, 0.014, 8, 40), plasticM, M(CK[0], CK[1], -3.95));                       // 앞 테두리
+  st.add(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 12), brassM, M(CK[0], CK[1], -3.94, Math.PI / 2));     // 가운데 축
+  const faceCv = document.createElement('canvas'); faceCv.width = faceCv.height = 256;
+  {
+    const g = faceCv.getContext('2d'), c = 128;
+    const bg = g.createRadialGradient(c, c - 20, 10, c, c, 128); bg.addColorStop(0, '#e9e2cf'); bg.addColorStop(0.75, '#d6cdb4'); bg.addColorStop(1, '#a89c7e');
+    g.fillStyle = bg; g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(80,60,30,${Math.random() * 0.06})`; g.beginPath(); g.arc(Math.random() * 256, Math.random() * 256, Math.random() * 6, 0, 7); g.fill(); } // 얼룩
+    g.strokeStyle = '#2a2620'; g.lineWidth = 2; g.beginPath(); g.arc(c, c, 118, 0, 7); g.stroke();
+    for (let i = 0; i < 60; i++) {   // 분 눈금 · 시 눈금
+      const a = (i / 60) * Math.PI * 2, big = i % 5 === 0, r0 = big ? 100 : 108;
+      g.lineWidth = big ? 4.5 : 1.6; g.strokeStyle = '#1c1a16';
+      g.beginPath(); g.moveTo(c + Math.sin(a) * r0, c - Math.cos(a) * r0); g.lineTo(c + Math.sin(a) * 115, c - Math.cos(a) * 115); g.stroke();
+    }
+    g.fillStyle = '#1c1a16'; g.font = 'bold 24px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (let h = 1; h <= 12; h++) { const a = (h / 12) * Math.PI * 2; g.fillText(String(h), c + Math.sin(a) * 82, c - Math.cos(a) * 82 + 1); }
+    g.font = '10px Georgia, serif'; g.fillStyle = '#5a5246'; g.fillText('QUARTZ', c, c + 42);
+    const vg = g.createRadialGradient(c, c, 80, c, c, 128); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(30,20,5,0.35)'); g.fillStyle = vg; g.fillRect(0, 0, 256, 256);
+  }
+  const faceTex = new THREE.CanvasTexture(faceCv); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.anisotropy = 4;
+  const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.17, 40), std({ map: faceTex, roughness: 0.75 }));
+  clockFace.position.set(CK[0], CK[1], -3.948); scene.add(clockFace);
+  const handM = std({ color: 0x141414, roughness: 0.5, metalness: 0.4 });
+  const hand = (len, tail, w, m, z) => {   // 바늘: 끝이 뾰족한 잎 모양, 원점(축)을 기준으로 돈다
+    const s = new THREE.Shape(); s.moveTo(-w * 0.6, -tail); s.lineTo(w * 0.6, -tail); s.lineTo(w, len * 0.7); s.lineTo(0, len); s.lineTo(-w, len * 0.7); s.closePath();
+    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(s), m); mesh.position.set(CK[0], CK[1], z); scene.add(mesh); return mesh;
+  };
+  const hourHand = hand(0.085, 0.018, 0.009, handM, -3.946), minHand = hand(0.13, 0.022, 0.0065, handM, -3.944);
+  const secHand = hand(0.14, 0.035, 0.0022, std({ color: 0xb01818, roughness: 0.5 }), -3.942);
+  const clockGlass = new THREE.Mesh(new THREE.SphereGeometry(0.5, 32, 4, 0, Math.PI * 2, 0, Math.asin(0.172 / 0.5)),
+    std({ color: 0xffffff, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.12, depthWrite: false }));
+  clockGlass.rotation.x = Math.PI / 2; clockGlass.position.set(CK[0], CK[1], -3.95 - 0.5 * Math.cos(Math.asin(0.172 / 0.5))); scene.add(clockGlass);
+  let clockMin = 0;
   // 서류 캐비닛 (사물함과 오른쪽 문 사이)
   rbox(0.5, 1.3, 0.6, 0.02, 2.05, 0.65, -3.68, metalM);
   for (const y of [1.08, 0.66, 0.24]) { box(0.44, 0.006, 0.006, 2.05, y + 0.2, -3.378, plasticM, 0); box(0.12, 0.025, 0.025, 2.05, y, -3.37, metalM, 0.2); }
@@ -446,7 +478,10 @@ export function createOffice(canvas) {
       rt.setSize(Math.round(w * scale), Math.round(h * scale));
       camera.aspect = w / h; camera.updateProjectionMatrix();
     },
+    get stats() { const r = renderer.info.render; return { calls: r.calls, triangles: r.triangles }; }, // 디버그: 마지막 프레임 Draw Call·삼각형
     setFpsCap(f) { fpsCap = f; },
+    // 벽시계 시각(자정부터 지난 분). 초침은 실제 1초마다 한 칸씩 똑딱 움직인다.
+    setClock(min) { clockMin = min; },
     setStage(s, risk) { stage = s; this._risk = risk; },
     doorAngle(k) { return doors[k].angle; },
     setMonster(side, pos, phase = 'wait') { monSide = side; monPos = pos; monPhase = phase; },
@@ -481,6 +516,8 @@ export function createOffice(canvas) {
       yaw += (tyaw - yaw) * Math.min(1, dt * 6); pitch += (tpitch - pitch) * Math.min(1, dt * 6);
       if (jumping) jumpT += dt;
       if ((feedSwapT += dt) > 5) { feedSwapT = 0; feedSide = feedSide === 'L' ? 'R' : 'L'; drawCamLabel(); } // CCTV 모니터: 5초마다 좌·우 카메라 교대
+      hourHand.rotation.z = -((clockMin / 720) % 1) * Math.PI * 2; minHand.rotation.z = -((clockMin / 60) % 1) * Math.PI * 2;
+      const sTick = Math.floor(t), sf = Math.min(1, (t - sTick) * 12); secHand.rotation.z = -((sTick + sf * sf) % 60) / 60 * Math.PI * 2;
       dust.rotation.y = Math.sin(t * 0.03) * 0.15; dust.position.y = Math.sin(t * 0.11) * 0.08;
       // 사물함 철문: 'locker' 단계에서 벌컥(빠르게) 열린다
       const lockOpen = hiding && monPhase === 'locker' || jumpLocker;
