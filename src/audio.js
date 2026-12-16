@@ -265,11 +265,11 @@ export const knock = guard((side) => {   // 진짜 노크: 손마디 '똑' + 문
     if (Math.random() < 0.5) N(t + 0.008, 0.035, 0.06 * v, { f: 3200, q: 6, dest: d }); // 문틀 속 걸쇠가 미세하게 떨림
   });
 });
-export const rattle = guard((side) => {   // 잠긴 문 손잡이: 쇠 울림 없이 둔탁한 '철컥'(걸쇠가 잠금에 걸림) + '덜컥'(문짝이 문틀에 부딪힘)
+export const rattle = guard((side) => {   // 잠긴 문 손잡이(세게 비틂, v ×1.8): 쇠 울림 없이 둔탁한 '철컥'(걸쇠가 잠금에 걸림) + '덜컥'(문짝이 문틀에 부딪힘)
   const d = doorBus(side), n = Math.random() < 0.6 ? 2 : 1;
   let t = 0;
   for (let i = 0; i < n; i++) {
-    const v = rnd(0.75, 1), turn = rnd(0.05, 0.09), p = rnd(0.9, 1.1);
+    const v = rnd(0.75, 1) * 1.8, turn = rnd(0.05, 0.09), p = rnd(0.9, 1.1);
     N(t, turn, 0.06 * v, { brown: true, type: 'lowpass', f: 1200, a: 0.02, dest: d });          // 손잡이를 돌리는 둔한 마찰
     const c = t + turn;
     N(c, 0.015, 0.6 * v, { f: 1800 * p, q: 0.9, dest: d });                                    // 철-
