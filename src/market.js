@@ -162,7 +162,7 @@ export const holdingValue = (m, sym) => { const h = m.holdings[sym]; return h.qt
 export const shortValue = (m, sym) => { const h = m.holdings[sym]; return h.sq ? Math.max(0, h.sl + h.sm - h.sq * m.prices[sym]) : 0; }; // 숏 평가액(증거금+손익)
 export const shortPnl = (m, sym) => { const h = m.holdings[sym]; return h.sq ? h.sm - h.sq * m.prices[sym] : 0; };
 export const totalAssets = (m) => m.cash + STOCKS.reduce((a, s) => a + holdingValue(m, s.sym) + shortValue(m, s.sym), 0);
-export const profitRate = (m) => (totalAssets(m) / CFG.START_CASH - 1) * 100;
+export const profitRate = (m) => (totalAssets(m) / (m.start || CFG.START_CASH) - 1) * 100; // start: 비자금 보상을 포함한 시작 자금
 export const goalRate = (m) => (totalAssets(m) / CFG.GOAL_CASH) * 100;
 
 // 강제 청산: 롱은 평가액이 차입금 이하, 숏은 손실이 증거금 이상이면 포지션이 사라진다(전액 손실).

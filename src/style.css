@@ -93,6 +93,16 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #end-stats td{padding:6px 4px;border-bottom:1px solid var(--line)}
 #end-stats td:last-child{text-align:right;font-family:ui-monospace,Consolas,monospace}
 .end-good h1{color:var(--up)}
+.reward{margin:-8px 0 14px;font-size:13px}
+.reward .rw-h{color:var(--warn);margin-bottom:6px}
+.reward .rw-g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.reward button{padding:7px 6px;text-align:left;font-size:12px;line-height:1.35}
+.reward button b{display:block;font-size:13px;color:var(--txt)}
+.reward button span{color:var(--dim)}
+.reward button:disabled{opacity:.35;cursor:default}
+.reward .rw-own{margin-top:6px;color:var(--dim)}
+#end .card{max-height:96vh;overflow-y:auto}
+@media (max-height:760px){#end .card{padding:18px 26px}#end .card h1{font-size:30px}#end-stats{margin:4px 0 12px}#end-stats td{padding:3px 4px}#end .lead{font-size:13px}}
 .end-bad h1{color:var(--down)}
 .end-normal h1{color:var(--warn)}
 

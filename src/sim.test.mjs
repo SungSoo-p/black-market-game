@@ -1,5 +1,5 @@
 // node src/sim.test.mjs  — 로직만 헤드리스로 검증
-import { createState, advance, startHide } from './events.js';
+import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick } from './events.js';
 import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy, accrueInterest } from './market.js';
 import assert from 'node:assert';
 import { CFG } from './config.js';
@@ -148,4 +148,32 @@ console.log('정확성 검사 통과');
     for (let i = 0; i < 300 && !s.ending && s.mon.pos; i++) { for (const e of advance(s, 0.1, rnd)) if (e.type === 'doorRattle') { rat = s.elapsedTime; startHide(s); } }
     assert(rat && Math.abs(110 - rat - CFG.MON.DOOR_CUE * CFG.STAGE.CUE.at(-1) * CFG.HUNT_MODE.CUE) < 0.2, '짧아진 신호'); assert.equal(s.ending, null, '5단계 사냥에서도 신호 뒤 은신하면 생존'); }
   console.log(`스테이지·사냥 검사 통과 (출현 1단계 ${s1} / 5단계 ${s5} / 5단계 사냥 ${s5h})`);
+}
+
+// 강탈: 신호 뒤 숨어 넘기면 괴물이 사무실을 뒤지고 현금 일부를 가져간다(보유 주식은 그대로)
+{
+  const run1 = (stage, perks) => { const s = createState(rnd, stage, perks); s.market.cash = 1e7; buy(s.market, 'ORION', 10); const c0 = s.market.cash, q0 = s.market.holdings.ORION.qty;
+    s.elapsedTime = 100; s.nextTick = s.nextMonTick = 1e9; s.newsIdx = s.news.length; s.mon.side = 'L'; s.mon.pos = 3; s.mon.attackAt = 110; let st = null;
+    for (let i = 0; i < 300 && !s.ending && s.mon.pos; i++) for (const e of advance(s, 0.1, rnd)) { if (e.type === 'doorRattle') startHide(s); if (e.type === 'steal') st = e.amount; }
+    return { s, c0, st, q0 }; };
+  const a = run1(1, {});
+  assert.equal(a.s.ending, null); assert.equal(a.st, Math.floor(a.c0 * CFG.STEAL[0])); assert.equal(a.s.market.cash, a.c0 - a.st); assert.equal(a.s.stolen, a.st); assert.equal(a.s.market.holdings.ORION.qty, a.q0, '주식은 무사');
+  const b = run1(5, { safe: 2 }); assert.equal(b.st, Math.floor(b.c0 * CFG.STEAL[4] * 0.25), '금고 2단계 = 1/4');
+  console.log('강탈 검사 통과');
+}
+
+// 초과 수익 보상
+{
+  const U = CFG.REWARD.UNIT, G = CFG.GOAL_CASH;
+  assert.equal(rewardPicks(G), 0); assert.equal(rewardPicks(G + U - 1), 0); assert.equal(rewardPicks(G + U), 1); assert.equal(rewardPicks(G + 100 * U), CFG.REWARD.MAX); assert.equal(rewardPicks(0), 0);
+  const p = {}; assert(addPerk(p, 'hide')); assert(addPerk(p, 'hide')); assert.equal(addPerk(p, 'hide'), false, '최대치'); assert.equal(addPerk(p, 'nope'), false); assert.equal(canPick(p, 'cue'), true);
+  const P = CFG.REWARD.PERKS, base = createState(rnd, 1), s = createState(rnd, 1, { hide: 2, cool: 2, cash: 3, cue: 2, cctv: 1 });
+  assert.equal(s.market.cash, CFG.START_CASH + 3 * P.cash.cash); assert.equal(s.market.start, s.market.cash);
+  assert.equal(hideSeconds(s), CFG.HIDE.SECONDS + 2 * P.hide.sec); assert.equal(hideCooldown(s), CFG.HIDE.COOLDOWN - 2 * P.cool.sec);
+  assert(doorCue(s) > doorCue(base) && doorCue(s) <= hideSeconds(s) - CFG.REWARD.CUE_MARGIN, '신호 연장은 은신 시간 안');
+  const c = createState(rnd, 1, { cue: 2 }); assert(doorCue(c) <= hideSeconds(c) - CFG.REWARD.CUE_MARGIN + 1e-9, '은신 보상 없이 신호만 올려도 상한');
+  for (const g of CFG.STAGE.SEARCH_GAP) assert(g > CFG.HIDE.COOLDOWN, '보상이 없어도 수색 대기 > 재사용 대기');
+  assert.equal(stealRate(createState(rnd, 3, { safe: 1 })), CFG.STEAL[2] * 0.5);
+  assert.notEqual(base.perks, s.perks); const src = { hide: 1 }, s2 = createState(rnd, 2, src); s2.perks.hide = 2; assert.equal(src.hide, 1, '보상 객체 복사');
+  console.log('보상 검사 통과');
 }
