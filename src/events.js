@@ -5,7 +5,7 @@ import { createMarket, tickPrices, addShock, listStock, liquidate, totalAssets, 
 const H = CFG.HIDE, M = CFG.MON;
 const night = (s) => Math.min(1, s.elapsedTime / CFG.GAME_SECONDS); // 0(00:00)~1(04:00)
 
-export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0, rattled: false, inside: false, burstAt: 0 }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
+export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0, rattled: false, inside: false, burstAt: 0, heard: false, hunting: false, lockerAt: 0, lockerBurst: false }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
 
 // 제보(hint) 바로 뒤에 오는 충격 뉴스 중 일부는 '가짜 제보'로 정해져, 반대 방향(alt)으로 나온다.
 function rollFakeHints(rnd) {
@@ -37,6 +37,8 @@ export function startHide(s) {
   const cd = hideCooldownLeft(s);
   if (cd > 0) return { ok: false, msg: `은신 재사용 대기 ${Math.ceil(cd)}초` };
   s.hiding = true; s.hiddenUntil = s.elapsedTime + H.SECONDS;
+  const m = s.mon; // 노크 중(손잡이 신호 전)에 사물함에 들어가면 소리를 듣는다 → 곧장 들어와 사물함 철문을 연다
+  if (m.pos === 3 && !m.rattled && !m.burstAt) { m.heard = true; m.attackAt = Math.min(m.attackAt, s.elapsedTime + M.HEARD_OPEN); }
   return { ok: true };
 }
 
@@ -51,7 +53,7 @@ const between = (a, rnd) => a[0] + rnd() * (a[1] - a[0]);
 const arrive = (s, t, rnd) => { s.mon.graceLen = between(M.DOOR_GRACE, rnd); s.mon.attackAt = t + s.mon.graceLen; }; // 문 앞 도착: 유예 시간은 매번 다르다
 function maybeGlitch(s, t, rnd) { if (s.mon.pos < 3 && rnd() < M.GLITCH_P) s.mon.glitchUntil = t + between(M.GLITCH_SEC, rnd); }
 const monStep = (s, rnd) => (M.STEP_MIN + rnd() * (M.STEP_MAX - M.STEP_MIN)) * (1 - M.SPEEDUP * night(s));
-function monLeave(s, t, ev) { const from = s.mon.pos; s.mon.pos = 0; s.mon.rattled = s.mon.inside = false; s.mon.burstAt = 0; s.mon.side = null; s.mon.cooldownUntil = t + (from >= 3 ? M.SEARCH_GAP : M.MIN_GAP); ev.push({ type: 'monLeave', from }); }
+function monLeave(s, t, ev) { const from = s.mon.pos; s.mon.pos = 0; s.mon.rattled = s.mon.inside = s.mon.heard = s.mon.hunting = s.mon.lockerBurst = false; s.mon.burstAt = s.mon.lockerAt = 0; s.mon.side = null; s.mon.cooldownUntil = t + (from >= 3 ? M.SEARCH_GAP : M.MIN_GAP); ev.push({ type: 'monLeave', from }); }
 
 // 매초: 무작위 출현 판정 (밤이 깊을수록 확률 상승)
 function monsterSpawn(s, t, rnd, ev) {
@@ -66,8 +68,9 @@ function monsterSpawn(s, t, rnd, ev) {
 
 // 매 프레임: 이동·습격.
 // 문 앞(3): 노크 → (DOOR_CUE초 전) 노크가 멈추고 손잡이가 돌아감 → attackAt에 문을 연다.
-//   그 순간 사물함 안이면 들어와 뒤지다가 은신이 끝날 때 떠난다. 아니면 철문을 벌컥 열고(BURST초 뒤) 덮친다.
-//   너무 일찍 숨으면 은신이 문 열기 전에 끝나 버려 들킨다 → 타이밍이 중요하다.
+//   손잡이 신호 뒤에 사물함에 들어가 있으면: 들어와 뒤지다가 은신이 끝날 때 떠난다.
+//   너무 일찍(노크 중에) 숨으면: 사물함 소리를 듣고 곧장 들어와 사물함 철문을 벌컥 열고 덮친다.
+//   안 숨으면: 출입문을 벌컥 열고(BURST초 뒤) 덮친다.
 function monsterMove(s, t, dt, rnd, ev) {
   const m = s.mon;
   if (m.pos === 0) return;
@@ -78,10 +81,12 @@ function monsterMove(s, t, dt, rnd, ev) {
     ev.push({ type: 'monMove', pos: m.pos, side: m.side });
   } else if (m.pos === 3) {
     if (m.burstAt) { if (t >= m.burstAt && !m.attacked) { m.attacked = true; ev.push({ type: 'monAttack' }); } return; }
+    if (m.hunting) { if (t >= m.lockerAt) { m.lockerBurst = true; m.burstAt = t + M.LOCKER_BURST; ev.push({ type: 'lockerBurst' }); } return; }
     if (m.inside) return;
-    if (!m.rattled && !m.doomed && t >= m.attackAt - M.DOOR_CUE) { m.rattled = true; ev.push({ type: 'doorRattle', side: m.side }); }
+    if (!m.rattled && !m.heard && !m.doomed && t >= m.attackAt - M.DOOR_CUE) { m.rattled = true; ev.push({ type: 'doorRattle', side: m.side }); }
     if (t >= m.attackAt) {
-      if (s.hiding && !m.doomed) { m.inside = true; ev.push({ type: 'monEnter', side: m.side }); }
+      if (s.hiding && m.heard && !m.doomed) { m.hunting = true; m.lockerAt = t + M.HUNT; ev.push({ type: 'monEnter', side: m.side, hunting: true }); }
+      else if (s.hiding && !m.doomed) { m.inside = true; ev.push({ type: 'monEnter', side: m.side }); }
       else { m.burstAt = t + M.BURST; ev.push({ type: 'doorBurst', side: m.side }); }
     }
   }
@@ -108,7 +113,7 @@ export function advance(s, dt, rnd = Math.random) {
   }
 
 
-  if (s.hiding && t >= s.hiddenUntil) {
+  if (s.hiding && t >= s.hiddenUntil && !s.mon.heard) { // 들킨 경우에는 사물함 안에 갇힌 채로 끝까지
     s.hiding = false;
     s.hideCooldownUntil = t + H.COOLDOWN;
     const m = s.mon, found = m.inside;

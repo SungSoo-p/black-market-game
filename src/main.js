@@ -112,7 +112,7 @@ function renderTrade(force) {
   else if (!atDoor && liqRisk) { wb.style.display = 'block'; wb.textContent = `⚠ 청산 임박: ${liqRisk.sym} — 청산가까지 ${(liqRisk.d * 100).toFixed(1)}% (현재가 ${fe(m.prices[liqRisk.sym])} / 청산가 ${fe(liqPrice(m, liqRisk.sym))})`; }
   else if (atDoor && S.mon.burstAt) wb.textContent = '☠ 철문이 열렸다!';
   else if (atDoor && S.mon.rattled) wb.textContent = '⚠ 손잡이가 돌아간다 — 지금 사물함(E)!';
-  else if (atDoor) wb.textContent = '⚠ 문 앞에 퉁퉁퉁사후르 — 노크가 멈추고 손잡이가 돌아갈 때 숨으세요 (너무 일찍 숨으면 들킵니다)';
+  else if (atDoor) wb.textContent = '⚠ 문 앞에 퉁퉁퉁사후르 — 노크가 멈추고 손잡이가 돌아갈 때 숨으세요 (노크 중에 숨으면 소리를 듣습니다)';
   const cd = hideCooldownLeft(S);
   $('btn-hide').textContent = cd > 0 ? `은신 대기 ${Math.ceil(cd)}s` : '은신 [E]';
   $('btn-hide').disabled = cd > 0;
@@ -184,7 +184,7 @@ function renderHud() {
   const m = S.market;
   $('h-clock').textContent = clockText(S.elapsedTime);
   $('h-assets').textContent = '총자산 ' + fe(totalAssets(m)) + '원';
-  $('h-hide').textContent = S.hiding ? `은신 중… ${Math.max(0, S.hiddenUntil - S.elapsedTime).toFixed(1)}s` : '';
+  $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…숨을 참아라' : S.hiding ? `은신 중… ${Math.max(0, S.hiddenUntil - S.elapsedTime).toFixed(1)}s` : '';
   const cd = hideCooldownLeft(S);
   $('cc-time').textContent = clockText(S.elapsedTime);
   office.updateScreen([`TIME  ${clockText(S.elapsedTime)}`, `ASSET ${fe(totalAssets(m))}`, `CASH  ${fe(m.cash)}`,
@@ -269,7 +269,7 @@ function onEnding(kind) {
   sfx.setDrone(0);
   $('flash').style.transition = 'none';
   if (kind === 'BAD') {
-    setMode('jumpscare'); office.startJump(); jumpT = 0; sfx.scream();
+    setMode('jumpscare'); office.startJump(!!S.mon.lockerBurst); jumpT = 0; sfx.scream();
     $('hud').style.display = 'none'; $('flash').style.opacity = 1; document.body.classList.add('shaking');
   } else { kind === 'GOOD' ? sfx.winSound() : sfx.loseSound(); showEnding(); }
 }
@@ -314,7 +314,7 @@ function handle(events) {
     else if (e.type === 'hideEnd') { sysLog(e.early ? '[경고] 너무 일찍 숨었다! 아직 문 앞에 있다…' : `은신 완료. (재사용 대기 ${CFG.HIDE.COOLDOWN}초)`, e.early ? 'horror' : 'sys'); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
     else if (e.type === 'monMove') {
       if (e.pos === 2) sfx.step(0.3);
-      else if (e.pos === 3) { sysLog('[경고] 문 앞에 퉁퉁퉁사후르! 노크가 멈추고 손잡이가 돌아갈 때 사물함(E)에 숨으세요. 너무 일찍 숨으면 들킵니다.', 'horror'); sfx.warnSound(); sfx.knock(); office.knockDoor(); crtShake(250); timers.knock = 2.2; }
+      else if (e.pos === 3) { sysLog('[경고] 문 앞에 퉁퉁퉁사후르! 노크가 멈추고 손잡이가 돌아갈 때 사물함(E)에 숨으세요. 노크 중에 숨으면 소리를 듣고 사물함을 엽니다.', 'horror'); sfx.warnSound(); sfx.knock(); office.knockDoor(); crtShake(250); timers.knock = 2.2; }
     }
     else if (e.type === 'orderFill') {
       const o = e.order, r = e.r;
@@ -323,7 +323,12 @@ function handle(events) {
       if (S.mode === 'trade') renderTrade(true);
     }
     else if (e.type === 'doorRattle') { sysLog('[!!] 노크가 멈췄다… 손잡이가 돌아간다. 지금 숨어라!', 'horror'); toast('…노크가 멈췄다. 손잡이가 돌아간다 — 지금 숨어라! [E]'); sfx.warnSound(); crtShake(200); }
-    else if (e.type === 'monEnter') { sysLog('문이 열렸다… 숨을 죽여라.', 'horror'); sfx.creak(); }
+    else if (e.type === 'monEnter') { sysLog(e.hunting ? '문이 열렸다… 발소리가 곧장 이쪽으로 온다.' : '문이 열렸다… 숨을 죽여라.', 'horror'); sfx.creak(); if (e.hunting) { timers.step = 0; } }
+    else if (e.type === 'lockerBurst') { // 너무 일찍 숨었다: 사물함 철문이 벌컥
+      $('slit').style.display = 'none'; sfx.bang(); crtShake(600); document.body.classList.add('shaking');
+      const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.75; requestAnimationFrame(() => { f.style.transition = 'opacity .4s'; f.style.opacity = 0; });
+      sysLog('쾅! 사물함 철문이 벌컥 열렸다. …찾았다.', 'horror'); $('h-hide').textContent = '';
+    }
     else if (e.type === 'doorBurst') {
       if (S.mode !== 'office') setMode('office');
       office.look(e.side === 'L' ? -1 : 1, -0.1); sfx.bang(); const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.7; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = 0; }); crtShake(600); document.body.classList.add('shaking');
@@ -344,7 +349,7 @@ function ambience(dt) {
   const mn = S.mon;
   if (pos >= 3 && !S.hiding && !mn.rattled && !mn.burstAt && (timers.knock -= dt) <= 0) { sfx.knock(); office.knockDoor(); timers.knock = 2.2; } // 문 앞: 노크
   if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && (timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(); timers.rattle = 0.55; } // 손잡이가 돌아간다
-  if (pos >= 3 && S.hiding && mn.inside && (timers.step -= dt) <= 0) { sfx.step(1); timers.step = 0.9; }   // 은신 중: 사무실 안 발소리
+  if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && (timers.step -= dt) <= 0) { sfx.step(1); timers.step = mn.hunting ? 0.45 : 0.9; }   // 은신 중: 사무실 안 발소리
 }
 
 // ── 메인 루프: 시장·시간·괴물은 항상 갱신, 렌더는 현재 모드만
@@ -356,7 +361,7 @@ function frame(now) {
     handle(advance(S, d)); if (!S.ending) { ambience(d); checkLiq(); }
     if (now - lastSave > 5000) { lastSave = now; saveGame(); }
   }
-  crtRisk(playing() ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && S.mon.inside ? 22 : [0, 0, 15, 90][S.mon.pos])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가
+  crtRisk(playing() ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && (S.mon.inside || S.mon.hunting || S.mon.lockerBurst) ? 22 : [0, 0, 15, 90][S.mon.pos])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가
   const m = S.mode;
   if (m === 'title') {
     office.setStage(1, 12); office.setMonster(null, 0, 0); office.update(dt, now / 1000); office.render(now);
@@ -364,7 +369,7 @@ function frame(now) {
   else if (m === 'office' || m === 'hide' || m === 'cctv') {
     if (S.paused) return;
     office.setStage(S.mon.pos, S.mon.pos * 30); const blind = S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil; // CCTV 신호 끊김: 괴물이 화면에 안 잡힌다
-    const mn = S.mon; office.setMonster(blind ? null : mn.side, blind ? 0 : mn.pos, mn.burstAt ? 'burst' : mn.inside ? 'inside' : mn.rattled ? 'rattle' : 'wait'); office.update(dt, now / 1000); office.render(now);
+    const mn = S.mon; office.setMonster(blind ? null : mn.side, blind ? 0 : mn.pos, mn.lockerBurst ? 'locker' : mn.burstAt ? 'burst' : mn.hunting ? 'hunt' : mn.inside ? 'inside' : mn.rattled ? 'rattle' : 'wait'); office.update(dt, now / 1000); office.render(now);
     if (now - lastUi > 250) { lastUi = now; renderHud(); }
   } else if (m === 'jumpscare') {
     jumpT += dt; office.update(dt, now / 1000); office.render(now);

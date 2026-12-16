@@ -113,15 +113,15 @@ console.log('정확성 검사 통과');
 
 { // 은신 타이밍: 문을 여는 순간 사물함 안이어야 산다
   const at = (hideAt) => { const s = createState(rnd); s.elapsedTime = 100; s.nextTick = 101; s.nextMonTick = 101; s.newsIdx = 99;
-    Object.assign(s.mon, { side: 'L', pos: 3, attackAt: 108, graceLen: 8, cooldownUntil: 1e9 }); let end = null, burst = 0, enter = 0;
+    Object.assign(s.mon, { side: 'L', pos: 3, attackAt: 108, graceLen: 8, cooldownUntil: 1e9 }); let end = null, burst = 0, enter = 0, locker = 0;
     for (let i = 0; i < 200 && !end; i++) { if (Math.abs(s.elapsedTime - hideAt) < 0.06) startHide(s);
-      for (const e of advance(s, 0.1, rnd)) { if (e.type === 'ending') end = e.ending; if (e.type === 'doorBurst') burst++; if (e.type === 'monEnter') enter++; }
+      for (const e of advance(s, 0.1, rnd)) { if (e.type === 'ending') end = e.ending; if (e.type === 'doorBurst') burst++; if (e.type === 'monEnter') enter++; if (e.type === 'lockerBurst') locker++; }
       if (s.mon.pos === 0 && !s.mon.cooldownUntil) break; if (s.elapsedTime > 118) break; }
-    return { end, burst, enter, pos: s.mon.pos };
+    return { end, burst, enter, locker, pos: s.mon.pos };
   };
   const early = at(101), good = at(105), none = at(-1);
-  assert.equal(early.end, 'BAD', '너무 일찍 숨으면 들킨다'); assert.equal(early.burst, 1, '철문이 벌컥');
+  assert.equal(early.end, 'BAD', '너무 일찍 숨으면 들킨다'); assert.equal(early.locker, 1, '사물함 철문이 벌컥'); assert.equal(early.burst, 0, '출입문 돌진은 아님');
   assert.equal(good.end, null, '신호(손잡이) 뒤에 숨으면 산다'); assert.equal(good.enter, 1); assert.equal(good.pos, 0, '뒤지다 떠남');
-  assert.equal(none.end, 'BAD', '안 숨으면 죽음'); assert.equal(none.burst, 1);
+  assert.equal(none.end, 'BAD', '안 숨으면 죽음'); assert.equal(none.burst, 1); assert.equal(none.locker, 0); assert.equal(good.locker, 0);
   console.log('은신 타이밍 검사 통과');
 }
