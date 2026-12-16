@@ -265,21 +265,21 @@ export const knock = guard((side) => {   // 진짜 노크: 손마디 '똑' + 문
     if (Math.random() < 0.5) N(t + 0.008, 0.035, 0.06 * v, { f: 3200, q: 6, dest: d }); // 문틀 속 걸쇠가 미세하게 떨림
   });
 });
-export const rattle = guard((side) => {   // 잠긴 문의 손잡이를 돌림: 돌아가는 기계음 '끼릭' → 잠금쇠에 걸려 '철컥' + 문이 문틀에 살짝 '덜컥' → 손잡이가 되돌아가며 '딸깍'
+export const rattle = guard((side) => {   // 잠긴 문 손잡이: 쇠 울림 없이 둔탁한 '철컥'(걸쇠가 잠금에 걸림) + '덜컥'(문짝이 문틀에 부딪힘)
   const d = doorBus(side), n = Math.random() < 0.6 ? 2 : 1;
   let t = 0;
   for (let i = 0; i < n; i++) {
-    const v = rnd(0.75, 1), turn = rnd(0.06, 0.1), p = rnd(0.95, 1.05);
-    N(t, turn, 0.07 * v, { f: 2600 * p, to: 4200 * p, q: 2.5, a: 0.02, dest: d });                 // 손잡이 축이 돌아가는 마찰
-    O('sawtooth', 1300 * p, t, turn, 0.008 * v, { to: 1700 * p, bp: 1500, q: 14, a: 0.02, dest: d }); // 안쪽 스프링 '끼릭'
-    const c = t + turn;                                                                          // 잠금쇠에 걸리는 순간
-    N(c, 0.018, 0.55 * v, { f: 3000 * p, q: 4, dest: d });
-    metal(c, rnd(950, 1150), 0.1 * v, 0.09, { dest: d });
-    N(c, 0.05, 0.3 * v, { brown: true, type: 'lowpass', f: 450, dest: d });                      // 문짝이 문틀에 살짝 덜컥
-    O('sine', 105 * p, c, 0.07, 0.35 * v, { to: 70, dest: d });
-    const r = c + rnd(0.07, 0.11);                                                               // 손잡이가 되돌아감
-    N(r, 0.012, 0.18 * v, { f: 4200, q: 5, dest: d });
-    metal(r, rnd(1500, 1800), 0.04 * v, 0.05, { dest: d });
+    const v = rnd(0.75, 1), turn = rnd(0.05, 0.09), p = rnd(0.9, 1.1);
+    N(t, turn, 0.06 * v, { brown: true, type: 'lowpass', f: 1200, a: 0.02, dest: d });          // 손잡이를 돌리는 둔한 마찰
+    const c = t + turn;
+    N(c, 0.015, 0.6 * v, { f: 1800 * p, q: 0.9, dest: d });                                    // 철-
+    N(c + rnd(0.012, 0.02), 0.02, 0.45 * v, { f: 1300 * p, q: 0.9, dest: d });                 // -컥
+    N(c, 0.07, 0.45 * v, { brown: true, type: 'lowpass', f: 380, dest: d });                   // 덜-
+    O('sine', 95 * p, c, 0.08, 0.45 * v, { to: 60, dest: d });
+    N(c + 0.01, 0.05, 0.25 * v, { f: 550 * p, q: 1.2, dest: d });                              // -컥 (문짝 나무 울림)
+    const r = c + rnd(0.08, 0.12);
+    N(r, 0.012, 0.25 * v, { f: 2200, q: 0.9, dest: d });                                       // 손잡이가 되돌아가며 탁
+    N(r, 0.03, 0.15 * v, { brown: true, type: 'lowpass', f: 600, dest: d });
     t = r + rnd(0.04, 0.08);
   }
 });
