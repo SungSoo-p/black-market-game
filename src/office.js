@@ -178,7 +178,18 @@ export function createOffice(canvas) {
   for (const y of [0.45, 0.87, 1.285]) box(0.46, 0.014, 0.004, 2.05, y, -3.361, plasticM, 0); // 서랍 사이 틈
 
   // ── 형광등 (천장): 금속 틀 + 발광관
-  box(1.4, 0.07, 0.32, 0, 2.955, -1, metalM, 0.5); box(1.25, 0.03, 0.08, 0, 2.91, -1, tubeM, 0);
+  // 천장 형광등 기구: 금속 몸체 + 비스듬한 반사판 + 형광관 2개(양 끝 소켓, 끝이 검게 탄 관) + 가로 루버
+  box(1.42, 0.06, 0.36, 0, 2.97, -1, metalM, 0.5);                                         // 몸체 (천장에 붙음)
+  for (const s of [-1, 1]) box(1.36, 0.008, 0.12, 0, 2.905, -1 + s * 0.13, metalM, 0.5, s * 0.75);   // 반사판 (안쪽으로 기울어짐)
+  for (const s of [-1, 1]) box(0.02, 0.07, 0.36, s * 0.7, 2.91, -1, metalM, 0.5);          // 양 끝 마구리
+  for (const z of [-1.055, -0.945]) {
+    st.add(new THREE.CylinderGeometry(0.016, 0.016, 1.2, 8), tubeM, M(0, 2.895, z, 0, 0, Math.PI / 2));   // 형광관
+    for (const s of [-1, 1]) {
+      st.add(new THREE.CylinderGeometry(0.0165, 0.0165, 0.05, 8), cableM, M(s * 0.575, 2.895, z, 0, 0, Math.PI / 2)); // 끝이 검게 탄 부분
+      box(0.04, 0.05, 0.05, s * 0.665, 2.9, z, plasticM, 0);                                            // 소켓
+    }
+  }
+  for (let i = -2; i <= 2; i++) box(0.012, 0.035, 0.34, i * 0.27, 2.885, -1, metalM, 0.5);  // 가로 루버
   st.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0.5, 3.0, -1.1), V(0.62, 2.55, -1.2), V(0.7, 2.3, -1.25)]), 10, 0.008, 4), cableM); // 늘어진 전선
 
   // ── 복도 2개: 젖은 콘크리트 바닥, 더러운 타일 벽, 배관·늘어진 전선·잔해, 중간 형광등 (이미지 1 분위기)
@@ -236,7 +247,7 @@ export function createOffice(canvas) {
     const v = g.createLinearGradient(0, 0, 0, 256); v.addColorStop(0, 'rgba(0,0,0,1)'); v.addColorStop(0.75, 'rgba(0,0,0,1)'); v.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = v; g.fillRect(0, 0, 128, 256);
   }
-  const washM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(washCv), color: 0x52e08c, opacity: 0.14, ...add(true) });
+  const washM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(washCv), color: 0x52e08c, opacity: 0.1, ...add(true) });
   const exitMg = new Merger();
   for (const cx of [-3, 3]) {
     exitMg.add(new THREE.PlaneGeometry(0.34, 0.11), exitM, M(cx, 2.64, -3.929));
@@ -462,12 +473,12 @@ export function createOffice(canvas) {
     let k = 0.94 + Math.sin(t * 113) * 0.03 + Math.sin(t * 7.3) * 0.03;           // 낡은 형광등의 미세한 떨림
     if (Math.random() < 0.006) k = 0.35;                                              // 가끔 순간 꺼짐
     if (stage >= 1) k = Math.random() < 0.04 * stage ? 0.12 : k * (1 - stage * 0.12); // 괴물이 가까울수록 형광등이 깜빡인다
-    lamp.intensity = 17 * k; tubeM.emissiveIntensity = 2.2 * k;
-    lampGlow.material.opacity = 0.22 * k; lampCone.material.opacity = 0.012 * k;
+    lamp.intensity = 12.5 * k; tubeM.emissiveIntensity = 2.0 * k;
+    lampGlow.material.opacity = 0.17 * k; lampCone.material.opacity = 0.009 * k;
     // 비상등: 배터리 등이라 보통은 꾸준히 켜져 있고, 괴물이 가까우면 가끔 지직거린다
     const e = stage >= 2 && Math.random() < 0.05 * stage ? 0.25 : 0.92 + Math.sin(t * 2.1) * 0.03;
-    exitM.color.setScalar(e); washM.opacity = 0.14 * e;
-    ambient.intensity = cctv ? 0.35 : 0.34;
+    exitM.color.setScalar(e); washM.opacity = 0.1 * e;
+    ambient.intensity = cctv ? 0.35 : 0.24;
     if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, -14); corridorLamp.intensity = 5; }
     else { // 문 앞에 괴물이 서면 그쪽 문 주변이 붉게 깜빡인다
       corridorLamp.color.setHex(0xff3020);
