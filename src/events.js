@@ -4,6 +4,9 @@ import { createMarket, tickPrices, addShock, listStock, liquidate, totalAssets, 
 
 const H = CFG.HIDE, M = CFG.MON;
 const night = (s) => Math.min(1, s.elapsedTime / CFG.GAME_SECONDS); // 0(00:00)~1(06:00)
+// 난이도 배수: 스테이지 배수 × (사냥 모드면) 사냥 배수
+const stageIdx = (s) => Math.min(CFG.STAGE.COUNT, Math.max(1, s.stage || 1)) - 1;
+const mul = (s, k) => CFG.STAGE[k][stageIdx(s)] * (s.hunt ? CFG.HUNT_MODE[k] : 1);
 
 export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0, rattled: false, inside: false, burstAt: 0, heard: false, hunting: false, lockerAt: 0, lockerBurst: false }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
 
@@ -41,8 +44,10 @@ export function buildNews(rnd = Math.random) {
   return out.sort((a, b) => a.t - b.t);
 }
 
-export function createState(rnd = Math.random) {
+export function createState(rnd = Math.random, stage = 1) {
   return {
+    stage,                  // 1~CFG.STAGE.COUNT
+    hunt: false,            // 사냥 모드: 이번 밤에 현금 목표에 닿은 뒤
     news: buildNews(rnd),
     mode: 'title',          // title | trade | office | cctv | hide | jumpscare
     paused: false,
@@ -51,7 +56,7 @@ export function createState(rnd = Math.random) {
     hiding: false, hiddenUntil: 0, hideCooldownUntil: 0,
     mon: newMon(), nextMonTick: 1,
     nextTick: 1, newsIdx: 0,
-    ending: null,           // GOOD | NORMAL | BAD
+    ending: null,           // CLEAR(다음 스테이지) | GOOD(최종 스테이지 클리어) | NORMAL | BAD
   };
 }
 
@@ -72,21 +77,24 @@ export function startHide(s) {
 // 퉁퉁퉁사후르가 문 앞에서 시간 안에 물러가지 않으면 습격 → BAD.
 export function judge(s) {
   if (s.mon.attacked) return 'BAD';
-  if (s.elapsedTime >= CFG.GAME_SECONDS) return s.market.cash >= CFG.GOAL_CASH ? 'GOOD' : 'NORMAL';
+  if (s.elapsedTime >= CFG.GAME_SECONDS) {
+    if (s.market.cash < CFG.GOAL_CASH) return 'NORMAL';
+    return (s.stage || 1) >= CFG.STAGE.COUNT ? 'GOOD' : 'CLEAR';
+  }
   return null;
 }
 
 const between = (a, rnd) => a[0] + rnd() * (a[1] - a[0]);
 const arrive = (s, t, rnd) => { s.mon.graceLen = between(M.DOOR_GRACE, rnd); s.mon.attackAt = t + s.mon.graceLen; }; // 문 앞 도착: 유예 시간은 매번 다르다
 function maybeGlitch(s, t, rnd) { if (s.mon.pos < 3 && rnd() < M.GLITCH_P) s.mon.glitchUntil = t + between(M.GLITCH_SEC, rnd); }
-const monStep = (s, rnd) => (M.STEP_MIN + rnd() * (M.STEP_MAX - M.STEP_MIN)) * (1 - M.SPEEDUP * night(s));
-function monLeave(s, t, ev) { const from = s.mon.pos; s.mon.pos = 0; s.mon.rattled = s.mon.inside = s.mon.heard = s.mon.hunting = s.mon.lockerBurst = false; s.mon.burstAt = s.mon.lockerAt = 0; s.mon.side = null; s.mon.cooldownUntil = t + (from >= 3 ? M.SEARCH_GAP : M.MIN_GAP); ev.push({ type: 'monLeave', from }); }
+const monStep = (s, rnd) => (M.STEP_MIN + rnd() * (M.STEP_MAX - M.STEP_MIN)) * (1 - M.SPEEDUP * night(s)) * mul(s, 'STEP');
+function monLeave(s, t, ev) { const from = s.mon.pos; s.mon.pos = 0; s.mon.rattled = s.mon.inside = s.mon.heard = s.mon.hunting = s.mon.lockerBurst = false; s.mon.burstAt = s.mon.lockerAt = 0; s.mon.side = null; s.mon.cooldownUntil = t + (from >= 3 ? CFG.STAGE.SEARCH_GAP[stageIdx(s)] : M.MIN_GAP * (s.hunt ? CFG.HUNT_MODE.MIN_GAP : 1)); ev.push({ type: 'monLeave', from }); }
 
 // 매초: 무작위 출현 판정 (밤이 깊을수록 확률 상승)
 function monsterSpawn(s, t, rnd, ev) {
   const m = s.mon;
   if (m.pos !== 0 || t < M.FIRST_AT || t < m.cooldownUntil) return;
-  const p = M.BASE_P + M.RAMP_P * night(s);
+  const p = (M.BASE_P + M.RAMP_P * night(s)) * mul(s, 'P');
   if (rnd() >= p) return;
   m.side = rnd() < 0.5 ? 'L' : 'R'; m.pos = rnd() < M.AMBUSH_P ? 2 : 1; m.moveAt = t + monStep(s, rnd);
   maybeGlitch(s, t, rnd);
@@ -102,7 +110,7 @@ function monsterMove(s, t, dt, rnd, ev) {
   const m = s.mon;
   if (m.pos === 0) return;
   if (m.pos < 3 && t >= m.moveAt) {
-    if (rnd() < (m.pos === 1 ? M.RETREAT_P : M.RETREAT2_P)) { monLeave(s, t, ev); return; }
+    if (rnd() < (m.pos === 1 ? M.RETREAT_P : M.RETREAT2_P) * mul(s, 'RETREAT')) { monLeave(s, t, ev); return; }
     m.pos = Math.min(3, m.pos + (rnd() < M.SKIP_P ? 2 : 1)); m.moveAt = t + monStep(s, rnd);
     if (m.pos === 3) arrive(s, t, rnd); else maybeGlitch(s, t, rnd);
     ev.push({ type: 'monMove', pos: m.pos, side: m.side });
@@ -110,7 +118,7 @@ function monsterMove(s, t, dt, rnd, ev) {
     if (m.burstAt) { if (t >= m.burstAt && !m.attacked) { m.attacked = true; ev.push({ type: 'monAttack' }); } return; }
     if (m.hunting) { if (t >= m.lockerAt) { m.lockerBurst = true; m.burstAt = t + M.LOCKER_BURST; ev.push({ type: 'lockerBurst' }); } return; }
     if (m.inside) return;
-    if (!m.rattled && !m.heard && !m.doomed && t >= m.attackAt - M.DOOR_CUE) { m.rattled = true; ev.push({ type: 'doorRattle', side: m.side }); }
+    if (!m.rattled && !m.heard && !m.doomed && t >= m.attackAt - M.DOOR_CUE * mul(s, 'CUE')) { m.rattled = true; ev.push({ type: 'doorRattle', side: m.side }); }
     if (t >= m.attackAt) {
       if (s.hiding && m.heard && !m.doomed) { m.hunting = true; m.lockerAt = t + M.HUNT; ev.push({ type: 'monEnter', side: m.side, hunting: true }); }
       else if (s.hiding && !m.doomed) { m.inside = true; ev.push({ type: 'monEnter', side: m.side }); }
@@ -151,6 +159,9 @@ export function advance(s, dt, rnd = Math.random) {
     const m = s.mon; m.doomed = true; m.side = m.side || (rnd() < 0.5 ? 'L' : 'R'); m.pos = 3; m.graceLen = CFG.DOOM_SECONDS; m.attackAt = t + m.graceLen;
     ev.push({ type: 'doom', side: m.side });
   }
+
+  // 현금이 목표에 처음 닿으면 사냥 모드 (이후 현금이 줄어도 해제되지 않는다)
+  if (!s.hunt && t < CFG.GAME_SECONDS && s.market.cash >= CFG.GOAL_CASH) { s.hunt = true; ev.push({ type: 'hunt' }); }
 
   while (s.nextMonTick <= t) { const mt = s.nextMonTick++; monsterSpawn(s, mt, rnd, ev); }
   monsterMove(s, t, dt, rnd, ev);

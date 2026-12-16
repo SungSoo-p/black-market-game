@@ -112,6 +112,7 @@ function updateList() {
 function renderTrade(force) {
   const m = S.market;
   $('clock').textContent = clockText(S.elapsedTime);
+  const stg = $('stage-tag'); stg.textContent = `STAGE ${S.stage || 1}/${CFG.STAGE.COUNT}${S.hunt ? ' · 사냥' : ''}`; stg.classList.toggle('hunt', !!S.hunt);
   $('assets').textContent = fe(totalAssets(m)) + '원';
   $('cash').textContent = fe(m.cash) + '원';
   const pr = profitRate(m);
@@ -262,7 +263,7 @@ function chartOverlay(m, sym) {
 function redrawChart() { const st = STOCKS.find((x) => x.sym === sel); drawChart($('chart'), S.market.candles[sel], S.market.cur[sel], !!st.special, chartOverlay(S.market, sel)); }
 function renderHud() {
   const m = S.market;
-  $('h-clock').textContent = clockText(S.elapsedTime);
+  $('h-clock').textContent = `S${S.stage || 1} ` + clockText(S.elapsedTime);
   $('h-assets').textContent = '총자산 ' + fe(totalAssets(m)) + '원';
   $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? `은신 중… ${Math.max(0, S.hiddenUntil - S.elapsedTime).toFixed(1)}s` : '';
   const cd = hideCooldownLeft(S);
@@ -339,33 +340,41 @@ function saveGame() { // 은신 중에는 저장하지 않는다 (복원 시 상
 function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch { return null; } }
 addEventListener('beforeunload', saveGame);
 
-function start(loaded) {
+function start(loaded, stage = 1) {
   sfx.initAudio(); sfx.startSound(); office.setFpsCap(quality.fps);
   if (!loaded) clearSave();
+  if (loaded) { loaded.stage = loaded.stage || 1; loaded.hunt = !!loaded.hunt; }
   if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; h.debt = h.debt || 0; } loaded.mon = loaded.mon || newMon(); const lm = loaded.market; lm.orders = lm.orders || []; lm.fills = lm.fills || []; lm.seq = lm.seq || Object.fromEntries(STOCKS.map((x) => [x.sym, lm.candles[x.sym].length])); lm.fees = lm.fees || 0; loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1;
     if (!loaded.news) { loaded.news = buildNews(); const i = loaded.news.findIndex((n) => n.t > loaded.elapsedTime); loaded.newsIdx = i < 0 ? loaded.news.length : i; } } // 예전 저장: 남은 뉴스를 새로 만든다
   office.reset();
-  S = loaded || createState(); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 };
+  S = loaded || createState(Math.random, stage); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 };
   for (const id of ['log-news', 'log-hint', 'log-sys']) $(id).innerHTML = '';
   for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.transition = 'none'; $('flash').style.opacity = 0; document.body.classList.remove('shaking');
   $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
   for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; ordKey = ''; posKey = ''; hoverY = null; closeMenu(); setFeed('log-news'); tab = 'buy'; setTab('buy'); setOtype('market'); $('lprice').value = ''; buildList(); setMode('office');
-  sysLog(loaded ? `[${clockText(S.elapsedTime)}] 저장된 지점부터 이어서 진행합니다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
+  sysLog(loaded ? `[${clockText(S.elapsedTime)}] STAGE ${S.stage}: 저장된 지점부터 이어서 진행합니다.` : S.stage > 1 ? `[00:00] STAGE ${S.stage}/${CFG.STAGE.COUNT}. 다시 1,000만 원으로 시작합니다. 오늘 밤은 퉁퉁퉁사후르가 더 자주, 더 빨리 옵니다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
 }
+// 엔딩 뒤 '다시 출근하기'가 시작할 스테이지: 클리어면 다음 단계, 최종 클리어면 1단계, 실패면 같은 단계 재도전
+let nextStage = 1;
 function onEnding(kind) {
   clearSave();
+  const cur = S.stage || 1;
+  nextStage = kind === 'CLEAR' ? cur + 1 : kind === 'GOOD' ? 1 : cur;
+  // 2단계 이상이면 그 스테이지의 00:00을 저장해 둔다 (새로고침·메인 메뉴 후 '이어하기'로 계속)
+  if (nextStage > 1) try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...createState(Math.random, nextStage), mode: 'trade' })); } catch { /* 무시 */ }
   $('flash').style.transition = 'none';
   if (kind === 'BAD') {
     setMode('jumpscare'); office.startJump(!!S.mon.lockerBurst); jumpT = 0; sfx.scream();
     $('hud').style.display = 'none'; $('flash').style.opacity = 1; document.body.classList.add('shaking');
-  } else { kind === 'GOOD' ? sfx.winSound() : sfx.loseSound(); showEnding(); }
+  } else { kind === 'GOOD' || kind === 'CLEAR' ? sfx.winSound() : sfx.loseSound(); showEnding(); }
 }
 function showEnding() {
-  const k = S.ending, m = S.market;
+  const k = S.ending, m = S.market, sg = S.stage || 1, N = CFG.STAGE.COUNT;
   const T = {
-    GOOD: ['GOOD ENDING', '탈출', 'good', '06:00. 현금 2,000만 원을 채우고 사무실 문을 열자, 북소리가 멀어졌다. 당신은 살아서 아침을 맞았다.'],
+    CLEAR: [`STAGE ${sg} CLEAR`, '생존', 'good', `06:00. 현금 2,000만 원을 지키고 아침을 맞았다. 하지만 계약은 끝나지 않았다. 오늘 밤 다시 출근한다. (${sg + 1}/${N}단계)`],
+    GOOD: ['GOOD ENDING', '탈출', 'good', `06:00. ${N}번째 밤까지 살아남았다. 마지막 장부를 덮고 사무실 문을 열자, 북소리가 영영 멀어졌다.`],
     NORMAL: ['NORMAL ENDING', '계약 실패', 'normal', '06:00. 목표 금액에 닿지 못했다. 문은 열렸지만, 계약서에는 당신의 이름만 남았다.'],
     BAD: ['BAD ENDING', '희생', 'bad', '퉁퉁퉁사후르가 문을 열고 들어왔다. 노크 소리가 멈췄다. 이제 당신이 이 사무실의 새 장부다.'],
   }[k];
@@ -373,7 +382,8 @@ function showEnding() {
   document.body.classList.remove('shaking');
   $('end').firstElementChild.className = 'card end-' + T[2];
   $('end-tag').textContent = T[0]; $('end-title').textContent = T[1]; $('end-desc').textContent = T[3];
-  $('end-stats').innerHTML = [['도달 시각', clockText(S.elapsedTime)], ['최종 현금', fe(m.cash) + '원'], ['총자산', fe(totalAssets(m)) + '원'],
+  $('btn-restart').textContent = k === 'CLEAR' ? `다음 스테이지 (${sg + 1}/${N}단계)` : k === 'GOOD' ? '1단계부터 다시 출근하기' : sg > 1 ? `${sg}단계 다시 도전` : '다시 출근하기';
+  $('end-stats').innerHTML = [['스테이지', `${sg} / ${N}`], ['도달 시각', clockText(S.elapsedTime)], ['최종 현금', fe(m.cash) + '원'], ['총자산', fe(totalAssets(m)) + '원'],
     ['총수익률', profitRate(m).toFixed(1) + '%'], ['목표 달성률', goalRate(m).toFixed(1) + '%']]
     .map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
   $('end').classList.remove('hidden');
@@ -385,6 +395,7 @@ function saveBest(k) {
   try {
     const b = JSON.parse(localStorage.getItem(BEST_KEY) || '{}');
     b.plays = (b.plays || 0) + 1; b[k] = (b[k] || 0) + 1;
+    if (k === 'CLEAR' || k === 'GOOD') b.maxStage = Math.max(b.maxStage || 0, S.stage || 1);
     if (k !== 'BAD') b.maxAssets = Math.max(b.maxAssets || 0, Math.round(totalAssets(S.market)));
     localStorage.setItem(BEST_KEY, JSON.stringify(b)); showBest();
   } catch { /* 저장 불가 환경 무시 */ }
@@ -392,7 +403,7 @@ function saveBest(k) {
 function showBest() {
   try {
     const b = JSON.parse(localStorage.getItem(BEST_KEY) || '{}');
-    $('best').textContent = b.plays ? `플레이 ${b.plays}회 · GOOD ${b.GOOD || 0} / NORMAL ${b.NORMAL || 0} / BAD ${b.BAD || 0} · 최고 자산 ${fe(b.maxAssets || 0)}원` : '';
+    $('best').textContent = b.plays ? `플레이 ${b.plays}회 · 최고 ${b.maxStage || 0}/${CFG.STAGE.COUNT}단계 클리어 · GOOD ${b.GOOD || 0} / NORMAL ${b.NORMAL || 0} / BAD ${b.BAD || 0} · 최고 자산 ${fe(b.maxAssets || 0)}원` : '';
   } catch { /* 무시 */ }
 }
 
@@ -425,6 +436,7 @@ function handle(events) {
     }
     else if (e.type === 'liquidate') { sysLog(`[강제청산] ${e.sym} 포지션이 전액 청산되었습니다.`, 'horror'); crtShake(300); sfx.liquidated(); renderTrade(true); }
     else if (e.type === 'doom') { sysLog('[파산] 전 재산을 잃었다. 문 밖에서 북소리가 멈췄다… 퉁퉁퉁사후르가 온다!', 'horror'); sfx.laugh(); sfx.knock(); office.knockDoor(); crtShake(400); timers.knock = 1.2; }
+    else if (e.type === 'hunt') { sysLog('[!!] 현금 2,000만 원 달성. …복도 끝에서 북소리가 빨라진다. 06:00까지 살아남아라. (사냥 모드: 퉁퉁퉁사후르가 더 자주, 더 빨리 온다)', 'horror'); toast('목표 달성! 이제 06:00까지 버텨라 — 퉁퉁퉁사후르가 사냥을 시작했다'); sfx.laugh(); crtShake(300); }
     else if (e.type === 'monLeave') { if (e.from >= 3) sysLog('문 앞의 기척이 물러갔습니다.'); }
     else if (e.type === 'ending') onEnding(e.ending);
   }
@@ -530,7 +542,7 @@ $('btn-look').onclick = toggleLook;
 $('btn-cctv').onclick = toggleCctv; $('cc-close').onclick = toggleCctv;
 document.querySelectorAll('#cctv [data-cam]').forEach((b) => { b.onclick = () => setCam(b.dataset.cam); });
 $('btn-hide').onclick = tryHide;
-$('btn-restart').onclick = () => start();
+$('btn-restart').onclick = () => start(null, nextStage);
 // 메인 메뉴로: 진행 중이면 저장해 두고(타이틀의 '이어하기'로 복귀) 타이틀 화면으로 돌아간다
 function goTitle() {
   if (playing()) { S.paused = false; saveGame(); }

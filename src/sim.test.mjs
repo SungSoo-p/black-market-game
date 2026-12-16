@@ -125,3 +125,27 @@ console.log('정확성 검사 통과');
   assert.equal(none.end, 'BAD', '안 숨으면 죽음'); assert.equal(none.burst, 1); assert.equal(none.locker, 0); assert.equal(good.locker, 0);
   console.log('은신 타이밍 검사 통과');
 }
+
+// 스테이지: 06:00 현금 목표 달성 시 1~4단계는 CLEAR, 5단계는 GOOD. 목표 미달은 NORMAL. 현금이 목표에 닿으면 사냥 모드
+{
+  const endAt = (stage, cash) => { const s = createState(rnd, stage); s.market.cash = cash; s.mon.cooldownUntil = 1e9; s.elapsedTime = CFG.GAME_SECONDS - 0.5; s.nextTick = s.nextMonTick = 1e9; s.newsIdx = s.news.length; advance(s, 1, rnd); return s; };
+  assert.equal(endAt(1, CFG.GOAL_CASH).ending, 'CLEAR'); assert.equal(endAt(4, CFG.GOAL_CASH).ending, 'CLEAR');
+  assert.equal(endAt(CFG.STAGE.COUNT, CFG.GOAL_CASH).ending, 'GOOD'); assert.equal(endAt(3, CFG.GOAL_CASH - 1).ending, 'NORMAL');
+  assert.equal(createState(rnd).stage, 1, '기본 1단계');
+  const h = createState(rnd); h.market.cash = CFG.GOAL_CASH; const ev = advance(h, 1, rnd);
+  assert.equal(h.hunt, true); assert.equal(ev.filter((e) => e.type === 'hunt').length, 1, '사냥 이벤트 1회');
+  h.market.cash = 1; assert.equal(advance(h, 1, rnd).some((e) => e.type === 'hunt'), false, '다시 발동하지 않음'); assert.equal(h.hunt, true, '현금이 줄어도 유지');
+  // 출현 빈도: 스테이지가 높을수록, 사냥 모드면 더 자주
+  const spawns = (stage, hunt) => { let n = 0; for (let k = 0; k < 60; k++) { const s = createState(rnd, stage); s.hunt = hunt; s.market.cash = 5e6; // 목표 미만 현금: 사냥 모드는 hunt 값으로만 정한다 s.elapsedTime = 30; s.nextTick = s.nextMonTick = 31; s.newsIdx = s.news.length;
+    for (let i = 0; i < 100; i++) { s.mon.attacked = false; s.ending = null; s.hiding = false; for (const e of advance(s, 1, rnd)) if (e.type === 'monMove' && e.pos === 1) n++; if (s.mon.pos) { s.mon.pos = 0; s.mon.cooldownUntil = 0; } } } return n; };
+  const s1 = spawns(1, false), s5 = spawns(5, false), s5h = spawns(5, true);
+  assert(s5 > s1 && s5h > s5, `출현 증가 ${s1} < ${s5} < ${s5h}`);
+  for (const g of CFG.STAGE.SEARCH_GAP) assert(g > CFG.HIDE.COOLDOWN, '사무실 수색 후 대기 > 은신 재사용 대기');
+  for (const c of CFG.STAGE.CUE) assert(CFG.MON.DOOR_CUE * c * CFG.HUNT_MODE.CUE < CFG.HIDE.SECONDS - 1, '신호 뒤 숨어도 문이 열릴 때 은신 중');
+  // 신호가 짧아져도 신호 직후 숨으면 산다 (5단계 사냥 모드)
+  { const s = createState(rnd, CFG.STAGE.COUNT); s.hunt = true; s.market.cash = 5e6; s.elapsedTime = 100; s.nextTick = s.nextMonTick = 1e9; s.newsIdx = s.news.length;
+    s.mon.side = 'L'; s.mon.pos = 3; s.mon.attackAt = 110; let rat = null;
+    for (let i = 0; i < 300 && !s.ending && s.mon.pos; i++) { for (const e of advance(s, 0.1, rnd)) if (e.type === 'doorRattle') { rat = s.elapsedTime; startHide(s); } }
+    assert(rat && Math.abs(110 - rat - CFG.MON.DOOR_CUE * CFG.STAGE.CUE.at(-1) * CFG.HUNT_MODE.CUE) < 0.2, '짧아진 신호'); assert.equal(s.ending, null, '5단계 사냥에서도 신호 뒤 은신하면 생존'); }
+  console.log(`스테이지·사냥 검사 통과 (출현 1단계 ${s1} / 5단계 ${s5} / 5단계 사냥 ${s5h})`);
+}

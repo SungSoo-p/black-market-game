@@ -289,6 +289,8 @@ body.off #poweroff{display:flex;animation:poin .3s .55s both}
 #top .lb{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #top .lb em{font-style:normal;color:#8a7a55}
 #top .lb em.urgent{color:#ff6b6b;animation:blink .8s infinite}
+#top .lb .stagetag{color:#cfd8e3;font-weight:700}
+#top .lb .stagetag.hunt{color:#ff4040;animation:blink .8s infinite}
 #top .gauge{height:4px;margin-top:4px;border:0;background:#141c22}
 .timebar i{background:#4f6b7d}
 #top .goal{min-width:260px;flex:1.4}
