@@ -691,7 +691,7 @@ addEventListener('keydown', (e) => {
   if (inTitle()) {
     const k = e.code, open = !$('t-set').classList.contains('hidden');
     if (storyOpen()) {
-      if (k === 'Enter' || k === 'Space') { if (!(e.target && e.target.id === 'btn-sy-back')) { e.preventDefault(); if (storyTyping()) storyFinish(true); else storyOk(); } }
+      if (k === 'Enter' || k === 'Space') { if (!(e.target && e.target.id === 'btn-sy-back')) { e.preventDefault(); if (storyTyping()) storyFinish(true); else if ($('t-story').classList.contains('forced')) storyOk(); else openStory(false); } }
       else if (k === 'Escape' && !$('t-story').classList.contains('forced')) openStory(false);
       return;
     }
