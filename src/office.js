@@ -228,9 +228,7 @@ export function createOffice(canvas) {
   // ── 가짜 바닥 그림자 (실시간 그림자 대신 반투명 원판)
   const shadowM = new THREE.MeshBasicMaterial({ map: radial('rgba(0,0,0,0.8)', 'rgba(0,0,0,0)'), ...add(false) });
   for (const [x, z, w, d] of [[-0.9, -3.4, 2.8, 1.4], [chX, chZ, 0.9, 0.9], [LOCKER_X, -3.7, 1.2, 0.9], [2.05, -3.68, 0.9, 0.9], [-3.85, -0.8, 0.5, 1.6]]) st.add(new THREE.PlaneGeometry(w, d), shadowM, M(x, 0.006, z, -Math.PI / 2));
-  // 천장 격자 틀(T-bar): 0.6m 간격, 흰 칠 금속 (형광등 기구가 아래를 가린다)
-  for (let x = -3.6; x <= 3.61; x += 0.6) box(0.024, 0.012, 6.5, x, 2.994, -0.75, paperM, 0);
-  for (let z = -3.7; z <= 2.31; z += 0.6) box(8, 0.012, 0.024, 0, 2.993, z, paperM, 0);
+  // 천장 격자 틀(T-bar)은 눈에 거슬려 뺐다(2026-12-16, 사용자 요청). 천장은 석고 흡음 텍스처만 쓴다.
   // 가짜 앰비언트 오클루전: 벽과 바닥·천장이 만나는 곳, 방 모서리를 어둡게 (어두운 쪽 = 판의 +y)
   const aoCv = document.createElement('canvas'); aoCv.width = 4; aoCv.height = 64;
   { const g = aoCv.getContext('2d'), gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0.62)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64); }
