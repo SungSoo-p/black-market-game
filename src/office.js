@@ -16,10 +16,10 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);               // 괴물 단�
 export function createOffice(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
   renderer.setPixelRatio(1);
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; // 영화 같은 명암 (후처리 패스 아님)
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92; // 영화 같은 명암 (후처리 패스 아님)
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x030505);
-  scene.fog = new THREE.FogExp2(0x030505, 0.06);
+  scene.fog = new THREE.FogExp2(0x030505, 0.085);
   const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.05, 40);
 
   // ── 재질: 절차적 텍스처 + PBR(MeshStandard). 같은 재질의 정적 조각은 Merger로 합쳐 Draw Call을 줄인다.
@@ -140,7 +140,7 @@ export function createOffice(canvas) {
   const glow = (color, x, y, z, s, o) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), color, opacity: o, ...add(true) })); sp.position.set(x, y, z); sp.scale.set(s, s * 0.6, 1); scene.add(sp); return sp; };
   const cone = (color, x, y, z, r, h, o) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 20, 1, true), new THREE.MeshBasicMaterial({ map: beam(), color, opacity: o, side: THREE.DoubleSide, ...add(true) })); c.position.set(x, y, z); scene.add(c); return c; };
   const lampGlow = glow(0xd8f0e6, 0, 2.86, -1, 2.4, 0.3), lampCone = cone(0xcfe8dc, 0, 1.5, -1, 1.7, 2.9, 0.022);
-  for (const cx of [-3, 3]) { glow(0x9fe8cf, cx, 2.68, -14, 1.6, 0.3); cone(0x9fe8cf, cx, 1.35, -14, 1.0, 2.75, 0.03); }
+  for (const cx of [-3, 3]) { glow(0x9fe8cf, cx, 2.68, -14, 1.4, 0.18); cone(0x9fe8cf, cx, 1.35, -14, 1.0, 2.75, 0.014); }
 
   // ── 떠다니는 먼지
   const dustN = 260, dp = new Float32Array(dustN * 3);
@@ -193,8 +193,9 @@ export function createOffice(canvas) {
   lk.add(boxGeo(0.035, 0.16, 0.035, 0), brassM, M(LOCKER_X - 0.25, 1.0, -3.43)).build(scene);
 
   // ── 조명 (그림자 없음): 하늘/바닥 반사광 + 형광등 1 + 복도/문 앞 1
-  const ambient = new THREE.HemisphereLight(0x7f96a3, 0x140f0b, 0.5); scene.add(ambient);
-  const lamp = new THREE.PointLight(0xd6efe4, 20, 14, 1.4); lamp.position.set(0, 2.75, -1); scene.add(lamp);
+  const ambient = new THREE.HemisphereLight(0x6d8490, 0x0c0907, 0.2); scene.add(ambient);
+  const lamp = new THREE.PointLight(0xd6efe4, 17, 12, 1.6); lamp.position.set(0, 2.75, -1); scene.add(lamp);
+  const monLight = new THREE.PointLight(0x00e676, 0.9, 3.2, 2); monLight.position.set(-0.7, 1.3, -3.05); scene.add(monLight); // 모니터 빛이 책상·의자를 아래서 비춘다
   const corridorLamp = new THREE.PointLight(0xff3020, 0, 16, 1.4); corridorLamp.position.set(3, 2.2, -8); scene.add(corridorLamp);
 
   // ── 퉁퉁퉁사후르
@@ -255,12 +256,13 @@ export function createOffice(canvas) {
   }
 
   function setLights(risk) {
-    let k = 1;
-    if (stage >= 1) k = Math.random() < 0.04 * stage ? 0.12 : 1 - stage * 0.12; // 괴물이 가까울수록 형광등이 깜빡인다
-    lamp.intensity = 20 * k; tubeM.emissiveIntensity = 2.2 * k;
-    lampGlow.material.opacity = 0.3 * k; lampCone.material.opacity = 0.022 * k;
-    ambient.intensity = cctv ? 0.55 : 0.5;
-    if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, -14); corridorLamp.intensity = 6; }
+    let k = 0.94 + Math.sin(t * 113) * 0.03 + Math.sin(t * 7.3) * 0.03;           // 낡은 형광등의 미세한 떨림
+    if (Math.random() < 0.006) k = 0.35;                                              // 가끔 순간 꺼짐
+    if (stage >= 1) k = Math.random() < 0.04 * stage ? 0.12 : k * (1 - stage * 0.12); // 괴물이 가까울수록 형광등이 깜빡인다
+    lamp.intensity = 17 * k; tubeM.emissiveIntensity = 2.2 * k;
+    lampGlow.material.opacity = 0.22 * k; lampCone.material.opacity = 0.012 * k;
+    ambient.intensity = cctv ? 0.35 : 0.34;
+    if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, -14); corridorLamp.intensity = 5; }
     else { // 문 앞에 괴물이 서면 그쪽 문 주변이 붉게 깜빡인다
       corridorLamp.color.setHex(0xff3020);
       corridorLamp.position.set(DOOR_X[monSide] || 0, 2.0, -3.0);
@@ -299,12 +301,58 @@ export function createOffice(canvas) {
     depthTest: false, depthWrite: false,
   })));
 
+  // ── 사무실·CCTV 공포 색보정: 렌즈 왜곡·색수차·빛 번짐·탈색·필름 그레인·비네팅 (CCTV는 흑백 야간 카메라). 패스 1회.
+  const gradeMat = new THREE.ShaderMaterial({
+    uniforms: { tDiffuse: { value: rt.texture }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, time: { value: 0 }, cctv: { value: 0 }, danger: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 px; uniform float time, cctv, danger; varying vec2 vUv;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){
+        vec2 c = vUv * 2.0 - 1.0; float r2 = dot(c, c);
+        vec2 uv = c * (1.0 + mix(0.035, 0.11, cctv) * r2) * 0.5 + 0.5;            // 렌즈 왜곡 (CCTV는 광각 어안)
+        float line = floor(gl_FragCoord.y / 2.0), fr = floor(time * 24.0);
+        uv.x += cctv * ((hash(vec2(line, fr)) - 0.5) * 0.0025 + step(0.985, hash(vec2(floor(gl_FragCoord.y / 18.0), fr))) * 0.012); // 영상 흔들림·찢김
+        if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+        vec2 ca = c * 0.004 * r2 * (1.0 - cctv);
+        vec3 col = vec3(texture2D(tDiffuse, uv + ca).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - ca).b);
+        vec3 bl = vec3(0.0);                                                       // 밝은 곳 번짐 (형광등·모니터·눈)
+        for (int i = 0; i < 8; i++) { float a = float(i) * 0.785; vec2 o = vec2(cos(a), sin(a)) * px * 9.0; bl += max(texture2D(tDiffuse, uv + o).rgb - 0.55, 0.0) + max(texture2D(tDiffuse, uv + o * 2.4).rgb - 0.55, 0.0); }
+        col += bl * mix(0.05, 0.03, cctv);
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        vec3 g = gl_FragColor.rgb;
+        float lum = dot(g, vec3(0.299, 0.587, 0.114));
+        float grain = hash(gl_FragCoord.xy * 0.71 + fract(time * 7.13) * 91.7) - 0.5;
+        if (cctv > 0.5) {
+          float l = pow(lum, 0.8) * 1.15 + grain * 0.2;
+          l *= 0.82 + 0.18 * step(1.0, mod(gl_FragCoord.y, 3.0));                 // 주사선
+          float band = fract(vUv.y * 0.7 - time * 0.09); l *= 0.85 + 0.15 * smoothstep(0.0, 0.08, band); // 흐르는 어두운 띠
+          l *= 0.93 + 0.07 * hash(vec2(fr, 3.1));                                  // 프레임 밝기 출렁임
+          g = vec3(l * 0.72, l, l * 0.8);
+          g *= mix(1.0, 0.15, smoothstep(0.35, 1.9, r2));
+        } else {
+          g = mix(vec3(lum), g, 0.55);                                             // 탈색
+          g *= vec3(0.9, 1.0, 0.95);                                               // 차가운 녹회색
+          g = pow(max(g, 0.0), vec3(1.15)) * 1.05;                                 // 암부를 눌러 깊은 그림자
+          g += grain * 0.07 * (1.0 - lum * 0.6);                                   // 필름 그레인 (어두운 곳에 더)
+          float pulse = 0.65 + 0.35 * sin(time * 6.0);
+          g = mix(g, g * vec3(1.7, 0.35, 0.3) + vec3(0.05, 0.0, 0.0), danger * pulse * smoothstep(0.2, 1.5, r2)); // 위험: 가장자리 핏빛
+          g *= mix(1.0, 0.2, smoothstep(0.45, 2.0, r2));                            // 비네팅
+        }
+        gl_FragColor = vec4(max(g, 0.0), 1.0);
+      }`,
+    depthTest: false, depthWrite: false,
+  });
+  const gradeScene = new THREE.Scene(); gradeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gradeMat));
+
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
   try { renderer.compile(scene, camera); } catch (e) {}
   return {
     setSize(w, h, scale) {
       postScene.children[0].material.uniforms.px.value.set(1 / Math.round(w * scale), 1 / Math.round(h * scale));
+      gradeMat.uniforms.px.value.set(1 / Math.round(w * scale), 1 / Math.round(h * scale));
       renderer.setSize(Math.round(w * scale), Math.round(h * scale), false);
       rt.setSize(Math.round(w * scale), Math.round(h * scale));
       camera.aspect = w / h; camera.updateProjectionMatrix();
@@ -331,7 +379,7 @@ export function createOffice(canvas) {
       g.fillStyle = '#04120c'; g.fillRect(0, 0, 256, 160);
       g.fillStyle = color; g.font = 'bold 15px monospace';
       lines.forEach((l, i) => g.fillText(l, 12, 30 + i * 28));
-      screenTex.needsUpdate = true; screenGlow.material.color.set(color);
+      screenTex.needsUpdate = true; screenGlow.material.color.set(color); monLight.color.set(color);
     },
     update(dt, time) {
       t = time;
@@ -349,8 +397,9 @@ export function createOffice(canvas) {
     render(now) {
       if (now - lastRender < 1000 / fpsCap - 1) return;
       lastRender = now;
-      if (titleView) { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam); }
-      else renderer.render(scene, camera);
+      const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && monPos >= 3 ? 1 : 0;
+      renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
+      renderer.render(titleView ? postScene : gradeScene, postCam);
     },
   };
 }

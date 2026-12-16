@@ -202,7 +202,7 @@ body.off #poweroff{display:flex;animation:poin .3s .55s both}
 @media (max-width:760px){.tv-ui .notice{top:2vh;right:3vw;max-width:60vw}}
 
 /* CCTV */
-#gl.cctv{filter:grayscale(1) sepia(.35) hue-rotate(70deg) contrast(1.2) brightness(.8)}
+/* CCTV 색감은 office.js 셰이더가 처리 */
 #cctv{position:absolute;inset:0;pointer-events:none;z-index:2;background:repeating-linear-gradient(to bottom,rgba(0,0,0,.14) 0,rgba(0,0,0,.14) 1px,transparent 1px,transparent 3px);box-shadow:inset 0 0 0 3px #1c4a2d,inset 0 0 120px rgba(0,0,0,.75);animation:flick 3.7s infinite}
 #cctv .cc-top{position:absolute;top:56px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;font-family:ui-monospace,Consolas,monospace;font-size:18px;color:#8dffb0;text-shadow:0 0 6px #3cff82}
 #cctv .rec{color:#ff4a4a}#cctv .rec i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:#ff3030;animation:recb 1s steps(2) infinite}
@@ -212,3 +212,36 @@ body.off #poweroff{display:flex;animation:poin .3s .55s both}
 .cctvbtn{border-color:#59f08f;color:#9bf0b8}
 
 .liq{color:#ff6b6b;font-weight:700}
+
+/* ───── 거래 화면: 불 꺼진 사무실의 낡은 단말기 ───── */
+:root{--bg:#030405;--panel:#080b0d;--line:#141a1f;--txt:#aeb8bf;--dim:#56626b;--up:#1fd673;--down:#e83a3a}
+#trade{background:#000}
+#top,#list,#center,#side,#bottom{background:linear-gradient(180deg,#0a0d10 0%,#070909 100%)}
+#side h3{background:#060809;color:#4e5a62}
+.stock.sel{background:#10161b}
+#trade::before,#trade::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:6}
+/* 필름 그레인(SVG 난수 무늬, 외부 파일 없음) + 더러운 유리 얼룩 + 깊은 비네팅 */
+#trade::after{
+  background:
+    radial-gradient(ellipse at 50% 45%,transparent 50%,rgba(0,0,0,.32) 82%,rgba(0,0,0,.7) 100%),
+    radial-gradient(ellipse 30% 22% at 18% 72%,rgba(150,170,160,.035),transparent 70%),
+    radial-gradient(ellipse 22% 30% at 82% 26%,rgba(150,170,160,.03),transparent 70%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .7 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity:.5;animation:grain .5s steps(4) infinite}
+@keyframes grain{0%{background-position:0 0,0 0,0 0,0 0}25%{background-position:0 0,0 0,0 0,-60px 40px}50%{background-position:0 0,0 0,0 0,50px -70px}75%{background-position:0 0,0 0,0 0,-30px -20px}}
+/* 천천히 흘러내리는 주사 띠 + 형광등 같은 미세 깜빡임 */
+#trade::before{background:linear-gradient(to bottom,transparent 0,rgba(160,200,180,.035) 48%,rgba(160,200,180,.06) 50%,transparent 54%) 0 0/100% 260% no-repeat,
+  repeating-linear-gradient(to bottom,rgba(0,0,0,.16) 0,rgba(0,0,0,.16) 1px,transparent 1px,transparent 3px);
+  animation:scanroll 9s linear infinite,termflick 7.3s infinite}
+@keyframes scanroll{from{background-position:0 120%,0 0}to{background-position:0 -120%,0 0}}
+@keyframes termflick{0%,100%{opacity:1}43%{opacity:1}44%{opacity:.55}45%{opacity:1}46%{opacity:.7}47%{opacity:1}81%{opacity:.85}82%{opacity:1}}
+#trade{animation:dim 11s infinite}
+@keyframes dim{0%,100%{filter:brightness(.92) contrast(1.05)}60%{filter:brightness(.92) contrast(1.05)}61%{filter:brightness(.6) contrast(1.15)}62%{filter:brightness(.95)}63%{filter:brightness(.7)}64%{filter:brightness(.92) contrast(1.05)}}
+/* 차트 뒤 어둠 속에서 아주 가끔 붉은 두 눈이 떠올랐다 사라진다 */
+#center{position:relative}
+#center>*{position:relative;z-index:1}
+#center::before{content:"";position:absolute;left:52%;top:30%;width:190px;height:70px;z-index:0;pointer-events:none;opacity:0;
+  background:radial-gradient(circle 12px at 25% 50%,rgba(255,60,40,1),rgba(255,0,0,.35) 55%,transparent 100%),radial-gradient(circle 12px at 75% 50%,rgba(255,60,40,1),rgba(255,0,0,.35) 55%,transparent 100%),radial-gradient(ellipse 50% 60% at 50% 50%,rgba(120,0,0,.25),transparent 80%);
+  filter:blur(2px);animation:eyes 47s infinite}
+@keyframes eyes{0%,71%{opacity:0;transform:scale(1)}72%{opacity:.35}73.2%{opacity:.65;transform:scale(1.08)}73.6%{opacity:0}74%{opacity:.3}74.3%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){#trade,#trade::before,#trade::after,#center::before{animation:none}}
