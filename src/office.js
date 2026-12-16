@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { makeTextures, radial, beam } from './textures.js';
-import { Merger, M, boxGeo } from './mesh-util.js';
+import { Merger, M, boxGeo, tint } from './mesh-util.js';
 import { createMonster } from './monster.js';
 
 const CAM_HOME = new THREE.Vector3(0, 1.4, 1.4);
@@ -158,13 +158,22 @@ export function createOffice(canvas) {
   const faceTex = new THREE.CanvasTexture(faceCv); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.anisotropy = 4;
   const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.17, 40), std({ map: faceTex, roughness: 0.75 }));
   clockFace.position.set(CK[0], CK[1], -3.948); scene.add(clockFace);
-  const handM = std({ color: 0x141414, roughness: 0.5, metalness: 0.4 });
-  const hand = (len, tail, w, m, z) => {   // 바늘: 끝이 뾰족한 잎 모양, 원점(축)을 기준으로 돈다
-    const s = new THREE.Shape(); s.moveTo(-w * 0.6, -tail); s.lineTo(w * 0.6, -tail); s.lineTo(w, len * 0.7); s.lineTo(0, len); s.lineTo(-w, len * 0.7); s.closePath();
-    const mesh = new THREE.Mesh(new THREE.ShapeGeometry(s), m); mesh.position.set(CK[0], CK[1], z); scene.add(mesh); return mesh;
+  // 바늘 3개는 메시 대신 문자판 캔버스에 1초마다 다시 그린다 (Draw Call -3)
+  const faceBase = document.createElement('canvas'); faceBase.width = faceBase.height = 256; faceBase.getContext('2d').drawImage(faceCv, 0, 0);
+  const drawHand = (g, a, len, tail, w, col) => {   // 끝이 뾰족한 잎 모양 바늘 (픽셀 단위, 0 = 12시)
+    g.save(); g.translate(128, 128); g.rotate(a); g.fillStyle = col; g.beginPath();
+    g.moveTo(-w * 0.6, tail); g.lineTo(w * 0.6, tail); g.lineTo(w, -len * 0.7); g.lineTo(0, -len); g.lineTo(-w, -len * 0.7); g.closePath(); g.fill(); g.restore();
   };
-  const hourHand = hand(0.085, 0.018, 0.009, handM, -3.946), minHand = hand(0.13, 0.022, 0.0065, handM, -3.944);
-  const secHand = hand(0.14, 0.035, 0.0022, std({ color: 0xb01818, roughness: 0.5 }), -3.942);
+  let faceKey = -1;
+  const drawFace = (min, sec) => {
+    const g = faceCv.getContext('2d'); g.drawImage(faceBase, 0, 0);
+    g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = 3; g.shadowOffsetX = 2; g.shadowOffsetY = 3;   // 바늘이 문자판에 드리우는 그림자
+    drawHand(g, ((min / 720) % 1) * Math.PI * 2, 64, 13, 6.5, '#141414');
+    drawHand(g, ((min / 60) % 1) * Math.PI * 2, 98, 16, 4.8, '#141414');
+    drawHand(g, (sec % 60) / 60 * Math.PI * 2, 106, 26, 1.7, '#b01818');
+    g.shadowColor = 'transparent'; g.fillStyle = '#8a6a2a'; g.beginPath(); g.arc(128, 128, 5, 0, 7); g.fill();   // 황동 축
+    faceTex.needsUpdate = true;
+  };
   const clockGlass = new THREE.Mesh(new THREE.SphereGeometry(0.5, 20, 3, 0, Math.PI * 2, 0, Math.asin(0.172 / 0.5)),
     std({ color: 0xffffff, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.12, depthWrite: false }));
   clockGlass.rotation.x = Math.PI / 2; clockGlass.position.set(CK[0], CK[1], -3.95 - 0.5 * Math.cos(Math.asin(0.172 / 0.5))); scene.add(clockGlass);
@@ -261,7 +270,7 @@ export function createOffice(canvas) {
 
   // ── 빛 번짐(스프라이트)과 빛 기둥(원뿔): 볼류메트릭 조명 흉내
   const glow = (color, x, y, z, s, o) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), color, opacity: o, ...add(true) })); sp.position.set(x, y, z); sp.scale.set(s, s * 0.6, 1); scene.add(sp); return sp; };
-  const cone = (color, x, y, z, r, h, o) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 20, 1, true), new THREE.MeshBasicMaterial({ map: beam(), color, opacity: o, side: THREE.DoubleSide, ...add(true) })); c.position.set(x, y, z); scene.add(c); return c; };
+  const cone = (color, x, y, z, r, h, o) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 20, 1, true), new THREE.MeshBasicMaterial({ map: beam(), color, opacity: o, side: THREE.DoubleSide, forceSinglePass: true, ...add(true) })); c.position.set(x, y, z); scene.add(c); return c; };
   // ── 문 위 비상등: 빛나는 비상구 표지 + 문·바닥에 번지는 희미한 초록 빛 (실제 광원 대신 가산 합성 판 2장으로 흉내)
   const exitCv = document.createElement('canvas'); exitCv.width = 256; exitCv.height = 96;
   {
@@ -295,9 +304,10 @@ export function createOffice(canvas) {
     exitMg.add(new THREE.PlaneGeometry(1.4, 2.75), washM, M(cx, 1.3, -3.9));                         // 문·문틀에 번지는 빛 (위가 밝다)
     exitMg.add(new THREE.PlaneGeometry(1.3, 1.1), washM, M(cx, 0.008, -3.4, -Math.PI / 2));        // 문 앞 바닥 (벽 쪽이 밝다)
   }
-  exitMg.build(scene);
+  const exitMeshes = exitMg.build(scene);
   const lampGlow = glow(0xd8f0e6, 0, 2.86, -1, 2.4, 0.3), lampCone = cone(0xcfe8dc, 0, 1.5, -1, 1.7, 2.9, 0.022);
-  for (const cx of [-3, 3]) { glow(0x9fe8cf, cx, 2.68, -14, 1.4, 0.18); cone(0x9fe8cf, cx, 1.35, -14, 1.0, 2.75, 0.014); }
+  const hallFx = { L: [], R: [] };   // 복도 전용 빛 번짐·빛 기둥 (쪽마다)
+  for (const [k, cx] of [['L', -3], ['R', 3]]) hallFx[k].push(glow(0x9fe8cf, cx, 2.68, -14, 1.4, 0.18), cone(0x9fe8cf, cx, 1.35, -14, 1.0, 2.75, 0.014));
 
   // ── 떠다니는 먼지
   const dustN = 260, dp = new Float32Array(dustN * 3);
@@ -343,6 +353,8 @@ export function createOffice(canvas) {
   };
   const monitor = new THREE.Mesh(new RoundedBoxGeometry(1.2, 0.9, 0.22, 2, 0.05), crtM);
   monitor.position.set(-0.7, 1.24, -3.56); monitor.userData.tag = 'monitor'; scene.add(monitor);
+  const pickM = new THREE.MeshBasicMaterial({ visible: false });   // 클릭 판정용(그리지 않음): 케이스 모양은 tvBack에 합쳐 그린다
+  tvBack.add(monitor.geometry, crtM, M(-0.7, 1.24, -3.56)); monitor.material = pickM;
   crtBack(1.1, 0.82, -0.7, 1.23, -3.67, 0.3);
   const screenCv = document.createElement('canvas'); screenCv.width = 512; screenCv.height = 360;
   const screenTex = new THREE.CanvasTexture(screenCv); screenTex.colorSpace = THREE.SRGBColorSpace;
@@ -351,8 +363,9 @@ export function createOffice(canvas) {
   const screenGlow = glow(0x00e676, -0.7, 1.25, -3.3, 1.9, 0.12);
   const camMon = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.5, 0.2, 2, 0.04), crtM);
   camMon.position.set(-1.62, 1.03, -3.47); camMon.userData.tag = 'cctv'; scene.add(camMon);
+  tvBack.add(camMon.geometry, crtM, M(-1.62, 1.03, -3.47)); camMon.material = pickM;
   crtBack(0.56, 0.46, -1.62, 1.025, -3.57, 0.28);
-  tvBack.build(scene);
+  const tvMeshes = tvBack.build(scene);
   // 작은 CRT: 복도 CCTV 실시간 화면. 복도 카메라를 작은 렌더 타깃(160×120)에 가끔(초당 약 10회) 찍어 녹색 야간 영상으로 보여 준다. 좌·우 카메라 교대.
   const camRT = new THREE.WebGLRenderTarget(160, 120);
   const feedCam = new THREE.PerspectiveCamera(70, 4 / 3, 0.1, 60);
@@ -392,16 +405,17 @@ export function createOffice(canvas) {
   // 사물함 앞면 장식(문 틈은 몸체에 남고, 나머지는 문에 붙어 있으므로 철문이 벌컥 열릴 때 함께 숨긴다)
   const lockerFront = new THREE.Group(); scene.add(lockerFront);
   {
-    const fz = -3.443, L = LOCKER_X, lf = new Merger();
-    const fb = (w, h, d, x, y, z, m, rx = 0) => lf.add(boxGeo(w, h, d, 0), m, M(x, y, z, rx));
+    const fz = -3.443, L = LOCKER_X, lf = new Merger(), lfM = metalM.clone(); lfM.vertexColors = true;   // 앞면 장식은 재질 하나(정점 색)로 묶는다
+    const T_METAL = 0xffffff, T_BRASS = 0xc9a04a, T_PAPER = 0xe8dfc4, T_PLASTIC = 0x202020;
+    const fb = (w, h, d, x, y, z, c, rx = 0) => lf.add(tint(boxGeo(w, h, d, 0), c), lfM, M(x, y, z, rx));
     for (const [x, y, w, h] of [[L - 0.375, 1, 0.006, 1.94], [L + 0.375, 1, 0.006, 1.94], [L, 1.97, 0.76, 0.006], [L, 0.03, 0.76, 0.006]]) box(w, h, 0.004, x, y, fz, plasticM, 0); // 문 틈
-    for (let i = 0; i < 6; i++) { fb(0.4, 0.012, 0.03, L, 1.9 - i * 0.025, fz + 0.006, metalM, 0.6); fb(0.4, 0.012, 0.03, L, 0.36 - i * 0.025, fz + 0.006, metalM, 0.6); } // 위·아래 환기구
-    fb(0.03, 0.15, 0.03, L + 0.29, 1.02, fz + 0.012, metalM);                             // 손잡이
-    fb(0.05, 0.07, 0.008, L + 0.29, 1.15, fz + 0.004, brassM);                            // 자물쇠 고리판
-    fb(0.08, 0.035, 0.004, L, 1.95, fz + 0.003, paperM);                                   // 번호표
+    for (let i = 0; i < 6; i++) { fb(0.4, 0.012, 0.03, L, 1.9 - i * 0.025, fz + 0.006, T_METAL, 0.6); fb(0.4, 0.012, 0.03, L, 0.36 - i * 0.025, fz + 0.006, T_METAL, 0.6); } // 위·아래 환기구
+    fb(0.03, 0.15, 0.03, L + 0.29, 1.02, fz + 0.012, T_METAL);                             // 손잡이
+    fb(0.05, 0.07, 0.008, L + 0.29, 1.15, fz + 0.004, T_BRASS);                            // 자물쇠 고리판
+    fb(0.08, 0.035, 0.004, L, 1.95, fz + 0.003, T_PAPER);                                   // 번호표
     for (const hy of [0.3, 1.0, 1.7]) st.add(new THREE.CylinderGeometry(0.01, 0.01, 0.08, 6), metalM, M(L - 0.395, hy, fz));
-    for (let i = 0; i < 6; i++) lf.add(boxGeo(0.4, 0.014, 0.012, 0), plasticM, M(L, 1.82 - i * 0.04, -3.44));
-    lf.add(boxGeo(0.035, 0.16, 0.035, 0), brassM, M(L - 0.25, 1.0, -3.43));
+    for (let i = 0; i < 6; i++) fb(0.4, 0.014, 0.012, L, 1.82 - i * 0.04, -3.44, T_PLASTIC);
+    fb(0.035, 0.16, 0.035, L - 0.25, 1.0, -3.43, T_BRASS);
     lf.build(lockerFront);
   }
   const lockerDoor = new THREE.Group(); lockerDoor.position.set(LOCKER_X - 0.39, 1, -3.44); lockerDoor.visible = false; scene.add(lockerDoor);
@@ -434,6 +448,12 @@ export function createOffice(canvas) {
   // ── 퉁퉁퉁사후르
   const { group: monster, head, setIR, setArms } = createMonster(T);
   monster.visible = false; scene.add(monster);
+  // Draw Call 줄이기: 가려서 안 보이는 물체는 아예 그리지 않는다
+  //  · 복도 전용(콘크리트·타일·복도 형광관·복도 빛 번짐): 사무실에서 두 문이 닫혀 있으면 벽에 가려 안 보인다
+  //  · 사무실 전용(TV·시계·사물함·형광등 빛·먼지·비상구 표지): CCTV·문구멍·작은 TV 화면(복도)에서는 안 보인다
+  const hallOnly = [...staticMeshes.filter((m) => m.material === concM || m.material === tileM || m.material === corrTubeM), ...hallFx.L, ...hallFx.R];
+  const roomOnly = [clockFace, clockGlass, lampGlow, lampCone, ...tvMeshes, screen, screenGlow, camScreen, camLabel, locker, lockerFront, dust, ...exitMeshes];
+  const hideWhile = (objs, fn) => { const v = objs.map((o) => o.visible); for (const o of objs) o.visible = false; fn(); objs.forEach((o, i) => { o.visible = v[i]; }); };
 
   // ── 상태
   let titleView = false, stage = 0, hiding = false, jumping = false, jumpT = 0, t = 0;
@@ -685,7 +705,7 @@ export function createOffice(canvas) {
     const lc = corridorLamp.color.getHex(), lp = corridorLamp.position.clone(), li = corridorLamp.intensity, amb = ambient.intensity;
     corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[feedSide], 2.55, -14); corridorLamp.intensity = 5; ambient.intensity = 0.35;
     setIR(true); camScreen.visible = camLabel.visible = false;
-    setDetail(true, false); renderer.setRenderTarget(camRT); renderer.render(scene, feedCam);
+    setDetail(true, false); hideWhile(roomOnly, () => { renderer.setRenderTarget(camRT); renderer.render(scene, feedCam); });
     setIR(false); camScreen.visible = camLabel.visible = true;
     corridorLamp.color.setHex(lc); corridorLamp.position.copy(lp); corridorLamp.intensity = li; ambient.intensity = amb;
   }
@@ -741,8 +761,7 @@ export function createOffice(canvas) {
       yaw += (tyaw - yaw) * Math.min(1, dt * 6); pitch += (tpitch - pitch) * Math.min(1, dt * 6);
       if (jumping) jumpT += dt;
       if ((feedSwapT += dt) > 5) { feedSwapT = 0; feedSide = feedSide === 'L' ? 'R' : 'L'; drawCamLabel(); } // CCTV 모니터: 5초마다 좌·우 카메라 교대
-      hourHand.rotation.z = -((clockMin / 720) % 1) * Math.PI * 2; minHand.rotation.z = -((clockMin / 60) % 1) * Math.PI * 2;
-      const sTick = Math.floor(t), sf = Math.min(1, (t - sTick) * 12); secHand.rotation.z = -((sTick + sf * sf) % 60) / 60 * Math.PI * 2;
+      { const sTick = Math.floor(t), key = sTick * 100000 + Math.floor(clockMin * 6); if (key !== faceKey) { faceKey = key; drawFace(clockMin, sTick); } }
       dust.rotation.y = Math.sin(t * 0.03) * 0.15; dust.position.y = Math.sin(t * 0.11) * 0.08;
       // 사물함 철문: 'locker' 단계에서 벌컥(빠르게) 열린다
       const lockOpen = hiding && monPhase === 'locker' || jumpLocker;
@@ -761,8 +780,13 @@ export function createOffice(canvas) {
       const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && !peep && monPos >= 3 ? 1 : 0; u.peep.value = peep ? 1 : 0;
       if (!cctv && !peep && !hiding && !jumping && now - feedT > (fpsCap > 30 ? 85 : 160)) { feedT = now; renderFeed(); }
       camScreen.material.uniforms.time.value = t;
-      setDetail(!!(cctv || peep), monster.visible && !cctv && !peep);   // 복도를 볼 땐 사무실 소품을, 괴물이 사무실에 보이면 복도 디테일을 빼서 삼각형 상한을 맞춘다
-      renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null);
+      const hallView = !!(cctv || peep), doorsOpen = doors.L.angle > 0.01 || doors.R.angle > 0.01;
+      const monInHall = monster.visible && !jumping && monster.position.z < -3.95;   // 복도(문 밖)에 있는 괴물
+      setDetail(hallView, !hallView && (monster.visible || !doorsOpen));   // (room 빼기, hall 빼기)   // 복도를 볼 땐 사무실 소품을, 괴물이 사무실에 보이거나 문이 닫혀 있으면 복도 디테일을 뺀다
+      const shut = (k) => doors[k].angle <= 0.01;   // 닫힌 쪽 복도의 빛 번짐은 문에 가려 안 보인다
+      const hidden = hallView ? [...roomOnly, ...hallFx[cctv === 'L' || peep === 'L' ? 'R' : 'L']] : !doorsOpen ? (monInHall ? [...hallOnly, monster] : hallOnly)
+        : [...(shut('L') ? hallFx.L : []), ...(shut('R') ? hallFx.R : [])];
+      hideWhile(hidden, () => { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); });
       renderer.render(titleView ? postScene : gradeScene, postCam);
     },
   };

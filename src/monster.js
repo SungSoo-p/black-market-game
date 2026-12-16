@@ -2,7 +2,7 @@
 // 찡그린 눈썹·튀어나온 눈·비명 지르는 입·가는 팔다리·앞으로 뻗은 큰 손. 기본 도형만 사용, 재질별로 합쳐 Draw Call 최소화.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { Merger, M, limbMatrix } from './mesh-util.js';
+import { Merger, M, limbMatrix, tint } from './mesh-util.js';
 import { radial } from './textures.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -13,13 +13,11 @@ export function createMonster(T) {
   // 그을린 나무: 색·요철·거칠기 지도를 따로 쓴다(숯 조각은 은빛 광택, 균열 속은 깊고 거칠다)
   const bodyM = std({ map: T.skin.map, bumpMap: T.skin.bump, bumpScale: 3, roughnessMap: T.skin.rough, roughness: 1, emissive: 0x1e0803 });
   const limbM = std({ map: T.bark.map, bumpMap: T.bark.bump, bumpScale: 2.5, roughnessMap: T.bark.rough, roughness: 1, emissive: 0x160502 });
-  const lipM = std({ color: 0x1a0605, bumpMap: T.bark.bump, bumpScale: 1.5, roughness: 0.55, emissive: 0x0d0201 });
-  const eyeM = new THREE.MeshBasicMaterial({ color: 0xff1408 });                // 어둠 속에서도 빛나는 빨간 눈
-  const pupilM = new THREE.MeshBasicMaterial({ color: 0x050302 });
-  const hiM = new THREE.MeshBasicMaterial({ color: 0xff8a70 });
-  const mouthM = new THREE.MeshBasicMaterial({ color: 0x1c0202 });
-  const tongueM = std({ color: 0x3a0707, roughness: 0.22 });   // 젖은 혀
-  const teethM = std({ color: 0x8a7a50, bumpMap: T.bark.bump, bumpScale: 1, roughness: 0.4, emissive: 0x0e0c06 }); // 누렇게 쪼개진 나무 이빨
+  // 눈·눈동자·하이라이트·입속(빛을 받지 않는 색)은 정점 색 재질 하나, 입술·혀·이빨(젖은 광택)도 하나로 합쳐 Draw Call을 줄인다
+  const glowM = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const wetM = std({ vertexColors: true, bumpMap: T.bark.bump, bumpScale: 1.2, roughness: 0.4, emissive: 0x0d0201 });
+  const C = (geo, hex) => tint(geo.index ? geo.toNonIndexed() : geo, hex);
+  const eyeM = glowM, pupilM = glowM, hiM = glowM, mouthM = glowM, tongueM = wetM, lipM = wetM, teethM = wetM;
 
   const group = new THREE.Group(), head = new THREE.Group();
   head.position.y = HIP; group.add(head);
@@ -62,10 +60,10 @@ export function createMonster(T) {
   // 튀어나온 눈 + 붉은 눈가 + 작은 눈동자 + 반사광
   for (const s of [-1, 1]) {
     const x = s * 0.105;
-    up.add(sphere(0.066, 10, 6), eyeM, h(x, 1.855, 0.19, 0, 0, 0, 1, 0.85, 0.78));
-    up.add(new THREE.TorusGeometry(0.07, 0.02, 4, 12), mouthM, h(x, 1.855, 0.21, 0, 0, 0, 1, 0.85, 1));
-    up.add(sphere(0.026, 8, 6), pupilM, h(x - s * 0.004, 1.85, 0.245, 0, 0, 0, 0.55, 1.3, 0.5));
-    up.add(sphere(0.007, 6, 4), hiM, h(x - s * 0.004 + 0.012, 1.864, 0.255));
+    up.add(C(sphere(0.066, 10, 6), 0xff1408), eyeM, h(x, 1.855, 0.19, 0, 0, 0, 1, 0.85, 0.78));
+    up.add(C(new THREE.TorusGeometry(0.07, 0.02, 4, 12), 0x1c0202), mouthM, h(x, 1.855, 0.21, 0, 0, 0, 1, 0.85, 1));
+    up.add(C(sphere(0.026, 8, 6), 0x050302), pupilM, h(x - s * 0.004, 1.85, 0.245, 0, 0, 0, 0.55, 1.3, 0.5));
+    up.add(C(sphere(0.007, 6, 4), 0xff8a70), hiM, h(x - s * 0.004 + 0.012, 1.864, 0.255));
   }
 
   // 코
@@ -73,17 +71,17 @@ export function createMonster(T) {
   up.add(sphere(0.046, 8, 6), limbM, h(0, 1.668, 0.24, 0, 0, 0, 1.2, 0.9, 0.9));
 
   // 비명 지르는 입: 어두운 입속 + 혀 + 입술 + 위·아래 이빨
-  up.add(sphere(0.1, 10, 6), mouthM, h(0, 1.5, 0.2, 0, 0, 0, 1.15, 1.05, 0.45));
-  up.add(sphere(0.05, 8, 5), tongueM, h(0, 1.43, 0.215, 0, 0, 0, 1.3, 0.45, 0.8));
-  up.add(new THREE.TorusGeometry(0.105, 0.024, 5, 14), lipM, h(0, 1.5, 0.222, 0, 0, 0, 1.15, 1.05, 1));
+  up.add(C(sphere(0.1, 10, 6), 0x1c0202), mouthM, h(0, 1.5, 0.2, 0, 0, 0, 1.15, 1.05, 0.45));
+  up.add(C(sphere(0.05, 8, 5), 0x3a0707), tongueM, h(0, 1.43, 0.215, 0, 0, 0, 1.3, 0.45, 0.8));
+  up.add(C(new THREE.TorusGeometry(0.105, 0.024, 5, 14), 0x1a0605), lipM, h(0, 1.5, 0.222, 0, 0, 0, 1.15, 1.05, 1));
   // 이빨: 길이·기울기가 제각각인 쪼개진 나무 조각
   const tw = [0.9, 1.25, 0.8, 1.1, 1.35, 0.85], tr = [0.15, -0.1, 0.22, -0.18, 0.08, -0.25];
-  for (let i = 0; i < 6; i++) { const x = -0.075 + i * 0.03, ht = 0.038 * tw[i]; up.add(new THREE.BoxGeometry(0.024, ht, 0.02), teethM, h(x, 1.597 - ht / 2, 0.238 - x * x * 2.5, 0, 0, tr[i])); }
-  for (let i = 0; i < 5; i++) { const x = -0.06 + i * 0.03, ht = 0.032 * tw[5 - i]; up.add(new THREE.BoxGeometry(0.024, ht, 0.02), teethM, h(x, 1.409 + ht / 2, 0.236 - x * x * 2.5, 0, 0, tr[i + 1])); }
+  for (let i = 0; i < 6; i++) { const x = -0.075 + i * 0.03, ht = 0.038 * tw[i]; up.add(C(new THREE.BoxGeometry(0.024, ht, 0.02), 0x8a7a50), teethM, h(x, 1.597 - ht / 2, 0.238 - x * x * 2.5, 0, 0, tr[i])); }
+  for (let i = 0; i < 5; i++) { const x = -0.06 + i * 0.03, ht = 0.032 * tw[5 - i]; up.add(C(new THREE.BoxGeometry(0.024, ht, 0.02), 0x8a7a50), teethM, h(x, 1.409 + ht / 2, 0.236 - x * x * 2.5, 0, 0, tr[i + 1])); }
 
   // 팔: 어깨를 축으로 따로 움직이는 두 팔(걸을 때 앞뒤로 흔든다). +x 팔은 나무 방망이를 쥐고, -x 팔은 빈손.
   // 팔 좌표: 어깨가 원점, 아래(-y)로 늘어진다. rotation.x가 음수면 앞(+z)으로 든다.
-  const batM = std({ color: 0x8a6440, bumpMap: T.bark.bump, bumpScale: 1.2, roughnessMap: T.bark.rough, roughness: 1, emissive: 0x120804 }); // 손때 묻은 낡은 방망이
+  const batM = limbM; // 방망이도 팔과 같은 그을린 나무 재질(쥔 손과 한 메시로 그린다). 손때 묻은 낡은 방망이
   const arms = {}, grip = new THREE.Group();
   for (const s of [1, -1]) {
     const pivot = new THREE.Group(); pivot.position.set(s * 0.27, 1.45 - HIP, 0.02); head.add(pivot);
@@ -95,8 +93,9 @@ export function createMonster(T) {
     A(new THREE.ConeGeometry(0.014, tw.len, 5, 1), limbM, tw.matrix);                        // 팔에 부러진 잔가지
     if (s === 1) { // 방망이 쥔 주먹
       grip.position.set(wr.x, wr.y - 0.05, wr.z + 0.01); pivot.add(grip);
+      const gm = new Merger();   // 쥔 손 + 방망이를 메시 하나로 (같은 그을린 나무 재질)
       { // 손잡이를 감아쥔 손(grip 기준이라 방망이와 함께 움직인다): 손등은 바깥(+x), 네 손가락은 손잡이를 앞으로 감아 반대편까지 돌아오고 엄지는 반대 방향으로 검지 위를 덮는다
-        const hm = new Merger(), H = (geo, m) => hm.add(geo, limbM, m);
+        const hm = gm, H = (geo, m) => hm.add(geo, limbM, m);
         const hcap = (a, b, r) => { const { len, matrix } = limbMatrix(a, b); H(new THREE.CapsuleGeometry(r, len, 1, 4), matrix); };
         const rAt = (y) => 0.03 + 0.05 * (0.06 - y) / 1.12;                                   // 그 높이의 손잡이 반지름
         const around = (y, deg, out) => { const t = deg * Math.PI / 180, R = rAt(y) + out; return V(R * Math.cos(t), y, R * Math.sin(t)); };
@@ -110,9 +109,8 @@ export function createMonster(T) {
         });
         const tp = [V(0.055, 0.0, -0.045), around(0.03, -85, 0.016), around(0.03, -150, 0.015)];   // 엄지: 손바닥 뒤쪽에서 반대로 감아 검지 위를 누른다
         hcap(tp[0], tp[1], 0.017); hcap(tp[1], tp[2], 0.015);
-        hm.build(grip);
       }
-      const bm = new Merger();                                                                   // 방망이: 손잡이(위)→굵은 끝(아래)
+      const bm = gm;                                                                   // 방망이: 손잡이(위)→굵은 끝(아래)
       bm.add(new THREE.CylinderGeometry(0.03, 0.08, 1.12, 8, 1), batM, M(0, -0.5, 0));
       bm.add(new THREE.CylinderGeometry(0.044, 0.044, 0.025, 8), batM, M(0, 0.07, 0));          // 손잡이 끝 마개
       bm.add(sphere(0.08, 8, 4), batM, M(0, -1.06, 0, 0, 0, 0, 1, 0.45, 1));                       // 둥근 끝

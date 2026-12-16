@@ -29,12 +29,21 @@ export function limbMatrix(a, b) {
 
 // tag: 'room'(사무실 안 디테일) · 'core' · 'hall'(복도 디테일). 재질별로 room→core→hall 순서로 이어 붙이고
 // mesh.userData.r = [room 끝, core 끝, 전체] (정점 수)를 남긴다. setDrawRange로 앞뒤 디테일을 Draw Call 추가 없이 끈다.
+// 정점 색을 칠한다: 작은 부품 여러 재질을 vertexColors 재질 하나로 합쳐 Draw Call을 줄일 때 쓴다
+export function tint(geo, hex) {
+  const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 3)); return geo;
+}
+
 export class Merger {
   constructor() { this.parts = new Map(); this.tag = 'core'; }
   add(geo, mat, matrix) {
     let g = geo.index ? geo.toNonIndexed() : geo.clone();
     if (matrix) g.applyMatrix4(matrix);
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k);
+    if (mat.vertexColors && !g.attributes.color) tint(g, 0xffffff);   // 정점 색 재질: 색이 없는 조각은 흰색(재질 색 그대로)
+    if (!mat.vertexColors && g.attributes.color) g.deleteAttribute('color');
     if (!this.parts.has(mat)) this.parts.set(mat, []);
     this.parts.get(mat).push([g, this.tag]);
     return this;
