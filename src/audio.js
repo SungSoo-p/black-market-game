@@ -243,15 +243,26 @@ export const step = guard((v = 1) => {   // 무거운 발걸음 한 번: 뒤꿈�
   N(t2 + 0.02, rnd(0.08, 0.14), 0.07 * k, { f: Math.min(lp * 1.4, 2500), q: 0.8, a: 0.02, wet: w });
   if (Math.random() < 0.2 * v) O('sawtooth', rnd(200, 260), 0.05, 0.25, 0.012 * k, { to: rnd(150, 190), bp: 700, q: 14, wet: w });   // 가끔 바닥 삐걱
 });
-export const knock = guard(() => {   // 나무 문을 주먹으로 쿵쿵쿵: 묵직한 저음 + 문판 울림 + 손마디 딱
-  const gap = rnd(0.17, 0.22), times = Math.random() < 0.3 ? [0, gap, gap * 2.3] : [0, gap, gap * 2];
+let roomIn = null;
+function doorBus(side) {   // 문 위치(좌/우)로 소리를 기울이고, 큰 잔향 대신 작은 방 울림을 섞는다(헤드폰에서 문 쪽에서 들리게)
+  if (!roomIn) { const c = A.createConvolver(); c.buffer = ir(0.5, 4); roomIn = A.createGain(); roomIn.gain.value = 0.35; roomIn.connect(c).connect(fxOut); }
+  const g = A.createGain(), pan = A.createStereoPanner ? A.createStereoPanner() : null;
+  if (pan) { pan.pan.value = side === 'L' ? -0.65 : side === 'R' ? 0.65 : 0; g.connect(pan).connect(fxOut); pan.connect(roomIn); }
+  else { g.connect(fxOut); g.connect(roomIn); }
+  return g;
+}
+// 속 빈 나무 문의 고유 진동(주파수, 길이, 세기): 손마디가 치면 문판 전체가 짧게 '퉁' 울린다
+const DOOR_MODES = [[86, 0.2, 0.85], [138, 0.15, 0.6], [201, 0.11, 0.48], [297, 0.08, 0.34], [452, 0.055, 0.22], [668, 0.035, 0.13], [1010, 0.022, 0.07]];
+export const knock = guard((side) => {   // 진짜 노크: 손마디 '똑' + 문판 '퉁' 울림 + 문틀 걸쇠 미세한 떨림, 문 쪽 방향에서
+  const d = doorBus(side), gap = rnd(0.15, 0.2);
+  const times = Math.random() < 0.3 ? [0, gap, gap * 2, gap * 3.4] : [0, gap * 0.95, gap * 2];
   times.forEach((t, i) => {
-    const v = (i === times.length - 1 ? 1 : rnd(0.75, 0.9)) * rnd(0.9, 1);
-    O('sine', rnd(115, 130), t, 0.16, 0.9 * v, { to: 70, glide: 0.12, wet: 0.35 });          // 문짝 전체가 울리는 둔탁한 쿵
-    N(t, 0.1, 0.55 * v, { f: rnd(260, 320), q: 3, wet: 0.35 });                             // 속 빈 나무판 울림
-    N(t, 0.05, 0.3 * v, { f: rnd(700, 850), q: 4, wet: 0.3 });                              // 문판 중음
-    N(t, 0.012, 0.25 * v, { type: 'highpass', f: 1800, wet: 0.2 });                        // 손마디가 닿는 딱
-    O('triangle', rnd(180, 200), t, 0.08, 0.2 * v, { to: 140, wet: 0.35 });
+    const v = (i === times.length - 1 ? 1 : rnd(0.72, 0.88)) * rnd(0.9, 1), p = rnd(0.97, 1.03), hard = rnd(0.8, 1.2);
+    DOOR_MODES.forEach(([f, dur, vol]) => O('sine', f * p, t, dur * rnd(0.9, 1.1), vol * v, { a: 0.0015, dest: d }));
+    N(t, 0.012, 0.45 * v * hard, { type: 'highpass', f: 2200, dest: d });              // 손마디가 닿는 '똑'
+    N(t, 0.035, 0.5 * v, { brown: true, type: 'lowpass', f: 900, dest: d });           // 둔탁한 충격
+    N(t + 0.002, 0.05, 0.2 * v, { f: 1500 * p, q: 3, dest: d });                       // 문판 표면 울림
+    if (Math.random() < 0.5) N(t + 0.008, 0.035, 0.06 * v, { f: 3200, q: 6, dest: d }); // 문틀 속 걸쇠가 미세하게 떨림
   });
 });
 export const rattle = guard(() => {   // 문고리 덜컥덜컥: 문짝이 문틀에 쿵 + 걸쇠가 받이쇠를 치는 철컥 + 손잡이 유격 딸깍
