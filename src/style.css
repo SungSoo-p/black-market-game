@@ -275,3 +275,9 @@ body.off #poweroff{display:flex;animation:poin .3s .55s both}
 #warnbar{top:60px}
 
 .wide{width:100%;margin-top:8px;padding:10px}
+/* 고DPI(배율 125~150%) 화면에서 캔버스 픽셀 크기가 레이아웃 높이를 밀어 올려 화면이 잘리던 문제 방지 */
+#trade{grid-template-rows:58px minmax(0,1fr) 158px}
+#center,#side,#list{min-height:0}
+#chart{flex:1 1 0;height:0;min-height:0}
+*{scrollbar-width:thin;scrollbar-color:#2a343c #07090b}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-track{background:#07090b}::-webkit-scrollbar-thumb{background:#2a343c}
