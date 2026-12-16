@@ -233,8 +233,8 @@ export const drag = guard(() => {
   s.connect(f).connect(g).connect(sfx(0.4)); s.start(t); s.stop(tt + 0.3);
   wood(0.9, 0.4, 0.7, { wet: 0.4 }); wood(2.0, 0.35, 0.75, { wet: 0.4 });
 });
-export const step = guard((v = 1) => {   // 무거운 발걸음 한 번: 뒤꿈치 쿵 + 굽 딱 → 앞꿈치 → 바닥 쓸림. 멀수록(v 작을수록) 먹먹하고 울림이 큼
-  const k = 0.2 + 0.8 * v, w = 0.65 - 0.3 * v, lp = 350 + 1500 * v, p = rnd(0.9, 1.1), t2 = rnd(0.07, 0.11);
+export const step = guard((v = 1) => {   // 무거운 발걸음 한 번(세게, ×1.8): 뒤꿈치 쿵 + 굽 딱 → 앞꿈치 → 바닥 쓸림. 멀수록(v 작을수록) 먹먹하고 울림이 큼
+  const k = (0.2 + 0.8 * v) * 1.8, w = 0.65 - 0.3 * v, lp = 350 + 1500 * v, p = rnd(0.9, 1.1), t2 = rnd(0.07, 0.11);
   O('sine', 95 * p, 0, 0.13, 0.8 * k, { to: 50, glide: 0.1, wet: w });
   N(0, 0.07, 0.5 * k, { brown: true, type: 'lowpass', f: lp * 0.6, wet: w });
   N(0.004, 0.03, 0.3 * k, { f: 600 * p, q: 1.5, wet: w });
