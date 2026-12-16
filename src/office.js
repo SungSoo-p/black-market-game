@@ -69,6 +69,10 @@ export function createOffice(canvas) {
   for (const cx of [-3, 3]) { // 문틀
     box(0.08, 2.3, 0.14, cx - 0.44, 1.15, -4.0, frameM, 1); box(0.08, 2.3, 0.14, cx + 0.44, 1.15, -4.0, frameM, 1);
     box(0.96, 0.1, 0.14, cx, 2.25, -4.0, frameM, 1);
+    // 문선(케이싱): 문틀 앞으로 튀어나온 몰딩 + 바닥 문지방
+    box(0.09, 2.38, 0.025, cx - 0.525, 1.19, -3.92, frameM, 1); box(0.09, 2.38, 0.025, cx + 0.525, 1.19, -3.92, frameM, 1);
+    box(1.14, 0.1, 0.025, cx, 2.34, -3.92, frameM, 1); box(1.14, 0.025, 0.03, cx, 2.4, -3.915, frameM, 1);
+    box(0.88, 0.018, 0.16, cx, 0.009, -4.0, brassM, 0);
   }
 
   // ── 창문 (왼쪽 벽): 바깥은 어두운 밤 + 창틀·십자살 + 창턱, 아래 라디에이터
@@ -76,16 +80,35 @@ export function createOffice(canvas) {
   box(0.08, 0.08, 1.46, -3.97, 2.34, -0.8, trimM); box(0.08, 0.08, 1.46, -3.97, 1.16, -0.8, trimM);
   box(0.08, 1.26, 0.08, -3.97, 1.75, -1.49, trimM); box(0.08, 1.26, 0.08, -3.97, 1.75, -0.11, trimM);
   box(0.04, 1.1, 0.04, -3.97, 1.75, -0.8, trimM); box(0.04, 0.04, 1.3, -3.97, 1.75, -0.8, trimM);
-  box(0.2, 0.04, 1.55, -3.9, 1.11, -0.8, trimM);
-  for (let i = 0; i < 12; i++) box(0.1, 0.6, 0.045, -3.87, 0.42, -1.3 + i * 0.09, metalM, 0.6);
+  box(0.2, 0.04, 1.55, -3.9, 1.11, -0.8, trimM); box(0.21, 0.02, 1.57, -3.895, 1.085, -0.8, trimM); // 창턱 + 아래 턱
+  box(0.03, 0.02, 0.07, -3.93, 1.75, -0.8, brassM, 0);                                                // 창 잠금쇠
+  // 블라인드: 위 레일 + 반쯤 내려온 비스듬한 살 + 줄
+  box(0.07, 0.05, 1.36, -3.91, 2.29, -0.8, paperM, 0);
+  for (let i = 0; i < 16; i++) box(0.055, 0.004, 1.3, -3.91, 2.24 - i * 0.034, -0.8 + (i === 15 ? 0.0 : 0), paperM, 0, 0, 0, 0.55 + (i % 3) * 0.04);
+  box(0.06, 0.02, 1.32, -3.91, 1.71, -0.8, paperM, 0);                                                // 맨 아래 무거운 살
+  for (const z of [-1.25, -0.35]) box(0.004, 0.6, 0.004, -3.885, 2.0, z, paperM, 0);                    // 사다리 줄
+  box(0.004, 0.75, 0.004, -3.88, 1.9, -0.13, cableM, 0);                                              // 당김 줄
+  // 라디에이터: 둥근 기둥 12개 + 다리 + 밸브
+  for (let i = 0; i < 12; i++) st.add(new THREE.CylinderGeometry(0.032, 0.032, 0.6, 6), metalM, M(-3.87, 0.42, -1.3 + i * 0.09, 0, 0, 0, 1.2, 1, 0.75));
+  for (const z of [-1.3, -0.31]) box(0.06, 0.1, 0.04, -3.87, 0.05, z, metalM, 0.3);
+  st.add(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8), brassM, M(-3.87, 0.73, -0.18, Math.PI / 2));
   cylZ(0.025, 1.12, -3.87, 0.73, -0.8, metalM); cylZ(0.025, 1.12, -3.87, 0.11, -0.8, metalM);
 
   // ── 책상 + 서랍 + 의자 + 소품
   rbox(2.2, 0.05, 0.9, 0.01, -0.9, 0.76, -3.4, trimM);
-  for (const [dx, dz] of [[-1.03, -0.38], [1.03, -0.38], [-1.03, 0.38], [1.03, 0.38]]) box(0.05, 0.74, 0.05, -0.9 + dx, 0.37, -3.4 + dz, metalM, 0.5);
+  box(2.2, 0.012, 0.012, -0.9, 0.745, -2.952, plasticM, 0);                            // 상판 앞 모서리 마감띠
+  box(0.04, 0.74, 0.84, 0.15, 0.37, -3.4, trimM, 1);                                      // 오른쪽: 판재 다리
+  for (const z of [-3.77, -3.03]) box(0.05, 0.012, 0.06, 0.15, 0.006, z, plasticM, 0);   // 수평 조절 발
   box(2.1, 0.45, 0.025, -0.9, 0.5, -3.8, trimM, 1);
-  box(0.45, 0.66, 0.78, -1.72, 0.37, -3.4, trimM, 1);
-  for (const y of [0.58, 0.37, 0.16]) { box(0.4, 0.005, 0.005, -1.72, y + 0.1, -3.008, plasticM, 0); box(0.12, 0.02, 0.02, -1.72, y, -3.0, metalM, 0.2); }
+  box(0.45, 0.7, 0.78, -1.72, 0.39, -3.4, trimM, 1);                                     // 왼쪽: 서랍장
+  box(0.43, 0.04, 0.74, -1.72, 0.02, -3.39, plasticM, 0);                                // 걸레받이(굽)
+  for (const [y, h] of [[0.6, 0.19], [0.39, 0.19], [0.165, 0.22]]) {                       // 서랍 앞판 + 손잡이(막대 + 기둥 2개)
+    box(0.41, h, 0.02, -1.72, y, -3.0, trimM, 1);
+    box(0.13, 0.012, 0.012, -1.72, y + h / 2 - 0.045, -2.97, metalM, 0);
+    for (const dx of [-0.055, 0.055]) box(0.01, 0.01, 0.025, -1.72 + dx, y + h / 2 - 0.045, -2.981, metalM, 0);
+  }
+  box(0.02, 0.02, 0.006, -1.72, 0.665, -2.988, brassM, 0);                                // 맨 위 서랍 열쇠 구멍
+  for (const y of [0.49, 0.285]) box(0.42, 0.012, 0.004, -1.72, y, -2.989, plasticM, 0);   // 서랍 사이 틈
   rbox(0.9, 0.03, 0.28, 0.01, -0.7, 0.8, -3.12, plasticM);                       // 키보드
   st.add(new THREE.SphereGeometry(0.035, 10, 6), plasticM, M(-0.12, 0.795, -3.12, 0, 0, 0, 0.8, 0.45, 1.3)); // 마우스
   st.add(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 12, 1, true), paperM, M(0.05, 0.835, -3.55)); // 머그컵
@@ -93,11 +116,21 @@ export function createOffice(canvas) {
   for (const [x, z, r] of [[-1.3, -2.4, 0.5], [0.4, -2.0, 2.1], [-2.6, -3.2, 1.2], [2.2, -2.7, 0.3], [-0.1, -1.2, 2.8]]) st.add(new THREE.PlaneGeometry(0.21, 0.297), paperM, M(x, 0.004, z, -Math.PI / 2, 0, r));
   // 사무용 의자 (책상 쪽을 향함)
   const chX = -1.55, chZ = -2.3;
-  rbox(0.5, 0.08, 0.48, 0.03, chX, 0.48, chZ, fabricM);
-  rbox(0.48, 0.62, 0.07, 0.03, chX, 0.88, chZ + 0.25, fabricM, -0.12);
-  box(0.04, 0.34, 0.04, chX, 0.28, chZ + 0.24, metalM, 0.5, -0.12);
-  st.add(new THREE.CylinderGeometry(0.025, 0.025, 0.36, 8), metalM, M(chX, 0.27, chZ));
-  for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; box(0.3, 0.03, 0.04, chX + Math.cos(a) * 0.15, 0.06, chZ + Math.sin(a) * 0.15, plasticM, 0, 0, -a); }
+  rbox(0.5, 0.09, 0.48, 0.04, chX, 0.49, chZ, fabricM);                                   // 방석 (두툼하고 둥근 모서리)
+  rbox(0.46, 0.6, 0.08, 0.04, chX, 0.9, chZ + 0.25, fabricM, -0.12);                      // 등받이
+  box(0.06, 0.36, 0.02, chX, 0.6, chZ + 0.3, metalM, 0.5, -0.12);                          // 등받이 지지대
+  box(0.22, 0.05, 0.22, chX, 0.42, chZ, metalM, 0.5);                                      // 틸트 장치
+  st.add(new THREE.CylinderGeometry(0.022, 0.022, 0.3, 8), metalM, M(chX, 0.27, chZ));      // 가스 실린더
+  st.add(new THREE.CylinderGeometry(0.034, 0.04, 0.16, 8), plasticM, M(chX, 0.15, chZ));    // 실린더 덮개
+  for (const s of [-1, 1]) {                                                               // 팔걸이: 기둥 + 패드
+    box(0.03, 0.2, 0.05, chX + s * 0.27, 0.58, chZ + 0.03, plasticM, 0);
+    box(0.06, 0.03, 0.27, chX + s * 0.27, 0.69, chZ + 0.0, plasticM, 0);
+  }
+  for (let i = 0; i < 5; i++) {                                                            // 다섯 발 받침 + 바퀴
+    const a = (i / 5) * Math.PI * 2, ex = chX + Math.cos(a) * 0.3, ez = chZ + Math.sin(a) * 0.3;
+    box(0.3, 0.035, 0.045, chX + Math.cos(a) * 0.15, 0.075, chZ + Math.sin(a) * 0.15, plasticM, 0, 0, -a, Math.sin(a) * 0.08);
+    st.add(new THREE.CylinderGeometry(0.026, 0.026, 0.024, 8), plasticM, M(ex, 0.026, ez, 0, -a, Math.PI / 2));
+  }
   // 벽시계: 검은 플라스틱 케이스 + 누렇게 바랜 문자판(절차적 텍스처) + 볼록 유리 + 움직이는 바늘 3개 (setClock으로 시각을 맞춘다)
   const CK = [-0.7, 2.35];
   st.add(new THREE.CylinderGeometry(0.19, 0.185, 0.05, 40), plasticM, M(CK[0], CK[1], -3.975, Math.PI / 2));   // 케이스 몸통
@@ -136,7 +169,12 @@ export function createOffice(canvas) {
   let clockMin = 0;
   // 서류 캐비닛 (사물함과 오른쪽 문 사이)
   rbox(0.5, 1.3, 0.6, 0.02, 2.05, 0.65, -3.68, metalM);
-  for (const y of [1.08, 0.66, 0.24]) { box(0.44, 0.006, 0.006, 2.05, y + 0.2, -3.378, plasticM, 0); box(0.12, 0.025, 0.025, 2.05, y, -3.37, metalM, 0.2); }
+  for (const y of [1.08, 0.66, 0.24]) {                                                     // 서랍 앞판 + 이름표 + 손잡이
+    box(0.45, 0.39, 0.018, 2.05, y, -3.371, metalM, 0.5);
+    box(0.09, 0.04, 0.006, 2.05, y + 0.12, -3.36, brassM, 0); box(0.07, 0.025, 0.004, 2.05, y + 0.12, -3.357, paperM, 0);
+    box(0.14, 0.022, 0.025, 2.05, y + 0.02, -3.352, metalM, 0.2);
+  }
+  for (const y of [0.45, 0.87, 1.285]) box(0.46, 0.014, 0.004, 2.05, y, -3.361, plasticM, 0); // 서랍 사이 틈
 
   // ── 형광등 (천장): 금속 틀 + 발광관
   box(1.4, 0.07, 0.32, 0, 2.955, -1, metalM, 0.5); box(1.25, 0.03, 0.08, 0, 2.91, -1, tubeM, 0);
@@ -187,8 +225,18 @@ export function createOffice(canvas) {
     const pivot = new THREE.Group(); pivot.position.set(cx - dir * 0.4, 0, -4);
     const dm = new Merger();
     dm.add(boxGeo(0.8, 2.2, 0.05, 0), doorM, M(dir * 0.4, 1.1, 0));
-    dm.add(new THREE.SphereGeometry(0.032, 10, 8), brassM, M(dir * 0.72, 1.02, 0.05));
-    dm.add(boxGeo(0.05, 0.16, 0.012, 0), brassM, M(dir * 0.72, 1.02, 0.03));
+    for (const zs of [1, -1]) {
+      for (const [py, ph] of [[1.645, 0.82], [0.6, 0.945]]) {   // 판넬 테두리 몰딩 (텍스처의 판넬 자리 둘레를 입체로)
+        const pw = 0.61, z = zs * 0.031;
+        dm.add(boxGeo(pw + 0.03, 0.03, 0.012, 0), doorM, M(dir * 0.4, py + ph / 2, z)); dm.add(boxGeo(pw + 0.03, 0.03, 0.012, 0), doorM, M(dir * 0.4, py - ph / 2, z));
+        dm.add(boxGeo(0.03, ph, 0.012, 0), doorM, M(dir * 0.4 - pw / 2, py, z)); dm.add(boxGeo(0.03, ph, 0.012, 0), doorM, M(dir * 0.4 + pw / 2, py, z));
+      }
+      dm.add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 10), brassM, M(dir * 0.72, 1.02, zs * 0.031, Math.PI / 2));   // 손잡이 받침
+      dm.add(boxGeo(0.018, 0.018, 0.05, 0), brassM, M(dir * 0.72, 1.02, zs * 0.05));                                    // 레버 목
+      dm.add(boxGeo(0.12, 0.02, 0.02, 0), brassM, M(dir * 0.67, 1.02, zs * 0.07));                                      // 레버 (문 가운데 쪽으로)
+      dm.add(boxGeo(0.03, 0.06, 0.006, 0), brassM, M(dir * 0.72, 0.9, zs * 0.028));                                     // 열쇠 구멍 판
+    }
+    for (const hy of [0.3, 1.1, 1.9]) dm.add(new THREE.CylinderGeometry(0.011, 0.011, 0.1, 6), brassM, M(dir * 0.005, hy, 0.03)); // 경첩
     dm.build(pivot);
     scene.add(pivot);
     doors[side] = { pivot, dir, angle: 0, target: 0, shake: 0 };
@@ -254,6 +302,15 @@ export function createOffice(canvas) {
   const locker = new THREE.Mesh(new RoundedBoxGeometry(0.8, 2, 0.55, 2, 0.02), metalM);
   locker.position.set(LOCKER_X, 1, -3.72); locker.userData.tag = 'locker'; scene.add(locker);
   // 사물함 철문 (은신 실패 장면 전용): 경첩은 왼쪽 모서리. 평소에는 숨겨 두고(틈은 CSS로 표현) 벌컥 열릴 때만 보인다.
+  {
+    const fz = -3.443, L = LOCKER_X;
+    for (const [x, y, w, h] of [[L - 0.375, 1, 0.006, 1.94], [L + 0.375, 1, 0.006, 1.94], [L, 1.97, 0.76, 0.006], [L, 0.03, 0.76, 0.006]]) box(w, h, 0.004, x, y, fz, plasticM, 0); // 문 틈
+    for (let i = 0; i < 6; i++) { box(0.4, 0.012, 0.03, L, 1.9 - i * 0.025, fz + 0.006, metalM, 0, 0.6); box(0.4, 0.012, 0.03, L, 0.36 - i * 0.025, fz + 0.006, metalM, 0, 0.6); } // 위·아래 환기구
+    box(0.03, 0.15, 0.03, L + 0.29, 1.02, fz + 0.012, metalM, 0.2);                       // 손잡이
+    box(0.05, 0.07, 0.008, L + 0.29, 1.15, fz + 0.004, brassM, 0);                        // 자물쇠 고리판
+    box(0.08, 0.035, 0.004, L, 1.95, fz + 0.003, paperM, 0);                               // 번호표
+    for (const hy of [0.3, 1.0, 1.7]) st.add(new THREE.CylinderGeometry(0.01, 0.01, 0.08, 6), metalM, M(L - 0.395, hy, fz));
+  }
   const lockerDoor = new THREE.Group(); lockerDoor.position.set(LOCKER_X - 0.39, 1, -3.44); lockerDoor.visible = false; scene.add(lockerDoor);
   { const dm = new Merger(); dm.add(boxGeo(0.78, 1.96, 0.025, 0), metalM, M(0.39, 0, 0));
     for (let i = 0; i < 6; i++) dm.add(boxGeo(0.4, 0.014, 0.03, 0), plasticM, M(0.39, 0.82 - i * 0.04, 0));
