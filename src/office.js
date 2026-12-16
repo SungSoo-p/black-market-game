@@ -500,21 +500,35 @@ export function createOffice(canvas) {
 
   // 점프스케어: 달려들며 방망이를 머리 위로 치켜들고(0~0.35초) → 한 번 더 젖혔다가(~0.8초) → 카메라를 향해 내려친다(0.8~0.95초).
   // 빈손은 앞으로 뻗어 붙잡으려 한다. 맞는 순간(0.95초) 시야가 기울며 흔들린다(main.js가 소리·암전).
-  const JUMP_HIT = 1.15;
+  // 방망이로 세 번 내려친다: 첫 타는 머리 위에서 길게, 두·세 번째는 다시 치켜들어 빠르게. 세 번째에 쓰러진다
+  const JUMP_HITS = [1.15, 1.8, 2.45], RE_UP = 0.25;
   function jumpPose() {
     const j = jumpT, ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-    let bat, out;   // 방망이 팔: 머리 옆 대각선 위로 치켜들었다가(out = 바깥으로 벌림) 가운데로 비스듬히 내려친다
-    if (j < 0.35) { const e = ease(j / 0.35); bat = -3.1 * e; out = 0.12 + 0.5 * e; }
-    else if (j < 0.8) { bat = -3.1 - 0.3 * ease((j - 0.35) / 0.45); out = 0.62; }
-    else { const e = Math.min(1, (j - 0.8) / (JUMP_HIT - 0.8)), e2 = e * (0.4 + 0.6 * e); bat = -3.4 + 2.0 * e2; out = 0.62 - (jumpLocker ? 1.7 : 1.25) * e; }   // 사물함은 얼굴이 더 가까워 더 안쪽으로 모아야 화면 가운데를 지난다   // 머리 위에서 화면 정면(카메라)으로 내려친다: 바깥→몸 안쪽으로 모이며 가운데를 가른다
-    setArms(bat, -1.35 - Math.sin(j * 9) * 0.08, j < 0.8 ? 0.3 : 0.3 - 0.9 * Math.min(1, (j - 0.8) / (JUMP_HIT - 0.8)), out, 0.18);
+    const inward = jumpLocker ? 1.7 : 1.25;   // 사물함은 얼굴이 더 가까워 더 안쪽으로 모아야 화면 가운데를 지난다
+    const down = (e) => { const e2 = e * (0.4 + 0.6 * e); return [-3.4 + 2.0 * e2, 0.62 - inward * e, 0.3 - 0.9 * e]; }; // 머리 위 → 화면 정면 가운데로
+    let bat, out, g;
+    if (j < 0.35) { const e = ease(j / 0.35); bat = -3.1 * e; out = 0.12 + 0.5 * e; g = 0.3; }
+    else if (j < 0.8) { bat = -3.1 - 0.3 * ease((j - 0.35) / 0.45); out = 0.62; g = 0.3; }
+    else if (j < JUMP_HITS[0]) [bat, out, g] = down((j - 0.8) / (JUMP_HITS[0] - 0.8));
+    else {
+      let i = 0; while (i < JUMP_HITS.length - 1 && j >= JUMP_HITS[i + 1]) i++;
+      const h = JUMP_HITS[i], next = JUMP_HITS[i + 1], d = j - h;
+      if (next === undefined) [bat, out, g] = down(1);                 // 세 번째 뒤: 내려친 채로 멈춘다
+      else if (d < RE_UP) { const e = ease(d / RE_UP), [b0, o0, g0] = down(1); bat = b0 + (-3.4 - b0) * e; out = o0 + (0.62 - o0) * e; g = g0 + (0.3 - g0) * e; } // 다시 치켜든다
+      else [bat, out, g] = down((d - RE_UP) / (next - h - RE_UP));
+    }
+    setArms(bat, -1.35 - Math.sin(j * 9) * 0.08, g, out, 0.18);
     head.rotation.x = j < 0.8 ? -0.12 : 0.15;   // 치켜들 때 고개를 젖히고, 내려칠 때 숙인다
   }
-  function hitJolt() {
-    if (jumpT < JUMP_HIT) return;
-    const d = jumpT - JUMP_HIT, k = Math.exp(-d * 5);
-    camera.rotateZ(0.32 * (1 - Math.exp(-d * 30)) * (0.6 + 0.4 * k) + Math.sin(d * 40) * 0.05 * k);   // 맞아서 고개가 꺾인다
-    camera.rotateX(-0.18 * (1 - Math.exp(-d * 20)));
+  function hitJolt() {   // 맞을 때마다 고개가 꺾이고 조금씩 더 기울며 주저앉는다
+    let rz = 0, rx = 0;
+    JUMP_HITS.forEach((h, n) => {
+      if (jumpT < h) return;
+      const d = jumpT - h, k = Math.exp(-d * 6), w = n === JUMP_HITS.length - 1 ? 0.18 : 0.08;
+      rz += (n % 2 ? -1 : 1) * 0.06 * k + w * (1 - Math.exp(-d * 30)) + Math.sin(d * 40) * 0.05 * k;
+      rx -= 0.07 * (1 - Math.exp(-d * 20));
+    });
+    if (rz) { camera.rotateZ(rz); camera.rotateX(rx); }
   }
   function updateCamera() {
     if (jumping) jumpPose();
@@ -699,6 +713,7 @@ export function createOffice(canvas) {
       for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.fast = false; d.pivot.rotation.y = 0; }
       yaw = pitch = tyaw = tpitch = 0;
     },
+    jumpHits: JUMP_HITS,
     debug() { return { jumping, hiding, monsterVisible: monster.visible, monPos, doors: Object.fromEntries(Object.entries(doors).map(([k, d]) => [k, +d.angle.toFixed(2)])) }; },
     startJump(fromLocker = false) { jumping = true; jumpT = 0; jumpLocker = fromLocker; monster.scale.set(1, 1, 1); monster.visible = true; hiding = false; },
     pickAt(cx, cy) {
