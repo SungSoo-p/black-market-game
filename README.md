@@ -29,9 +29,11 @@
 
 ## 개발 환경 실행
 
-[Node.js](https://nodejs.org) 18 이상이 필요합니다.
+[Node.js](https://nodejs.org) 18 이상과 [Git](https://git-scm.com)이 필요합니다. 저장소를 클론한 폴더에서 바로 작업합니다.
 
 ```bash
+git clone https://github.com/SungSoo-p/black-market-game.git
+cd black-market-game
 npm install      # 처음 한 번만 실행 (라이브러리 설치)
 npm run dev      # 개발 서버 실행. 주소창에 나온 주소를 열면 되고, 코드를 고치면 바로 반영됩니다
 npm run build    # dist/index.html에 게임 파일 한 개를 만듭니다
@@ -89,8 +91,20 @@ node src/balance.mjs 300 0.5 5      # 5단계, 은신 반응확률 0.5/초
 - **엔딩 3종**: 브라우저(Edge)에서 BAD(은신 없이 방치), NORMAL(은신하며 06:00까지 생존, 목표 미달), GOOD(내부자 제보를 읽고 2배 레버리지로 매매하는 봇이 3판 중 2판에서 목표 달성, 최종 현금 약 4,231만·7,966만 원)을 모두 확인했고, 엔딩 화면과 재시작도 정상입니다. 봇은 제보를 완벽히 읽는 유리한 조건이라 난이도 지표는 아닙니다.
 - **아직 확인하지 못한 것**: 구형 내장 그래픽 PC에서의 30FPS 실측, 실제 소리를 들어서 하는 확인.
 
-## 온라인 플레이
+## 배포 (GitHub Pages)
 
-GitHub Pages로 배포되어 있어 별도 설치 없이 브라우저에서 바로 플레이할 수 있습니다. (`docs/index.html`이 배포 파일이며, `npm run build` 후 `dist/index.html`을 `docs/`로 복사하면 갱신됩니다.)
+GitHub Pages가 `main` 브랜치의 `docs/` 폴더를 서비스합니다(https://sungsoo-p.github.io/black-market-game/). 수정한 내용을 사이트에 올리려면 클론한 폴더에서 다음 순서로 진행합니다.
+
+```bash
+git pull                              # 작업 전에 최신 상태로
+node src/sim.test.mjs                 # 테스트 통과 확인
+npm run build                         # dist/index.html 생성
+cp dist/index.html docs/index.html    # 배포 파일 갱신 (PowerShell: Copy-Item dist/index.html docs/index.html)
+git add -A
+git commit -m "무엇을 바꿨는지"
+git push origin main
+```
+
+푸시하면 1~2분 뒤 GitHub Actions의 "pages build and deployment"가 끝나고 사이트에 반영됩니다(`gh run list`로 확인). 브라우저에 예전 화면이 보이면 `Ctrl+F5`로 새로고침하세요. `dist/`와 `node_modules/`는 `.gitignore`로 저장소에서 제외됩니다.
 
 > 이 게임은 비공식 팬 제작물입니다. "퉁퉁퉁사후르"는 인터넷 밈 캐릭터이며, 이 프로젝트의 3D 모델은 코드로 직접 만든 것입니다.
