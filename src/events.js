@@ -1,6 +1,6 @@
 // 시간 진행 · 뉴스 · 괴물 · 은신 · 엔딩 판정. 순수 로직(DOM 없음).
 import { CFG, NEWS } from './config.js';
-import { createMarket, tickPrices, addShock, listStock, liquidate, totalAssets } from './market.js';
+import { createMarket, tickPrices, addShock, listStock, liquidate, totalAssets, checkLimits } from './market.js';
 
 const H = CFG.HIDE, M = CFG.MON;
 const night = (s) => Math.min(1, s.elapsedTime / CFG.GAME_SECONDS); // 0(00:00)~1(04:00)
@@ -86,7 +86,7 @@ export function advance(s, dt, rnd = Math.random) {
   s.elapsedTime = Math.min(CFG.GAME_SECONDS, s.elapsedTime + dt);
   const t = s.elapsedTime;
 
-  while (s.nextTick <= t) { s.nextTick++; tickPrices(s.market, rnd); }
+  while (s.nextTick <= t) { s.nextTick++; tickPrices(s.market, rnd); for (const f of checkLimits(s.market)) ev.push({ type: 'orderFill', ...f }); }
 
   for (const sym of liquidate(s.market)) ev.push({ type: 'liquidate', sym });
 

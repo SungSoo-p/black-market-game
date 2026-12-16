@@ -1,7 +1,7 @@
 import './style.css';
 import { CFG, STOCKS } from './config.js';
 import { createState, newMon, advance, startHide, hideCooldownLeft, clockText } from './events.js';
-import { maxLevOf, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
+import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
 import * as sfx from './audio.js';
@@ -10,6 +10,7 @@ import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as crtShake, titl
 const $ = (id) => document.getElementById(id);
 const fe = (n) => Math.round(n).toLocaleString('ko-KR');
 const lev = () => Number($('lev').value) || 1;
+let otype = 'market', hoverY = null, ordKey = ''; // 주문 방식 · 차트 십자선 높이 · 주문/체결 목록 갱신 키
 const SIDES = { buy, sell, short: shortOpen, cover: shortCover };
 const LABEL = { buy: '매수(롱)', sell: '매도(롱 청산)', short: '공매도(숏)', cover: '환매(숏 청산)' };
 const TEXT_BEND = 0.13; // 타이틀 글자 휨 정도 (배경 3D는 office.js의 k)
@@ -79,7 +80,7 @@ function buildList() {
   syncLev();
   $('list').innerHTML = STOCKS.map((s) => `
     <div class="stock ${s.special ? 'sp' : ''} ${s.sym === sel ? 'sel' : ''}" data-sym="${s.sym}">
-      <div class="nm"><span>${s.name}</span>${s.risky ? `<span class="tag ${s.special ? 'sp' : ''}">고변동</span>` : ''}</div>
+      <div class="nm"><span>${s.name} <i class="ptag" id="pt-${s.sym}"></i></span>${s.risky ? `<span class="tag ${s.special ? 'sp' : ''}">고변동</span>` : ''}</div>
       <div class="kd">${s.kind}</div>
       <div class="pr"><span id="p-${s.sym}"></span><span id="c-${s.sym}"></span></div></div>`).join('');
   updateList();
@@ -87,7 +88,8 @@ function buildList() {
 function updateList() {
   const m = S.market;
   for (const s of STOCKS) {
-    const p = $('p-' + s.sym), c = $('c-' + s.sym);
+    const p = $('p-' + s.sym), c = $('c-' + s.sym), h = m.holdings[s.sym], pt = $('pt-' + s.sym);
+    pt.textContent = h.qty ? `롱 ${fe(h.qty)}` : h.sq ? `숏 ${fe(h.sq)}` : ''; pt.className = 'ptag ' + (h.qty ? 'long' : h.sq ? 'short' : '');
     if (!m.listed[s.sym]) { p.textContent = '상장 대기'; c.textContent = '02:00'; continue; }
     const pct = (m.prices[s.sym] / m.ref[s.sym] - 1) * 100;
     p.textContent = fe(m.prices[s.sym]);
@@ -117,17 +119,17 @@ function renderTrade(force) {
   const st = STOCKS.find((x) => x.sym === sel), h = m.holdings[sel], listed = m.listed[sel], price = m.prices[sel];
   const pct = (price / m.ref[sel] - 1) * 100, c = pct >= 0 ? 'up' : 'dn';
   $('phead').innerHTML = `<span class="name" style="${st.special ? 'color:#A855F7' : ''}">${st.name}</span>` +
-    `<span class="price ${c}">${listed ? fe(price) : '-'}</span><span class="${c}">${listed ? (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%' : '상장 전'}</span>`;
+    `<span class="price ${c}">${listed ? fe(price) : '-'}</span><span class="${c}">${listed ? (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%' : '상장 전'}</span>` + posBadge(m, sel);
   const pl = (price - avgPrice(m, sel)) * h.qty;
   const sp = shortPnl(m, sel);
   $('holdinfo').innerHTML = '<div>' + (h.sq
     ? `<span style="color:#d9b8ff">숏 ${fe(h.sq)}주</span> · 진입가 ${fe(avgShortPrice(m, sel))} · 손익 ${(sp >= 0 ? '+' : '') + fe(sp)}<br>증거금 ${fe(h.sl)} · <span class="liq">청산가 ${fe(liqPrice(m, sel))}</span> · 숏가능 ${fe(maxShort(m, sel, lev()))}주`
     : `롱 ${fe(h.qty)}주 · 평균가 ${h.qty ? fe(avgPrice(m, sel)) : '-'}${h.debt ? ` · 차입 ${fe(h.debt)} · <span class="liq">청산가 ${fe(liqPrice(m, sel))}</span>` : ''}<br>` +
       `평가손익 ${h.qty ? (pl >= 0 ? '+' : '') + fe(pl) : '-'} · 매수 가능 ${fe(maxBuy(m, sel, lev()))}주 · 숏 가능 ${fe(maxShort(m, sel, lev()))}주`) + '</div>';
-  updateList();
+  updateList(); renderOrders();
   if (force || forceChart || m.tickN !== lastTick) {
     lastTick = m.tickN; forceChart = false;
-    drawChart($('chart'), m.candles[sel], m.cur[sel], !!st.special);
+    redrawChart();
   }
 }
 // 청산 경고: 청산가까지 LIQ_WARN 이내로 다가오면 한 번 경고(로그·소리), 멀어지면 다시 무장
@@ -146,6 +148,36 @@ function checkLiq() {
     } else if (d > CFG.LIQ_WARN * 1.5) liqWarned[st.sym] = false;
   }
 }
+// 현재 포지션 배지: 롱/숏, 수량, 진입가, 실질 배율, 평가손익
+function posBadge(m, sym) {
+  const h = m.holdings[sym], p = m.prices[sym];
+  if (h.qty) {
+    const lv = h.qty * p > h.debt ? (h.cost / (h.cost - h.debt)) : 1, pl = (p - avgPrice(m, sym)) * h.qty;
+    return `<span class="pos long">▲ 롱(매수) 보유 ${fe(h.qty)}주 · 평균 ${fe(avgPrice(m, sym))}${h.debt ? ` · ${lv.toFixed(1)}x` : ''} · <b class="${pl >= 0 ? 'up' : 'dn'}">${pl >= 0 ? '+' : ''}${fe(pl)}</b></span>`;
+  }
+  if (h.sq) {
+    const lv = h.sm / (h.sl / CFG.SHORT_MARGIN || 1), pl = shortPnl(m, sym);
+    return `<span class="pos short">▼ 숏(공매도) ${fe(h.sq)}주 · 진입 ${fe(avgShortPrice(m, sym))}${lv > 1.05 ? ` · ${lv.toFixed(1)}x` : ''} · <b class="${pl >= 0 ? 'up' : 'dn'}">${pl >= 0 ? '+' : ''}${fe(pl)}</b></span>`;
+  }
+  return '<span class="pos none">포지션 없음</span>';
+}
+const SIDE_KO = { buy: '매수(롱)', sell: '매도(롱 청산)', short: '공매도(숏)', cover: '환매(숏 청산)' };
+// 주문·체결 목록: 대기 중 지정가(취소 버튼) + 최근 체결. 바뀐 경우에만 다시 그린다.
+function renderOrders() {
+  const m = S.market, orders = m.orders || [], fills = m.fills || [];
+  const key = orders.map((o) => o.id).join(',') + '|' + fills.length + '|' + (fills.at(-1)?.t ?? '');
+  $('fee-total').textContent = m.fees ? `수수료 누적 ${fe(m.fees)}원` : '';
+  if (key === ordKey) return; ordKey = key;
+  $('log-orders').innerHTML = orders.map((o) => `<li class="pend s-${o.side}">⏳ 지정 ${SIDE_KO[o.side]} ${o.sym} ${fe(o.qty)}주 @ ${fe(o.limit)}${o.lev > 1 && (o.side === 'buy' || o.side === 'short') ? ` · ${o.lev}x` : ''} <button data-cancel="${o.id}">취소</button></li>`).join('') +
+    fills.slice(-25).reverse().map((f) => `<li class="s-${f.side}"><small>${clockText(f.t)}</small>${SIDE_KO[f.side]} ${f.sym} ${fe(f.qty)}주 @ ${fe(f.price)} · 수수료 ${fe(f.fee)}${f.how === 'limit' ? ' <em>지정가</em>' : ''}</li>`).join('') ||
+    '<li class="empty">아직 주문이 없습니다. 차트를 클릭하면 그 가격으로 지정가 주문을 넣을 수 있습니다.</li>';
+}
+function chartOverlay(m, sym) {
+  const h = m.holdings[sym];
+  return { avg: h.qty ? avgPrice(m, sym) : h.sq ? avgShortPrice(m, sym) : 0, posSide: h.qty ? 'long' : 'short', liq: liqPrice(m, sym),
+    orders: (m.orders || []).filter((o) => o.sym === sym), fills: (m.fills || []).filter((f) => f.sym === sym), seq: (m.seq && m.seq[sym]) || 0, hoverY };
+}
+function redrawChart() { const st = STOCKS.find((x) => x.sym === sel); drawChart($('chart'), S.market.candles[sel], S.market.cur[sel], !!st.special, chartOverlay(S.market, sel)); }
 function renderHud() {
   const m = S.market;
   $('h-clock').textContent = clockText(S.elapsedTime);
@@ -161,15 +193,32 @@ function renderHud() {
 function trade(kind) {
   if (!playing() || S.hiding) return;
   side = kind;
+  if (otype === 'limit') { placeOrder(kind, $('lprice').value); return; }
   const r = SIDES[kind](S.market, sel, $('qty').value, lev());
   sfx.blip(r.ok ? (kind === 'buy' || kind === 'short' ? 'buy' : 'sell') : 'err');
   if (r.ok && (kind === 'buy' || kind === 'short') && (sel === 'HELIX' || sel === 'TUNG')) crtShake(200);
-  toast(r.ok ? `${LABEL[kind]}${(kind === 'buy' || kind === 'short') && lev() > 1 ? ' ' + lev() + 'x' : ''} 체결: ${sel} ${fe(r.qty)}주 @ ${fe(r.price)}` + (kind === 'cover' ? ` (손익 ${r.pnl >= 0 ? '+' : ''}${fe(r.pnl)})` : '') : r.msg);
+  toast(r.ok ? `[시장가] ${LABEL[kind]}${(kind === 'buy' || kind === 'short') && lev() > 1 ? ' ' + lev() + 'x' : ''} 체결: ${sel} ${fe(r.qty)}주 @ ${fe(r.price)} · 수수료 ${fe(r.fee)}원` + (r.pnl != null ? ` (손익 ${r.pnl >= 0 ? '+' : ''}${fe(r.pnl)})` : '') : r.msg);
   if (r.ok && (kind === 'buy' || kind === 'short') && lev() >= 3) {
     const d = liqDistance(S.market, sel); sysLog(`[레버리지 ${lev()}x] ${sel} 청산가 ${fe(liqPrice(S.market, sel))} (현재가 대비 ${(d * 100).toFixed(1)}%) — 닿으면 전액 손실`, 'horror');
   }
   renderTrade(true);
 }
+// 지정가 주문 (하단 지정가 입력 또는 차트 클릭 메뉴에서)
+function placeOrder(kind, price) {
+  if (!playing() || S.hiding) return;
+  const r = placeLimit(S.market, sel, kind, $('qty').value, price, lev());
+  sfx.blip(r.ok ? 'buy' : 'err');
+  if (!r.ok) toast(r.msg);
+  else if (r.immediate) toast(`[지정가] ${LABEL[kind]} 즉시 체결: ${sel} ${fe(r.qty)}주 @ ${fe(r.price)} · 수수료 ${fe(r.fee)}원 (이미 지정가보다 유리한 가격)`);
+  else toast(`[지정가] ${LABEL[kind]} 주문 접수: ${sel} ${fe(r.order.qty)}주 @ ${fe(r.order.limit)}원 — 가격이 닿으면 체결됩니다`);
+  renderTrade(true);
+}
+function setOtype(t) {
+  otype = t; $('ot-mkt').classList.toggle('on', t === 'market'); $('ot-lmt').classList.toggle('on', t === 'limit');
+  $('lprice').disabled = t !== 'limit'; if (t === 'limit' && !$('lprice').value) $('lprice').value = S.market.prices[sel];
+  if (t === 'limit') $('lprice').focus();
+}
+function closeMenu() { $('cmenu').classList.add('hidden'); }
 function tryHide() {
   if (!playing() || S.paused || S.mode === 'hide') return;
   const r = startHide(S);
@@ -202,13 +251,13 @@ addEventListener('beforeunload', saveGame);
 function start(loaded) {
   sfx.initAudio(); sfx.startSound(); office.setFpsCap(quality.fps);
   if (!loaded) clearSave();
-  if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; h.debt = h.debt || 0; } loaded.mon = loaded.mon || newMon(); loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1; }
+  if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; h.debt = h.debt || 0; } loaded.mon = loaded.mon || newMon(); const lm = loaded.market; lm.orders = lm.orders || []; lm.fills = lm.fills || []; lm.seq = lm.seq || Object.fromEntries(STOCKS.map((x) => [x.sym, lm.candles[x.sym].length])); lm.fees = lm.fees || 0; loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1; }
   S = loaded || createState(); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 };
   for (const id of ['log-news', 'log-hint', 'log-sys']) $(id).innerHTML = '';
   for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.opacity = 0; document.body.classList.remove('shaking');
   $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
-  for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; buildList(); setMode('office');
+  for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; ordKey = ''; hoverY = null; closeMenu(); setOtype('market'); $('lprice').value = ''; buildList(); setMode('office');
   sysLog(loaded ? `[${clockText(S.elapsedTime)}] 저장된 지점부터 이어서 진행합니다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
 }
@@ -263,6 +312,12 @@ function handle(events) {
       if (e.pos === 2) sfx.step(0.3);
       else if (e.pos === 3) { sysLog('[경고] 문 앞에 퉁퉁퉁사후르가 서 있습니다! 사물함(E)으로 숨으세요!', 'horror'); sfx.warnSound(); sfx.knock(); office.knockDoor(); crtShake(250); timers.knock = 2.2; }
     }
+    else if (e.type === 'orderFill') {
+      const o = e.order, r = e.r;
+      if (r.ok) { toast(`[지정가 체결] ${LABEL[o.side]} ${o.sym} ${fe(r.qty)}주 @ ${fe(r.price)} · 수수료 ${fe(r.fee)}원`); sfx.blip(o.side === 'buy' || o.side === 'short' ? 'buy' : 'sell'); }
+      else { sysLog(`[지정가 취소] ${LABEL[o.side]} ${o.sym} ${fe(o.qty)}주 @ ${fe(o.limit)} — ${r.msg}`, 'horror'); sfx.blip('err'); }
+      if (S.mode === 'trade') renderTrade(true);
+    }
     else if (e.type === 'liquidate') { sysLog(`[강제청산] ${e.sym} 포지션이 전액 청산되었습니다.`, 'horror'); crtShake(300); sfx.blip('err'); renderTrade(true); }
     else if (e.type === 'doom') { sysLog('[파산] 전 재산을 잃었다. 문 밖에서 북소리가 멈췄다… 퉁퉁퉁사후르가 온다!', 'horror'); sfx.warnSound(); sfx.knock(); office.knockDoor(); crtShake(400); timers.knock = 1.2; }
     else if (e.type === 'monLeave') { if (e.from >= 3) sysLog('문 앞의 기척이 물러갔습니다.'); }
@@ -312,6 +367,27 @@ document.querySelectorAll('.pct').forEach((b) => b.addEventListener('click', () 
   $('qty').value = Math.max(base > 0 ? 1 : 0, p === 1 ? base : Math.floor(base * p));
 }));
 $('lev').onchange = () => renderTrade(true);
+$('ot-mkt').onclick = () => setOtype('market');
+$('ot-lmt').onclick = () => setOtype('limit');
+$('log-orders').addEventListener('click', (e) => { const b = e.target.closest('[data-cancel]'); if (!b) return; if (cancelOrder(S.market, Number(b.dataset.cancel))) { toast('지정가 주문을 취소했습니다.'); renderTrade(true); } });
+// 차트: 마우스 높이의 가격을 십자선으로 보여주고, 클릭하면 그 가격으로 지정가 주문 메뉴를 띄운다
+const chartEl = $('chart');
+chartEl.addEventListener('mousemove', (e) => { hoverY = e.offsetY; if (S && S.mode === 'trade') redrawChart(); });
+chartEl.addEventListener('mouseleave', () => { hoverY = null; if (S && S.mode === 'trade') redrawChart(); });
+chartEl.addEventListener('click', (e) => {
+  const mp = chartEl._map; if (!mp || !playing() || S.hiding || !S.market.listed[sel]) return;
+  if (e.offsetY < mp.top || e.offsetY > mp.top + mp.plotH || e.offsetX > mp.plotW) { closeMenu(); return; }
+  const price = mp.toPrice(e.offsetY), h = S.market.holdings[sel], q = $('qty').value, below = price < S.market.prices[sel];
+  const btn = (side, label, ok) => `<button data-side="${side}" class="cm-${side}" ${ok ? '' : 'disabled'}>${label}</button>`;
+  const menu = $('cmenu');
+  menu.innerHTML = `<div class="cm-h">${sel} <b>${fe(price)}원</b> 지정가 · ${fe(q)}주${lev() > 1 ? ` · ${lev()}x` : ''}<span>${below ? '현재가보다 낮음' : '현재가보다 높음'}</span></div>` +
+    btn('buy', '매수 (롱)', !h.sq) + btn('sell', '매도 (롱 청산)', h.qty > 0) + btn('short', '공매도 (숏)', !h.qty) + btn('cover', '환매 (숏 청산)', h.sq > 0) +
+    '<button data-side="" class="cm-x">닫기</button>';
+  menu.dataset.price = price; menu.classList.remove('hidden');
+  const box = $('center').getBoundingClientRect(), cr = chartEl.getBoundingClientRect();
+  menu.style.left = Math.min(cr.left - box.left + e.offsetX + 8, box.width - 210) + 'px'; menu.style.top = Math.min(cr.top - box.top + e.offsetY + 8, box.height - 230) + 'px';
+});
+$('cmenu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const side = b.dataset.side, price = Number($('cmenu').dataset.price); closeMenu(); if (side) placeOrder(side, price); });
 $('btn-buy').onclick = () => trade('buy');
 $('btn-sell').onclick = () => trade('sell');
 $('btn-short').onclick = () => trade('short');

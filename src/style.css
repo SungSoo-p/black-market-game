@@ -245,3 +245,31 @@ body.off #poweroff{display:flex;animation:poin .3s .55s both}
   filter:blur(2px);animation:eyes 47s infinite}
 @keyframes eyes{0%,71%{opacity:0;transform:scale(1)}72%{opacity:.35}73.2%{opacity:.65;transform:scale(1.08)}73.6%{opacity:0}74%{opacity:.3}74.3%,100%{opacity:0}}
 @media (prefers-reduced-motion:reduce){#trade,#trade::before,#trade::after,#center::before{animation:none}}
+
+/* ───── 포지션 표시 · 주문 방식 · 주문/체결 · 차트 클릭 메뉴 ───── */
+.pos{font-size:13px;font-weight:700;padding:3px 9px;border:1px solid;margin-left:4px;white-space:nowrap}
+.pos.long{color:#4fd1ff;border-color:#1d6f8a;background:#06202a}
+.pos.short{color:#d9b8ff;border-color:#6b3fa0;background:#1a0f29}
+.pos.none{color:var(--dim);border-color:var(--line);font-weight:400}
+.ptag{font-style:normal;font-size:10px;padding:0 4px;margin-left:4px;border:1px solid transparent}
+.ptag.long{color:#4fd1ff;border-color:#1d6f8a}.ptag.short{color:#d9b8ff;border-color:#6b3fa0}
+.otype .seg{padding:7px 10px}.otype .seg.on{background:#1d3b4a;border-color:#4fd1ff;color:#e8f8ff;font-weight:700}
+#lprice{width:110px}#lprice:disabled{opacity:.35}
+#side h3 small{float:right;font-weight:400;color:#7a6a4a}
+#log-orders li{color:#9fb0bb}
+#log-orders li.s-buy{color:#5fe39a}#log-orders li.s-sell{color:#ff7a7a}#log-orders li.s-short{color:#cfa6ff}#log-orders li.s-cover{color:#8fd0ff}
+#log-orders li.pend{border:1px dashed #4a5a66;padding:4px 6px;margin:3px 0}
+#log-orders li em{font-style:normal;font-size:10px;border:1px solid #6a5a3a;color:#d8b46a;padding:0 3px}
+#log-orders li.empty{color:var(--dim)}
+#log-orders button{float:right;padding:1px 7px;font-size:11px;background:#2a1010;border-color:#6a2a2a;color:#ffb0b0}
+#chart{cursor:crosshair}
+#cmenu{position:absolute;z-index:8;width:200px;background:#0b0f12f2;border:1px solid #3a4a55;box-shadow:0 6px 24px #000;display:flex;flex-direction:column;gap:4px;padding:8px}
+#cmenu.hidden{display:none}
+#cmenu .cm-h{font-size:12px;color:#aeb8bf;margin-bottom:4px}#cmenu .cm-h b{color:#fff;font-size:14px}#cmenu .cm-h span{display:block;color:var(--dim);font-size:11px}
+#cmenu button{text-align:left;padding:6px 9px;font-weight:700}
+#cmenu .cm-buy{color:#5fe39a;border-color:#0d6b3c}#cmenu .cm-sell{color:#ff7a7a;border-color:#7a2323}#cmenu .cm-short{color:#cfa6ff;border-color:#6b3fa0}#cmenu .cm-cover{color:#8fd0ff;border-color:#2a5a7a}
+#cmenu .cm-x{color:var(--dim);font-weight:400}
+#trade{grid-template-rows:58px 1fr 158px}
+#bottom{gap:8px 18px;padding:8px 12px}
+.buy,.sell{padding:9px 16px}
+#warnbar{top:60px}

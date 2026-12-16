@@ -5,7 +5,8 @@ const newCandle = (p) => ({ o: p, h: p, l: p, c: p, v: 0, n: 0 });
 const noise = (rnd) => (rnd() + rnd() + rnd() - 1.5) * 2;
 
 export function createMarket(rnd = Math.random) {
-  const m = { prices: {}, ref: {}, listed: {}, candles: {}, cur: {}, drifts: [], holdings: {}, cash: CFG.START_CASH, tickN: 0 };
+  const m = { prices: {}, ref: {}, listed: {}, candles: {}, cur: {}, drifts: [], holdings: {}, cash: CFG.START_CASH, tickN: 0,
+    seq: {}, orders: [], fills: [], nextId: 1, fees: 0 }; // seq: 종목별 완성 캔들 누적 번호(차트 표식용) · orders: 대기 중 지정가 · fills: 체결 내역
   for (const s of STOCKS) {
     m.holdings[s.sym] = { qty: 0, cost: 0, sq: 0, sm: 0, sl: 0, debt: 0 }; // qty/cost: 롱(debt: 레버리지 차입금) · sq: 숏 수량 · sm: 숏 진입 금액 · sl: 묶인 증거금
     m.listed[s.sym] = !s.special;
@@ -22,6 +23,7 @@ export function createMarket(rnd = Math.random) {
         m.candles[s.sym].push(c);
       }
     }
+    m.seq[s.sym] = m.candles[s.sym].length;
     m.prices[s.sym] = p;
     m.ref[s.sym] = p;
     m.cur[s.sym] = newCandle(p);
@@ -52,7 +54,7 @@ export function tickPrices(m, rnd = Math.random) {
     c.v += Math.round(15 + rnd() * 30 + Math.abs(r) * 3000); c.n++;
     if (c.n >= CFG.CANDLE_TICKS) {
       const list = m.candles[s.sym];
-      list.push(c);
+      list.push(c); m.seq[s.sym] = (m.seq[s.sym] || 0) + 1;
       if (list.length > CFG.MAX_CANDLES) list.shift();
       m.cur[s.sym] = newCandle(p);
     }
@@ -72,63 +74,73 @@ export function accrueInterest(m) {
   }
 }
 const fail = (msg) => ({ ok: false, msg });
+export const feeOf = (total) => Math.round(total * CFG.FEE_RATE);
+// 체결 기록: 차트 표식(▲▼)과 체결 내역에 쓴다. how: 'market' | 'limit'
+function record(m, sym, side, r, how) {
+  if (!m.fills) m.fills = [];
+  m.fills.push({ sym, side, qty: r.qty, price: r.price, fee: r.fee, how, t: m.tickN, seq: (m.seq && m.seq[sym]) || 0 });
+  if (m.fills.length > 80) m.fills.shift();
+  m.fees = (m.fees || 0) + r.fee;
+  return r;
+}
 
 export const maxLevOf = (sym) => Math.min(CFG.MAX_LEV, STOCKS.find((x) => x.sym === sym)?.maxLev || 1);
 const levOf = (lev, sym) => Math.min(sym ? maxLevOf(sym) : CFG.MAX_LEV, Math.max(1, Math.floor(Number(lev)) || 1));
 
 // 레버리지 롱: 진입 금액/배율만 현금으로 내고 나머지는 차입(debt). 청산 시 차입금을 먼저 갚는다.
-export function buy(m, sym, qty, lev = 1) {
+export function buy(m, sym, qty, lev = 1, how = 'market') {
   qty = Math.floor(Number(qty));
   if (!Number.isFinite(qty) || qty <= 0) return fail('수량을 1 이상 정수로 입력하세요.');
   if (!m.listed[sym]) return fail('아직 상장되지 않은 종목입니다.');
   if (Math.floor(Number(lev)) > maxLevOf(sym)) return fail(`${sym}은(는) 최대 ${maxLevOf(sym)}배까지 가능합니다.`);
   lev = levOf(lev, sym);
-  const price = m.prices[sym], total = qty * price, own = Math.ceil(total / lev);
-  if (own > m.cash) return fail('현금이 부족합니다.');
+  const price = m.prices[sym], total = qty * price, own = Math.ceil(total / lev), fee = feeOf(total);
+  if (own + fee > m.cash) return fail(`현금이 부족합니다. (수수료 ${fee.toLocaleString('ko-KR')}원 포함)`);
   const h = m.holdings[sym];
   if (h.sq > 0) return fail('이 종목은 숏 포지션이 있습니다. 먼저 환매하세요.');
-  m.cash -= own; h.qty += qty; h.cost += total; h.debt += total - own;
-  return { ok: true, qty, price, total: own };
+  m.cash -= own + fee; h.qty += qty; h.cost += total; h.debt += total - own;
+  return record(m, sym, 'buy', { ok: true, qty, price, total: own + fee, fee, lev }, how);
 }
 
-export function sell(m, sym, qty) {
+export function sell(m, sym, qty, _lev, how = 'market') {
   qty = Math.floor(Number(qty));
   if (!Number.isFinite(qty) || qty <= 0) return fail('수량을 1 이상 정수로 입력하세요.');
   const h = m.holdings[sym];
   if (qty > h.qty) return fail('보유 수량이 부족합니다.');
   const price = m.prices[sym], total = qty * price, all = qty === h.qty;
-  const debt = all ? h.debt : Math.round((h.debt * qty) / h.qty), ret = Math.max(0, total - debt);
+  const debt = all ? h.debt : Math.round((h.debt * qty) / h.qty), fee = feeOf(total), ret = Math.max(0, total - debt - fee);
+  const basis = all ? h.cost : Math.round((h.cost * qty) / h.qty);
   h.cost = all ? 0 : Math.round((h.cost * (h.qty - qty)) / h.qty);
   h.debt -= debt; h.qty -= qty; m.cash += ret;
-  return { ok: true, qty, price, total: ret };
+  return record(m, sym, 'sell', { ok: true, qty, price, total: ret, fee, pnl: total - basis }, how);
 }
 
 // 숏(공매도): 진입 금액 × SHORT_MARGIN 만큼 현금을 증거금으로 묶는다(레버리지 없음, 오히려 여유분을 더 묶음).
 // 환매 시 돌려받는 금액 = 증거금 + (진입가 - 현재가) × 수량. 손실은 증거금까지만(0 미만 없음).
 const marginOf = (total, lev = 1, sym) => Math.round((total * CFG.SHORT_MARGIN) / levOf(lev, sym));
-export function shortOpen(m, sym, qty, lev = 1) {
+export function shortOpen(m, sym, qty, lev = 1, how = 'market') {
   qty = Math.floor(Number(qty));
   if (!Number.isFinite(qty) || qty <= 0) return fail('수량을 1 이상 정수로 입력하세요.');
   if (!m.listed[sym]) return fail('아직 상장되지 않은 종목입니다.');
   if (Math.floor(Number(lev)) > maxLevOf(sym)) return fail(`${sym}은(는) 최대 ${maxLevOf(sym)}배까지 가능합니다.`);
   const h = m.holdings[sym];
   if (h.qty > 0) return fail('이 종목은 롱 보유 중입니다. 먼저 매도하세요.');
-  const price = m.prices[sym], total = qty * price, lock = marginOf(total, lev, sym);
-  if (lock > m.cash) return fail(`증거금(진입 금액의 ${Math.round((CFG.SHORT_MARGIN / levOf(lev, sym)) * 100)}%)이 부족합니다.`);
-  m.cash -= lock; h.sq += qty; h.sm += total; h.sl += lock;
-  return { ok: true, qty, price, total: lock };
+  const price = m.prices[sym], total = qty * price, lock = marginOf(total, lev, sym), fee = feeOf(total);
+  if (lock + fee > m.cash) return fail(`증거금(진입 금액의 ${Math.round((CFG.SHORT_MARGIN / levOf(lev, sym)) * 100)}%)과 수수료가 부족합니다.`);
+  m.cash -= lock + fee; h.sq += qty; h.sm += total; h.sl += lock;
+  return record(m, sym, 'short', { ok: true, qty, price, total: lock + fee, fee, lev: levOf(lev, sym) }, how);
 }
 
-export function shortCover(m, sym, qty) {
+export function shortCover(m, sym, qty, _lev, how = 'market') {
   qty = Math.floor(Number(qty));
   if (!Number.isFinite(qty) || qty <= 0) return fail('수량을 1 이상 정수로 입력하세요.');
   const h = m.holdings[sym];
   if (qty > h.sq) return fail('숏 수량이 부족합니다.');
   const price = m.prices[sym], total = qty * price, all = qty === h.sq;
   const entry = all ? h.sm : Math.round((h.sm * qty) / h.sq), lock = all ? h.sl : Math.round((h.sl * qty) / h.sq);
-  const ret = Math.max(0, lock + entry - total);
+  const fee = feeOf(total), ret = Math.max(0, lock + entry - total - fee);
   h.sm -= entry; h.sl -= lock; h.sq -= qty; m.cash += ret;
-  return { ok: true, qty, price, total: ret, pnl: entry - total };
+  return record(m, sym, 'cover', { ok: true, qty, price, total: ret, fee, pnl: entry - total }, how);
 }
 
 // 롱 매도 + 숏 환매 전부. 회수한 현금 합계를 돌려준다.
@@ -142,8 +154,8 @@ export function sellAll(m) {
   return sum;
 }
 
-export const maxBuy = (m, sym, lev = 1) => Math.floor((m.cash * levOf(lev, sym)) / m.prices[sym]);
-export const maxShort = (m, sym, lev = 1) => Math.floor((m.cash * levOf(lev, sym)) / (m.prices[sym] * CFG.SHORT_MARGIN));
+export const maxBuy = (m, sym, lev = 1) => Math.max(0, Math.floor(m.cash / (m.prices[sym] * (1 / levOf(lev, sym) + CFG.FEE_RATE))));
+export const maxShort = (m, sym, lev = 1) => Math.max(0, Math.floor(m.cash / (m.prices[sym] * (CFG.SHORT_MARGIN / levOf(lev, sym) + CFG.FEE_RATE))));
 export const avgPrice = (m, sym) => { const h = m.holdings[sym]; return h.qty ? h.cost / h.qty : 0; };
 export const avgShortPrice = (m, sym) => { const h = m.holdings[sym]; return h.sq ? h.sm / h.sq : 0; };
 export const holdingValue = (m, sym) => { const h = m.holdings[sym]; return h.qty ? Math.max(0, h.qty * m.prices[sym] - h.debt) : 0; }; // 롱 순자산(차입금 차감)
@@ -175,4 +187,44 @@ export function liqPrice(m, sym) {
 export function liqDistance(m, sym) {
   const lp = liqPrice(m, sym); if (!lp) return Infinity;
   return Math.abs(lp - m.prices[sym]) / m.prices[sym];
+}
+
+// ── 지정가 주문: 가격이 지정가에 닿으면 그 시점 현재가(지정가 이하/이상)로 체결된다.
+// 매수·환매는 현재가 ≤ 지정가, 매도·공매도는 현재가 ≥ 지정가. 체결 시 현금이 모자라면 주문은 취소된다.
+export const ORDER_FN = { buy, sell, short: shortOpen, cover: shortCover };
+const crosses = (side, price, limit) => (side === 'buy' || side === 'cover' ? price <= limit : price >= limit);
+export function placeLimit(m, sym, side, qty, limit, lev = 1) {
+  qty = Math.floor(Number(qty)); limit = Math.round(Number(limit));
+  if (!ORDER_FN[side]) return fail('알 수 없는 주문입니다.');
+  if (!Number.isFinite(qty) || qty <= 0) return fail('수량을 1 이상 정수로 입력하세요.');
+  if (!Number.isFinite(limit) || limit < 1) return fail('지정가를 1원 이상으로 입력하세요.');
+  if (!m.listed[sym]) return fail('아직 상장되지 않은 종목입니다.');
+  if ((side === 'buy' || side === 'short') && Math.floor(Number(lev)) > maxLevOf(sym)) return fail(`${sym}은(는) 최대 ${maxLevOf(sym)}배까지 가능합니다.`);
+  const h = m.holdings[sym];
+  if (side === 'sell' && h.qty < qty) return fail('지정가 매도: 보유 수량이 부족합니다.');
+  if (side === 'cover' && h.sq < qty) return fail('지정가 환매: 숏 수량이 부족합니다.');
+  if (crosses(side, m.prices[sym], limit)) { // 이미 지정가보다 유리한 가격 → 즉시 체결
+    const r = ORDER_FN[side](m, sym, qty, lev, 'limit');
+    return r.ok ? { ...r, immediate: true } : r;
+  }
+  if (!m.orders) m.orders = [];
+  const o = { id: m.nextId = (m.nextId || 1) + 1, sym, side, qty, limit, lev: levOf(lev, sym) };
+  m.orders.push(o);
+  return { ok: true, pending: true, order: o };
+}
+export function cancelOrder(m, id) {
+  const i = (m.orders || []).findIndex((o) => o.id === id);
+  if (i < 0) return false;
+  m.orders.splice(i, 1); return true;
+}
+// 매 틱: 지정가에 닿은 주문을 체결한다. [{ order, r }] (r.ok=false면 체결 실패로 취소됨)
+export function checkLimits(m) {
+  const out = [];
+  if (!m.orders || !m.orders.length) return out;
+  for (const o of m.orders.slice()) {
+    if (!m.listed[o.sym] || !crosses(o.side, m.prices[o.sym], o.limit)) continue;
+    const r = ORDER_FN[o.side](m, o.sym, o.qty, o.lev, 'limit');
+    cancelOrder(m, o.id); out.push({ order: o, r });
+  }
+  return out;
 }

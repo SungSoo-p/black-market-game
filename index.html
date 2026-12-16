@@ -26,10 +26,12 @@
     <main id="center">
       <div id="phead"></div>
       <canvas id="chart"></canvas>
+      <div id="cmenu" class="hidden"></div>
     </main>
     <aside id="side">
       <section><h3>뉴스</h3><ul id="log-news"></ul></section>
       <section><h3>내부자 제보</h3><ul id="log-hint"></ul></section>
+      <section><h3>주문 · 체결 <small id="fee-total"></small></h3><ul id="log-orders"></ul></section>
       <section><h3>시스템 경고</h3><ul id="log-sys"></ul></section>
     </aside>
     <footer id="bottom">
@@ -39,6 +41,10 @@
         <button class="pct" data-p="0.5">50%</button>
         <button class="pct" data-p="1">MAX</button>
         <label>레버리지 <select id="lev" title="롱·숏 공통. 배율이 높을수록 청산(전액 손실)이 쉬워집니다"></select></label>
+      </div>
+      <div class="grp otype">
+        <button id="ot-mkt" class="seg on" title="현재가로 즉시 체결">시장가</button><button id="ot-lmt" class="seg" title="원하는 가격에 닿으면 체결">지정가</button>
+        <input id="lprice" type="number" min="1" step="1" placeholder="지정가(원)" disabled />
       </div>
       <div class="grp">
         <button id="btn-buy" class="buy" title="롱: 오를 때 이익">매수 (롱)</button>

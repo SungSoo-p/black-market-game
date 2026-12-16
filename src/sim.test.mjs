@@ -2,6 +2,9 @@
 import { createState, advance, startHide } from './events.js';
 import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy, accrueInterest } from './market.js';
 import assert from 'node:assert';
+import { CFG } from './config.js';
+import { placeLimit, checkLimits, cancelOrder, feeOf } from './market.js';
+const FEE = CFG.FEE_RATE; CFG.FEE_RATE = 0; // 기존 검사는 수수료 0으로, 아래 수수료 검사에서 되돌린다
 let x = 7; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
 function run(name, plan) {
   const s = createState(rnd); let end = null;
@@ -84,4 +87,26 @@ console.log('정확성 검사 통과');
   assert(m.holdings.HELIX.debt > d0, '롱 이자: 차입금 증가'); assert(m.holdings.NEXUS.sl < sl0, '숏 이자: 증거금 감소');
   const m3 = createState(rnd).market; shortOpen(m3, 'ORION', 5, 1); const sl1 = m3.holdings.ORION.sl; accrueInterest(m3); assert.equal(m3.holdings.ORION.sl, sl1, '1x 숏은 이자 없음');
   console.log('종목별 배율·이자 검사 통과');
+}
+
+{ // 수수료 · 지정가 · 체결 기록
+  CFG.FEE_RATE = FEE;
+  const m = createState(rnd).market, p = m.prices.ORION, c0 = m.cash;
+  const r = buy(m, 'ORION', 100); assert.equal(r.fee, Math.round(100 * p * FEE)); assert.equal(m.cash, c0 - 100 * p - r.fee, '매수 수수료');
+  const r2 = sell(m, 'ORION', 100); assert.equal(m.cash, c0 - r.fee - r2.fee, '왕복 = 수수료만큼 손실');
+  assert(buy(m, 'ORION', maxBuy(m, 'ORION')).ok, 'MAX 수량은 수수료 포함해 체결 가능');
+  sellAll(m); assert.equal(m.fills.at(-1).side, 'sell'); assert.equal(m.fills.at(-2).side, 'buy');
+  // 지정가 매수: 현재가보다 낮게 → 대기, 가격이 내려오면 체결
+  const m2 = createState(rnd).market, q = m2.prices.NEXUS, lim = Math.round(q * 0.95);
+  const o = placeLimit(m2, 'NEXUS', 'buy', 10, lim); assert(o.ok && o.pending); assert.equal(m2.orders.length, 1);
+  assert.equal(checkLimits(m2).length, 0, '지정가 미도달');
+  m2.prices.NEXUS = lim - 10; const f = checkLimits(m2); assert.equal(f.length, 1); assert(f[0].r.ok); assert.equal(m2.holdings.NEXUS.qty, 10); assert.equal(m2.orders.length, 0);
+  assert.equal(m2.fills.at(-1).how, 'limit');
+  // 지정가 매도: 현재가보다 높게 → 대기, 오르면 체결
+  placeLimit(m2, 'NEXUS', 'sell', 10, lim + 500); m2.prices.NEXUS = lim + 600; assert(checkLimits(m2)[0].r.ok); assert.equal(m2.holdings.NEXUS.qty, 0);
+  // 이미 유리한 지정가는 즉시 체결, 취소, 잘못된 주문
+  assert(placeLimit(m2, 'ORION', 'buy', 1, m2.prices.ORION + 1000).immediate);
+  const o2 = placeLimit(m2, 'ORION', 'short', 1, m2.prices.ORION * 2).order; assert(cancelOrder(m2, o2.id)); assert.equal(m2.orders.length, 0);
+  assert.equal(placeLimit(m2, 'HELIX', 'sell', 1, 99999).ok, false, '보유 없이 지정가 매도 불가');
+  console.log('수수료·지정가 검사 통과');
 }
