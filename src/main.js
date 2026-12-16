@@ -1,6 +1,6 @@
 import './style.css';
 import { CFG, STOCKS } from './config.js';
-import { createState, newMon, advance, startHide, hideCooldownLeft, clockText } from './events.js';
+import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews } from './events.js';
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
@@ -342,7 +342,8 @@ addEventListener('beforeunload', saveGame);
 function start(loaded) {
   sfx.initAudio(); sfx.startSound(); office.setFpsCap(quality.fps);
   if (!loaded) clearSave();
-  if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; h.debt = h.debt || 0; } loaded.mon = loaded.mon || newMon(); const lm = loaded.market; lm.orders = lm.orders || []; lm.fills = lm.fills || []; lm.seq = lm.seq || Object.fromEntries(STOCKS.map((x) => [x.sym, lm.candles[x.sym].length])); lm.fees = lm.fees || 0; loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1; }
+  if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; h.debt = h.debt || 0; } loaded.mon = loaded.mon || newMon(); const lm = loaded.market; lm.orders = lm.orders || []; lm.fills = lm.fills || []; lm.seq = lm.seq || Object.fromEntries(STOCKS.map((x) => [x.sym, lm.candles[x.sym].length])); lm.fees = lm.fees || 0; loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1;
+    if (!loaded.news) { loaded.news = buildNews(); const i = loaded.news.findIndex((n) => n.t > loaded.elapsedTime); loaded.newsIdx = i < 0 ? loaded.news.length : i; } } // 예전 저장: 남은 뉴스를 새로 만든다
   office.reset();
   S = loaded || createState(); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 };
   for (const id of ['log-news', 'log-hint', 'log-sys']) $(id).innerHTML = '';

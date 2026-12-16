@@ -1,5 +1,5 @@
 // 시간 진행 · 뉴스 · 괴물 · 은신 · 엔딩 판정. 순수 로직(DOM 없음).
-import { CFG, NEWS } from './config.js';
+import { CFG, STORY, NEWS_POOL, NEWS_GEN } from './config.js';
 import { createMarket, tickPrices, addShock, listStock, liquidate, totalAssets, checkLimits } from './market.js';
 
 const H = CFG.HIDE, M = CFG.MON;
@@ -7,16 +7,43 @@ const night = (s) => Math.min(1, s.elapsedTime / CFG.GAME_SECONDS); // 0(00:00)~
 
 export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0, rattled: false, inside: false, burstAt: 0, heard: false, hunting: false, lockerAt: 0, lockerBurst: false }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
 
-// 제보(hint) 바로 뒤에 오는 충격 뉴스 중 일부는 '가짜 제보'로 정해져, 반대 방향(alt)으로 나온다.
-function rollFakeHints(rnd) {
-  const fake = {};
-  NEWS.forEach((n, i) => { if (n.shock && n.alt && NEWS.slice(0, i).some((x) => x.tag === 'hint') && rnd() < CFG.FAKE_HINT_P) fake[i] = true; });
-  return fake;
+// 판마다 다른 뉴스 일정: 고정 줄거리(STORY) 사이에 종목·시각·방향·규모·문구가 무작위인 시장 사건을 끼워 넣는다.
+// 사건 = 제보(hint) → 몇 초 뒤 뉴스(news, 가격 충격). 일부는 가짜 제보(뉴스가 반대로), 제보 없는 기습 뉴스, 뉴스 없는 헛소문.
+export function buildNews(rnd = Math.random) {
+  const G = NEWS_GEN, out = STORY.map((n) => ({ ...n })), used = {};
+  const pickSym = (t) => {
+    const syms = Object.keys(NEWS_POOL).filter((k) => k !== 'TUNG' || t >= 186);   // TUNG은 03:00 상장 뒤에만
+    let r = rnd() * syms.reduce((a, k) => a + G.WEIGHT[k], 0);
+    for (const k of syms) if ((r -= G.WEIGHT[k]) <= 0) return k;
+    return syms[0];
+  };
+  const pickTpl = (sym) => {   // 한 판에서 같은 사건은 되도록 한 번만
+    const pool = NEWS_POOL[sym], u = (used[sym] = used[sym] || new Set());
+    let free = pool.map((_, i) => i).filter((i) => !u.has(i)); if (!free.length) { u.clear(); free = pool.map((_, i) => i); }
+    const i = free[Math.floor(rnd() * free.length)]; u.add(i); return pool[i];
+  };
+  const clear = (t) => !STORY.some((n) => Math.abs(n.t - t) < 4);   // 줄거리 뉴스와 겹치지 않게
+  let t = between([14, 24], rnd), pair = 0;
+  while (true) {
+    const lag = between(G.LAG, rnd);
+    if (t + lag > 344) break;
+    if (!clear(t) || !clear(t + lag)) { t += 4; continue; }
+    const sym = pickSym(t), tpl = pickTpl(sym), dir = rnd() < G.UP_P ? 'up' : 'down', r = rnd();
+    const kind = r < G.SURPRISE_P ? 'surprise' : r < G.SURPRISE_P + G.RUMOR_P ? 'rumor' : rnd() < CFG.FAKE_HINT_P ? 'fake' : 'true';
+    const res = kind === 'fake' ? (dir === 'up' ? 'down' : 'up') : dir;   // 실제로 일어나는 방향
+    let mag = between(G.MAG[sym], rnd) * (res === 'down' ? between([0.6, 0.8], rnd) : 1);
+    if (kind === 'fake') mag *= 0.6;
+    pair++;
+    if (kind !== 'surprise') out.push({ t: Math.round(t), tag: 'hint', text: '[내부자] ' + tpl[dir][0], sym, dir: dir === 'up' ? 1 : -1, pair });
+    if (kind !== 'rumor') out.push({ t: Math.round(t + lag), tag: 'news', text: tpl[res][1], shock: [sym, res === 'up' ? mag : -mag, 4 + Math.floor(rnd() * 3)], pair });
+    t += lag + between(G.GAP, rnd);
+  }
+  return out.sort((a, b) => a.t - b.t);
 }
 
 export function createState(rnd = Math.random) {
   return {
-    fake: rollFakeHints(rnd),
+    news: buildNews(rnd),
     mode: 'title',          // title | trade | office | cctv | hide | jumpscare
     paused: false,
     elapsedTime: 0,
@@ -103,10 +130,8 @@ export function advance(s, dt, rnd = Math.random) {
 
   for (const sym of liquidate(s.market)) ev.push({ type: 'liquidate', sym });
 
-  while (s.newsIdx < NEWS.length && NEWS[s.newsIdx].t <= t) {
-    const idx = s.newsIdx++;
-    let n = NEWS[idx];
-    if (s.fake && s.fake[idx]) n = { ...n, text: n.alt.text, shock: [n.shock[0], n.alt.pct, n.shock[2]] }; // 가짜 제보: 반대 결과
+  while (s.newsIdx < s.news.length && s.news[s.newsIdx].t <= t) {
+    const n = s.news[s.newsIdx++];
     if (n.list) listStock(s.market, n.list);
     if (n.shock) addShock(s.market, ...n.shock);
     ev.push({ type: 'news', item: n });

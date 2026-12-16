@@ -49,35 +49,57 @@ export const STOCKS = [
   { sym: 'TUNG', name: 'TUNG TUNG CORP', kind: '미등록 · 초고변동', vol: 0.02, base: 5_000, risky: true, special: true, maxLev: 3 },
 ];
 
-// t: 실제 경과 초. alt: 직전 제보가 가짜일 때 대신 나오는 반대 뉴스. shock: 몇 틱에 걸쳐 pct 만큼 가격 이동. 
-export const NEWS = [
+// ── 뉴스: 줄거리(STORY)는 고정, 시장 뉴스·제보는 판마다 NEWS_POOL에서 무작위로 만든다 (events.js buildNews)
+// t: 실제 경과 초
+export const STORY = [
   { t: 3, tag: 'sys', text: '[수칙] 06:00까지 현금 2,000만 원 이상을 만들고 살아서 탈출하세요.' },
   { t: 8, tag: 'sys', text: '[수칙] 마감 전에 직접 매도해야 합니다. 보유 주식은 자동 청산되지 않습니다.' },
   { t: 12, tag: 'sys', text: '[수칙] 퉁퉁퉁사후르는 무작위로 좌·우 복도에서 접근합니다. CCTV(C)로 확인하고, 문 앞에 오면 사물함(E)에 숨으세요.' },
-  { t: 18, tag: 'hint', text: '[내부자] NEXUS AI 신제품 발표회 반응이 예상보다 뜨겁다는 소문.' },
-  { t: 28, tag: 'news', text: 'NEXUS AI, 차세대 모델 공개… 기관 매수세 유입', shock: ['NEXUS', 0.24, 6], alt: { text: 'NEXUS AI, 신제품 발표 연기… 투자심리 위축', pct: -0.12 } },
-  { t: 52, tag: 'hint', text: '[내부자] 에너지 보조금 확대안이 비공개 회의에 올라갔다.' },
-  { t: 62, tag: 'news', text: 'ORION, 보조금 확대 수혜 기대감에 상승', shock: ['ORION', 0.15, 6], alt: { text: 'ORION, 보조금안 보류 소식에 하락', pct: -0.08 } },
   { t: 90, tag: 'horror', fx: 'drum', text: '[이상 뉴스] 01:30 건물 7층 CCTV가 연속으로 끊겼습니다. 어디선가 북소리가 들린다는 신고.' },
-  { t: 98, tag: 'hint', text: '[내부자] NEXUS AI 회계 감사에서 문제가 발견됐다는 이야기가 있다.' },
-  { t: 108, tag: 'news', text: 'NEXUS AI, 회계 의혹 보도에 급락', shock: ['NEXUS', -0.2, 5], alt: { text: 'NEXUS AI, 회계 의혹 해소… 안도 랠리', pct: 0.12 } },
-  { t: 128, tag: 'hint', text: '[내부자] 과매도 구간이라 NEXUS 저가 매수가 몰리고 있다.' },
-  { t: 138, tag: 'news', text: 'NEXUS AI, 낙폭 과대 인식에 강한 반등', shock: ['NEXUS', 0.3, 6], alt: { text: 'NEXUS AI, 반등 실패… 추가 하락', pct: -0.12 } },
-  { t: 152, tag: 'hint', text: '[내부자] HELIX BIO 임상 3상 결과 발표가 임박했다.' },
-  { t: 162, tag: 'news', text: 'HELIX BIO, 임상 3상 성공 소식에 급등', shock: ['HELIX', 0.4, 6], alt: { text: 'HELIX BIO, 임상 3상 결과 발표 연기에 급락', pct: -0.2 } },
   { t: 180, tag: 'horror', fx: 'drum', list: 'TUNG', text: '[속보] 03:00 미등록 종목 TUNG TUNG CORP 장외 상장. 정체불명의 계좌에서 매수가 쏟아집니다.' },
-  { t: 195, tag: 'hint', text: '[내부자] TUNG 호가창에 이상한 규칙이 있다. 사면 누군가 쳐다보는 기분이다.' },
-  { t: 205, tag: 'news', text: 'TUNG TUNG CORP, 이유 없는 폭등', shock: ['TUNG', 0.6, 6], alt: { text: 'TUNG TUNG CORP, 정체불명 매도 폭탄에 급락', pct: -0.3 } },
-  { t: 225, tag: 'hint', text: '[내부자] TUNG 대주주가 물량을 정리한다는 말이 돈다.' },
-  { t: 235, tag: 'news', text: 'TUNG TUNG CORP, 대주주 매도에 폭락', shock: ['TUNG', -0.4, 4], alt: { text: 'TUNG TUNG CORP, 대주주 매도설 부인… 반등', pct: 0.3 } },
-  { t: 250, tag: 'hint', text: '[내부자] 마감 전 에너지 업종에 자금이 이동 중이다.' },
-  { t: 260, tag: 'news', text: 'ORION, 업종 순환매에 추가 상승', shock: ['ORION', 0.13, 6], alt: { text: 'ORION, 차익 실현 매물에 하락', pct: -0.07 } },
   { t: 270, tag: 'horror', fx: 'drum', text: '[경고] 04:30 건물 전체 정전. 복도에서 규칙적인 발소리가 들립니다. 최종 투자를 결정하세요.' },
-  { t: 278, tag: 'hint', text: '[내부자] NEXUS AI 대형 계약 서명이 임박했다.' },
-  { t: 288, tag: 'news', text: 'NEXUS AI, 대형 계약 체결 발표', shock: ['NEXUS', 0.26, 6], alt: { text: 'NEXUS AI, 계약 무산 소식에 급락', pct: -0.13 } },
-  { t: 305, tag: 'hint', text: '[내부자] HELIX BIO 임상 중단 가능성이 거론된다.' },
-  { t: 315, tag: 'news', text: 'HELIX BIO, 임상 중단 우려에 급락', shock: ['HELIX', -0.35, 4], alt: { text: 'HELIX BIO, 임상 지속 결정… 안도 반등', pct: 0.2 } },
-  { t: 330, tag: 'hint', text: '[내부자] TUNG, 마지막 불꽃. 하지만 문 두드리는 소리가 가까워진다.' },
-  { t: 340, tag: 'news', text: 'TUNG TUNG CORP, 마지막 급등', shock: ['TUNG', 0.5, 5], alt: { text: 'TUNG TUNG CORP, 마지막 불꽃은 없었다… 급락', pct: -0.25 } },
   { t: 350, tag: 'sys', text: '[마감 임박] 보유 주식은 자동 청산되지 않습니다. 지금 매도하세요!' },
 ];
+// 종목별 사건: up/down 각각 [제보, 뉴스]. 제보는 방향을 암시하고, 가짜 제보면 뉴스가 반대로 나온다.
+export const NEWS_POOL = {
+  ORION: [
+    { up: ['에너지 보조금 확대안이 비공개 회의에 올라갔다.', 'ORION, 보조금 확대 수혜 기대감에 상승'], down: ['보조금 예산이 대폭 삭감될 거라는 말이 돈다.', 'ORION, 보조금 삭감 소식에 하락'] },
+    { up: ['에너지 업종으로 뭉칫돈이 몰리고 있다.', 'ORION, 업종 순환매에 추가 상승'], down: ['기관이 에너지 업종 비중을 줄이고 있다.', 'ORION, 기관 매도에 약세'] },
+    { up: ['ORION 해상 풍력 수주가 거의 확정이라고 한다.', 'ORION, 대형 해상 풍력 수주 공시'], down: ['ORION 발전소 한 곳에서 사고가 났다는 소문이 있다.', 'ORION, 발전소 가동 중단 소식에 하락'] },
+    { up: ['국제 유가가 밤사이 급등할 조짐이다.', 'ORION, 유가 급등에 동반 강세'], down: ['산유국들이 증산에 합의했다는 이야기가 있다.', 'ORION, 유가 급락 여파로 약세'] },
+    { up: ['ORION 배당을 늘린다는 이사회 문건을 봤다.', 'ORION, 배당 확대 발표… 매수세 유입'], down: ['ORION 배당 축소 검토 중이라는 말이 나온다.', 'ORION, 배당 축소 우려에 하락'] },
+    { up: ['정부가 전력 요금 인상을 곧 발표한다고 한다.', 'ORION, 전력 요금 인상 수혜 기대'], down: ['전력 요금 동결 쪽으로 기울었다는 얘기다.', 'ORION, 요금 동결 발표에 실망 매물'] },
+  ],
+  NEXUS: [
+    { up: ['NEXUS AI 신제품 발표회 반응이 예상보다 뜨겁다는 소문.', 'NEXUS AI, 차세대 모델 공개… 기관 매수세 유입'], down: ['NEXUS AI 신제품 시연에서 오류가 났다는 이야기가 돈다.', 'NEXUS AI, 신제품 발표 연기… 투자심리 위축'] },
+    { up: ['NEXUS AI 회계 의혹이 곧 해소된다는 말이 있다.', 'NEXUS AI, 회계 의혹 해소… 안도 랠리'], down: ['NEXUS AI 회계 감사에서 문제가 발견됐다는 이야기가 있다.', 'NEXUS AI, 회계 의혹 보도에 급락'] },
+    { up: ['NEXUS AI 대형 계약 서명이 임박했다.', 'NEXUS AI, 대형 계약 체결 발표'], down: ['NEXUS AI 최대 고객사가 계약 해지를 검토 중이다.', 'NEXUS AI, 핵심 고객 이탈 소식에 급락'] },
+    { up: ['과매도 구간이라 NEXUS 저가 매수가 몰리고 있다.', 'NEXUS AI, 낙폭 과대 인식에 강한 반등'], down: ['NEXUS 대주주가 블록딜 물량을 내놓는다고 한다.', 'NEXUS AI, 대주주 블록딜에 하락'] },
+    { up: ['빅테크 한 곳이 NEXUS AI 인수를 타진했다고 한다.', 'NEXUS AI, 인수설에 급등'], down: ['NEXUS AI 핵심 연구진이 단체로 이직한다는 말이 나온다.', 'NEXUS AI, 핵심 인력 이탈에 약세'] },
+    { up: ['NEXUS AI 분기 실적이 시장 예상을 크게 넘었다고 한다.', 'NEXUS AI, 어닝 서프라이즈'], down: ['NEXUS AI 분기 실적이 기대에 한참 못 미친다고 한다.', 'NEXUS AI, 어닝 쇼크에 급락'] },
+  ],
+  HELIX: [
+    { up: ['HELIX BIO 임상 3상 결과 발표가 임박했다. 결과가 좋다는 말이 있다.', 'HELIX BIO, 임상 3상 성공 소식에 급등'], down: ['HELIX BIO 임상 3상에서 부작용이 보고됐다는 소문.', 'HELIX BIO, 임상 3상 실패에 급락'] },
+    { up: ['HELIX BIO 신약 허가가 앞당겨질 수 있다고 한다.', 'HELIX BIO, 신약 조기 허가 기대감'], down: ['HELIX BIO 임상 중단 가능성이 거론된다.', 'HELIX BIO, 임상 중단 우려에 급락'] },
+    { up: ['글로벌 제약사가 HELIX 기술 이전을 원한다는 이야기다.', 'HELIX BIO, 대형 기술 수출 계약'], down: ['HELIX BIO 연구 데이터 조작 의혹이 나왔다.', 'HELIX BIO, 데이터 조작 의혹에 폭락'] },
+    { up: ['HELIX 공장 실사가 무사히 끝났다고 한다.', 'HELIX BIO, 생산 시설 승인 획득'], down: ['HELIX 공장 실사에서 지적이 나왔다고 한다.', 'HELIX BIO, 생산 시설 승인 보류'] },
+    { up: ['HELIX 실험실 쪽에서 밤새 환호성이 들렸다는 제보.', 'HELIX BIO, 희귀병 치료제 효능 입증'], down: ['HELIX 실험실 불이 꺼진 뒤로 아무도 나오지 않았다고 한다.', 'HELIX BIO, 연구소 사고로 연구 중단'] },
+  ],
+  TUNG: [
+    { up: ['TUNG 호가창에 이상한 규칙이 있다. 사면 누군가 쳐다보는 기분이다.', 'TUNG TUNG CORP, 이유 없는 폭등'], down: ['TUNG 호가창이 북소리 박자에 맞춰 빠진다.', 'TUNG TUNG CORP, 정체불명 매도 폭탄에 급락'] },
+    { up: ['TUNG 대주주가 물량을 더 사 모은다는 말이 돈다.', 'TUNG TUNG CORP, 대주주 추가 매수에 급등'], down: ['TUNG 대주주가 물량을 정리한다는 말이 돈다.', 'TUNG TUNG CORP, 대주주 매도에 폭락'] },
+    { up: ['TUNG, 마지막 불꽃. 하지만 문 두드리는 소리가 가까워진다.', 'TUNG TUNG CORP, 마지막 급등'], down: ['TUNG 계좌 주인이 아무도 돌아오지 않았다고 한다.', 'TUNG TUNG CORP, 투매 행렬에 급락'] },
+    { up: ['TUNG 매수 버튼을 누를 때마다 노크 소리가 멀어진다.', 'TUNG TUNG CORP, 설명할 수 없는 매수세'], down: ['TUNG 차트가 사람 얼굴 모양이 되면 떨어진다는 얘기가 있다.', 'TUNG TUNG CORP, 차트가 무너진다'] },
+    { up: ['TUNG 본사 주소가 이 건물 지하라는 소문이다. 누군가 계속 사고 있다.', 'TUNG TUNG CORP, 지하에서 매수 주문 폭주'], down: ['TUNG 감사 보고서 마지막 장이 피로 얼룩져 있었다고 한다.', 'TUNG TUNG CORP, 감사 의견 거절… 급락'] },
+  ],
+};
+// 사건 규모(상승 기준, 하락은 0.6~0.8배)와 출현 가중치
+export const NEWS_GEN = {
+  MAG: { ORION: [0.11, 0.19], NEXUS: [0.18, 0.34], HELIX: [0.22, 0.4], TUNG: [0.3, 0.6] },
+  WEIGHT: { ORION: 3, NEXUS: 3, HELIX: 2, TUNG: 2.5 },
+  UP_P: 0.55,          // 상승 사건 비율
+  SURPRISE_P: 0.12,    // 제보 없이 갑자기 터지는 뉴스
+  RUMOR_P: 0.1,        // 제보만 있고 아무 일도 없는 헛소문
+  LAG: [7, 14],        // 제보 → 뉴스 간격(초)
+  GAP: [10, 22],       // 사건 사이 추가 간격(초)
+};
