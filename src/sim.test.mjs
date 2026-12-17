@@ -177,3 +177,28 @@ console.log('정확성 검사 통과');
   assert.notEqual(base.perks, s.perks); const src = { hide: 1 }, s2 = createState(rnd, 2, src); s2.perks.hide = 2; assert.equal(src.hide, 1, '보상 객체 복사');
   console.log('보상 검사 통과');
 }
+
+// 가짜 노크: 괴물 없이 노크만. 진행 중엔 진짜가 안 나오고, 속아서 숨어도 피할 수 없는 죽음이 없다
+{
+  assert(CFG.MON.FAKE_GAP > CFG.HIDE.COOLDOWN, '가짜 뒤 대기 > 은신 재사용 대기');
+  let fakes = 0, ends = 0, bad = 0, heardFake = 0, spawnDuring = 0;
+  for (let k = 0; k < 120; k++) {
+    const s = createState(rnd, 1 + (k % 5)); s.market.cash = 5e6; s.newsIdx = s.news.length; // 사냥 모드 없이
+    let fake = false;
+    while (!s.ending && s.elapsedTime < CFG.GAME_SECONDS) {
+      for (const e of advance(s, 0.1, rnd)) {
+        if (e.type === 'fakeKnock') { fakes++; fake = true; assert.equal(s.mon.pos, 0); assert(s.mon.cooldownUntil >= s.mon.fakeUntil + CFG.MON.FAKE_GAP - 1e-9, '가짜 뒤 진짜 대기'); }
+        if (e.type === 'fakeEnd') { ends++; fake = false; }
+        if (e.type === 'doorRattle') startHide(s); // 진짜 신호에는 숨는다(재사용 대기 중이면 실패)
+      }
+      if (fake && s.mon.pos) spawnDuring++;
+      // 최악의 플레이어: 가짜 노크가 멈추는 순간 속아서 숨는다
+      if (fake && !s.hiding && s.elapsedTime >= s.mon.fakeKnockEnd) { startHide(s); if (s.mon.heard) heardFake++; }
+    }
+    if (s.ending === 'BAD') bad++;
+  }
+  assert(fakes > 20, `가짜 노크가 나온다 (${fakes})`); assert(ends >= fakes - 120, '가짜가 끝난다');
+  assert.equal(spawnDuring, 0, '가짜 노크 중 진짜 출현 없음'); assert.equal(heardFake, 0, '가짜 중 숨어도 들키지 않음');
+  assert.equal(bad, 0, '가짜에 속아 숨어도 진짜 신호에 숨으면 생존');
+  console.log(`가짜 노크 검사 통과 (120판 ${fakes}회, 속아 숨어도 사망 0)`);
+}

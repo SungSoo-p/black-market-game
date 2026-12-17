@@ -21,7 +21,7 @@ export const rewardPicks = (cash) => Math.max(0, Math.min(RW.MAX, Math.floor((ca
 export const canPick = (perks, k) => !!PK[k] && ((perks && perks[k]) || 0) < PK[k].max;
 export function addPerk(perks, k) { if (!canPick(perks, k)) return false; perks[k] = (perks[k] || 0) + 1; return true; }
 
-export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0, rattled: false, inside: false, burstAt: 0, heard: false, hunting: false, lockerAt: 0, lockerBurst: false }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
+export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0, rattled: false, inside: false, burstAt: 0, heard: false, hunting: false, lockerAt: 0, lockerBurst: false, fakeSide: null, fakeKnockEnd: 0, fakeUntil: 0 }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
 
 // 판마다 다른 뉴스 일정: 고정 줄거리(STORY) 사이에 종목·시각·방향·규모·문구가 무작위인 시장 사건을 끼워 넣는다.
 // 사건 = 제보(hint) → 몇 초 뒤 뉴스(news, 가격 충격). 일부는 가짜 제보(뉴스가 반대로), 제보 없는 기습 뉴스, 뉴스 없는 헛소문.
@@ -108,9 +108,24 @@ const monStep = (s, rnd) => (M.STEP_MIN + rnd() * (M.STEP_MAX - M.STEP_MIN)) * (
 function monLeave(s, t, ev) { const from = s.mon.pos; s.mon.pos = 0; s.mon.rattled = s.mon.inside = s.mon.heard = s.mon.hunting = s.mon.lockerBurst = false; s.mon.burstAt = s.mon.lockerAt = 0; s.mon.side = null; s.mon.cooldownUntil = t + (from >= 3 ? CFG.STAGE.SEARCH_GAP[stageIdx(s)] : M.MIN_GAP * (s.hunt ? CFG.HUNT_MODE.MIN_GAP : 1)); ev.push({ type: 'monLeave', from }); }
 
 // 매초: 무작위 출현 판정 (밤이 깊을수록 확률 상승)
+// 가짜 노크: 괴물 없이 한쪽 문에서 노크만 들린다(노크 → 조용 → 사라짐). 거래 화면에서는 진짜와 똑같이 보이고, CCTV·문구멍·사무실 화면으로만 가려낸다.
+// 속아서 숨어도 은신 재사용 대기만 쓰고, 끝난 뒤 FAKE_GAP초(> 은신 재사용 대기) 동안 진짜는 나오지 않는다: 가짜 때문에 피할 수 없는 죽음이 생기지 않게.
+export const fakeActive = (s) => !!s.mon.fakeSide;
+function fakeKnock(s, t, rnd, ev) {
+  const m = s.mon;
+  if (m.fakeSide) { if (t >= m.fakeUntil) { m.fakeSide = null; ev.push({ type: 'fakeEnd' }); } return true; }
+  if (rnd() >= M.FAKE_P) return false;
+  m.fakeSide = rnd() < 0.5 ? 'L' : 'R'; m.fakeKnockEnd = t + between(M.FAKE_KNOCK_SEC, rnd); m.fakeUntil = m.fakeKnockEnd + between(M.FAKE_SILENT_SEC, rnd);
+  m.cooldownUntil = Math.max(m.cooldownUntil, m.fakeUntil + M.FAKE_GAP);
+  ev.push({ type: 'fakeKnock', side: m.fakeSide });
+  return true;
+}
+
 function monsterSpawn(s, t, rnd, ev) {
   const m = s.mon;
-  if (m.pos !== 0 || t < M.FIRST_AT || t < m.cooldownUntil) return;
+  if (m.pos !== 0 || t < M.FIRST_AT || m.doomed) return;
+  if (m.fakeSide || t >= m.cooldownUntil) { if (fakeKnock(s, t, rnd, ev)) return; }
+  if (t < m.cooldownUntil) return;
   const p = (M.BASE_P + M.RAMP_P * night(s)) * mul(s, 'P');
   if (rnd() >= p) return;
   m.side = rnd() < 0.5 ? 'L' : 'R'; m.pos = rnd() < M.AMBUSH_P ? 2 : 1; m.moveAt = t + monStep(s, rnd);
@@ -177,7 +192,7 @@ export function advance(s, dt, rnd = Math.random) {
 
   // 전 재산 상실: 퉁퉁퉁사후르가 곧장 문 앞에 나타나 습격한다 (은신 불가)
   if (!s.mon.doomed && t < CFG.GAME_SECONDS && totalAssets(s.market) < CFG.BROKE_BELOW) {
-    const m = s.mon; m.doomed = true; m.side = m.side || (rnd() < 0.5 ? 'L' : 'R'); m.pos = 3; m.graceLen = CFG.DOOM_SECONDS; m.attackAt = t + m.graceLen;
+    const m = s.mon; m.fakeSide = null; m.doomed = true; m.side = m.side || (rnd() < 0.5 ? 'L' : 'R'); m.pos = 3; m.graceLen = CFG.DOOM_SECONDS; m.attackAt = t + m.graceLen;
     ev.push({ type: 'doom', side: m.side });
   }
 

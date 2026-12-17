@@ -457,7 +457,7 @@ export function createOffice(canvas) {
 
   // ── 상태
   let titleView = false, stage = 0, hiding = false, jumping = false, jumpT = 0, t = 0;
-  let peep = null, peepDark = false, cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0, huntT0 = 0, insideT0 = 0, jumpLocker = false; // cctv: null | 'L' | 'R'
+  let fakeSide = null, peep = null, peepDark = false, cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0, huntT0 = 0, insideT0 = 0, jumpLocker = false; // cctv: null | 'L' | 'R'
   let yaw = 0, pitch = 0, tyaw = 0, tpitch = 0;
   let fpsCap = 60, lastRender = 0;
   const monsterPos = new THREE.Vector3();
@@ -611,8 +611,8 @@ export function createOffice(canvas) {
     }
     else { // 문 앞에 괴물이 서면 그쪽 문 주변이 붉게 깜빡인다
       corridorLamp.color.setHex(0xff3020);
-      corridorLamp.position.set(DOOR_X[monSide] || 0, 2.0, -3.0);
-      corridorLamp.intensity = monPos >= 3 && !hiding ? 24 + Math.sin(t * 9) * 18 : hiding && monPos >= 3 && monPhase === 'inside' ? 9 + Math.sin(t * 5) * 4 : 0; // 열린 문으로 붉은 빛이 새어 들어온다
+      corridorLamp.position.set(DOOR_X[monSide || fakeSide] || 0, 2.0, -3.0);
+      corridorLamp.intensity = (monPos >= 3 || fakeSide) && !hiding ? 24 + Math.sin(t * 9) * 18 : hiding && monPos >= 3 && monPhase === 'inside' ? 9 + Math.sin(t * 5) * 4 : 0; // 열린 문으로 붉은 빛이 새어 들어온다
     }
     scene.fog.color.setRGB(0.012 + risk / 2500, 0.018, 0.02); scene.background.copy(scene.fog.color);
   }
@@ -734,10 +734,11 @@ export function createOffice(canvas) {
     setPeep(side, dark = false) { if (side !== peep) { peep = side; camera.fov = side ? 100 : cctv ? 70 : 65; camera.updateProjectionMatrix(); } peepDark = dark; },
     setTitleView(v) { titleView = v; camera.fov = v ? 72 : 65; camera.updateProjectionMatrix(); },
     look(nx, ny) { tyaw = nx * 0.6; tpitch = -ny * 0.22; },
-    knockDoor() { if (doors[monSide]) doors[monSide].shake = 0.5; },
+    knockDoor(side = monSide) { if (doors[side]) doors[side].shake = 0.5; },
+    setFake(side) { fakeSide = side; },
     // 새 판 시작·메인 메뉴 복귀: 점프 스케어·은신·문·괴물 상태를 처음으로 되돌린다
     reset() {
-      jumping = false; jumpT = 0; hiding = false; peep = null; cctv = null; monSide = null; monPos = 0; monPhase = 'wait'; burstT0 = 0; huntT0 = 0; insideT0 = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
+      jumping = false; jumpT = 0; hiding = false; peep = null; cctv = null; fakeSide = null; monSide = null; monPos = 0; monPhase = 'wait'; burstT0 = 0; huntT0 = 0; insideT0 = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
       monster.visible = false; monster.scale.set(1, 1, 1); monster.rotation.set(0, 0, 0); setIR(false);
       for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.fast = false; d.pivot.rotation.y = 0; }
       yaw = pitch = tyaw = tpitch = 0;
@@ -778,7 +779,7 @@ export function createOffice(canvas) {
     render(now) {
       if (now - lastRender < 1000 / fpsCap - 1) return;
       lastRender = now;
-      const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && !peep && monPos >= 3 ? 1 : 0; u.peep.value = peep ? 1 : 0;
+      const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && !peep && (monPos >= 3 || fakeSide) ? 1 : 0; u.peep.value = peep ? 1 : 0;
       if (!cctv && !peep && !hiding && !jumping && now - feedT > (fpsCap > 30 ? 85 : 160)) { feedT = now; renderFeed(); }
       camScreen.material.uniforms.time.value = t;
       const hallView = !!(cctv || peep), doorsOpen = doors.L.angle > 0.01 || doors.R.angle > 0.01;
