@@ -499,6 +499,7 @@ export function createOffice(canvas) {
       if (!show || monPhase !== 'inside') insideT0 = 0;
     } else if (monPos > 0) { // 복도: 사무실에서는 벽·문에 가려지고, 문이 열리면 틈으로 보인다. CCTV로는 먼저 보인다.
       show = true; monsterPos.set(sx, 0, MON_Z[monPos]);
+      if (monPos >= 3 && monPhase === 'rattle') { if (peep) { monsterPos.y -= 0.45; head.rotation.x = 0.12; } else { monsterPos.z += 0.35; head.rotation.x = 0.45; } } // 숨을 신호: 문구멍에서는 손잡이를 잡으려 몸을 숙여 얼굴이 렌즈 아래로 내려가고 눈만 치켜뜬다. 사무실 화면에서는 문 쪽으로 붙어 벌어진 문 틈으로 얼굴이 보인다
       if (monPos >= 3 && monPhase === 'burst') { // 철문을 박차고 사무실 안으로 달려든다
         if (!burstT0) burstT0 = t;
         const k = Math.min(1, (t - burstT0) / 0.75), e = k * k;
@@ -520,9 +521,9 @@ export function createOffice(canvas) {
     // 문: 손잡이 덜컥(흔들림·살짝 열림) → 들어옴(열림) / 철문 벌컥(활짝, 빠르게)
     for (const k of ['L', 'R']) {
       const d = doors[k], mine = monSide === k && monPos === 3;
-      d.target = !mine ? 0 : monPhase === 'burst' ? 1.95 : monPhase === 'inside' || monPhase === 'hunt' || monPhase === 'locker' ? 1.3 : monPhase === 'rattle' ? 0.05 : 0;
+      d.target = !mine ? 0 : monPhase === 'burst' ? 1.95 : monPhase === 'inside' || monPhase === 'hunt' || monPhase === 'locker' ? 1.3 : monPhase === 'rattle' ? 0.14 : 0; // 손잡이가 돌면 문이 한 뼘 벌어져 붉은 복도 빛이 샌다(숨을 신호)
       d.fast = mine && monPhase === 'burst';
-      if (mine && monPhase === 'rattle') d.shake = Math.max(d.shake, 0.18);
+      if (mine && monPhase === 'rattle') d.shake = Math.max(d.shake, 0.12);
     }
   }
 
