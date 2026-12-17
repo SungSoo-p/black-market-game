@@ -11,6 +11,8 @@ const LOCKER_X = 1.2;
 const CAM_LOCKER = new THREE.Vector3(LOCKER_X, 1.5, -3.6); // 사물함 안쪽 (앞면 z=-3.445)
 const DOOR_X = { L: -3, R: 3 };                 // 양 옆 문(복도) 중심 x
 const MON_Z = [0, -17, -10, -4.7];
+const FOG = 0.085, CCTV_FOG = 0.045;             // 안개 밀도. CCTV는 옅게 해 약 17m 떨어진 문 앞 실루엣이 보이게 한다(0.085면 87%, 0.045면 44% 가려짐)
+const CCTV_LAMP_Z = -8.5;                         // CCTV(IR) 조명 위치: 복도 끝(-17)보다 문 앞(-4.7) 쪽. 카메라에 가까운 복도 끝은 조명이 약해도 잘 보인다
 const V = (x, y, z) => new THREE.Vector3(x, y, z);               // 괴물 단계별 복도 위치 (1 복도 끝, 2 문 근처, 3 문 앞)
 
 export function createOffice(canvas) {
@@ -19,7 +21,7 @@ export function createOffice(canvas) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92; // 영화 같은 명암 (후처리 패스 아님)
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x030505);
-  scene.fog = new THREE.FogExp2(0x030505, 0.085);
+  scene.fog = new THREE.FogExp2(0x030505, FOG);
   const camera = new THREE.PerspectiveCamera(65, 16 / 9, 0.05, 40);
 
   // ── 재질: 절차적 텍스처 + PBR(MeshStandard). 같은 재질의 정적 조각은 Merger로 합쳐 Draw Call을 줄인다.
@@ -604,7 +606,7 @@ export function createOffice(canvas) {
     const e = stage >= 2 && Math.random() < 0.05 * stage ? 0.25 : 0.92 + Math.sin(t * 2.1) * 0.03;
     exitM.color.setScalar(e); washM.opacity = 0.1 * e;
     ambient.intensity = cctv ? 0.35 : 0.24;
-    if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, -14); corridorLamp.intensity = 5; }
+    if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, CCTV_LAMP_Z); corridorLamp.intensity = 5; } // IR 조명을 복도 가운데쯤 두어 복도 끝과 문 앞이 고르게 비친다
     else if (peep) { // 문구멍: 누렇게 바랜 복도 형광등. 괴물이 가까우면 깜빡이고, 신호 끊김(peepDark) 동안은 꺼진다
       corridorLamp.color.setHex(0xd9d2a8); corridorLamp.position.set(DOOR_X[peep], 2.6, -9);
       corridorLamp.intensity = peepDark ? 0.15 : (monPos >= 2 && Math.random() < 0.08 ? 0.6 : 5 + Math.sin(t * 60) * 0.25);
@@ -704,10 +706,10 @@ export function createOffice(canvas) {
   function renderFeed() {
     feedCam.position.set(DOOR_X[feedSide], 2.45, -21.5); feedCam.lookAt(DOOR_X[feedSide], 1.0, -5);
     const lc = corridorLamp.color.getHex(), lp = corridorLamp.position.clone(), li = corridorLamp.intensity, amb = ambient.intensity;
-    corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[feedSide], 2.55, -14); corridorLamp.intensity = 5; ambient.intensity = 0.35;
-    setIR(true); camScreen.visible = camLabel.visible = false;
+    corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[feedSide], 2.55, CCTV_LAMP_Z); corridorLamp.intensity = 5; ambient.intensity = 0.35;
+    setIR(true); camScreen.visible = camLabel.visible = false; scene.fog.density = CCTV_FOG;
     setDetail(true, false); hideWhile(roomOnly, () => { renderer.setRenderTarget(camRT); renderer.render(scene, feedCam); });
-    setIR(false); camScreen.visible = camLabel.visible = true;
+    setIR(false); camScreen.visible = camLabel.visible = true; scene.fog.density = FOG;
     corridorLamp.color.setHex(lc); corridorLamp.position.copy(lp); corridorLamp.intensity = li; ambient.intensity = amb;
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -728,7 +730,7 @@ export function createOffice(canvas) {
     setStage(s, risk) { stage = s; this._risk = risk; },
     doorAngle(k) { return doors[k].angle; },
     setMonster(side, pos, phase = 'wait') { monSide = side; monPos = pos; monPhase = phase; },
-    setCctv(side) { cctv = side; setIR(!!side); camera.fov = side ? 70 : 65; camera.updateProjectionMatrix(); },
+    setCctv(side) { cctv = side; setIR(!!side); scene.fog.density = side ? CCTV_FOG : FOG; camera.fov = side ? 70 : 65; camera.updateProjectionMatrix(); },
     setHide(v) { hiding = v; },
     // 문구멍(side: 'L'|'R'|null). 화각을 넓혀 셰이더 어안 렌즈가 복도 전체를 담게 한다. dark: 복도 불 꺼짐(괴물이 안 보인다)
     setPeep(side, dark = false) { if (side !== peep) { peep = side; camera.fov = side ? 100 : cctv ? 70 : 65; camera.updateProjectionMatrix(); } peepDark = dark; },
@@ -739,7 +741,7 @@ export function createOffice(canvas) {
     // 새 판 시작·메인 메뉴 복귀: 점프 스케어·은신·문·괴물 상태를 처음으로 되돌린다
     reset() {
       jumping = false; jumpT = 0; hiding = false; peep = null; cctv = null; fakeSide = null; monSide = null; monPos = 0; monPhase = 'wait'; burstT0 = 0; huntT0 = 0; insideT0 = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
-      monster.visible = false; monster.scale.set(1, 1, 1); monster.rotation.set(0, 0, 0); setIR(false);
+      monster.visible = false; monster.scale.set(1, 1, 1); monster.rotation.set(0, 0, 0); setIR(false); scene.fog.density = FOG;
       for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.fast = false; d.pivot.rotation.y = 0; }
       yaw = pitch = tyaw = tpitch = 0;
     },
