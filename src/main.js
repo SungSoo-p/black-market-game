@@ -414,6 +414,7 @@ function setVol(kind, pct) {
   volLabels(); soundLabels(); saveSound();
 }
 for (const id of ['vol-fx', 'vol-fx-t', 'vol-bg', 'vol-bg-t']) $(id).oninput = (e) => setVol(id.startsWith('vol-fx') ? 'fx' : 'bg', Number(e.target.value));
+sfx.setFxVolume(CFG.SOUND.DEFAULT_VOLUME); sfx.setMusicVolume(CFG.SOUND.DEFAULT_VOLUME); // 저장된 설정이 없거나 읽지 못하면 기본 음량
 try {
   const v = JSON.parse(localStorage.getItem('bm_sound') || '{}'); sfx.setMuted(!!v.fx); sfx.setMusicMuted(!!v.bg);
   if (v.fxv != null) sfx.setFxVolume(v.fxv); if (v.bgv != null) sfx.setMusicVolume(v.bgv);
