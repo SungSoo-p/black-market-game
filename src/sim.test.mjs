@@ -1,5 +1,5 @@
 // node src/sim.test.mjs  — 로직만 헤드리스로 검증
-import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick } from './events.js';
+import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick, lockDoor, lockedSide, lockCooldownLeft } from './events.js';
 import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy, accrueInterest } from './market.js';
 import assert from 'node:assert';
 import { CFG } from './config.js';
@@ -201,4 +201,23 @@ console.log('정확성 검사 통과');
   assert.equal(spawnDuring, 0, '가짜 노크 중 진짜 출현 없음'); assert.equal(heardFake, 0, '가짜 중 숨어도 들키지 않음');
   assert.equal(bad, 0, '가짜에 속아 숨어도 진짜 신호에 숨으면 생존');
   console.log(`가짜 노크 검사 통과 (120판 ${fakes}회, 속아 숨어도 사망 0)`);
+}
+
+// 문 잠그기: 잠긴 쪽 괴물은 문 앞에 못 오고 물러간다(강탈 없음). 반대쪽·문 앞·재사용 대기는 소용없음
+{
+  const mk = (side, pos) => { const s = createState(rnd, 1); s.market.cash = 5e6; s.newsIdx = s.news.length; s.elapsedTime = 100; s.nextTick = s.nextMonTick = 1e9;
+    Object.assign(s.mon, { side, pos, moveAt: 101, glitchUntil: 0 }); return s; };
+  const run = (s, sec) => { const ev = []; for (let i = 0; i < sec * 10; i++) ev.push(...advance(s, 0.1, () => 0.99)); return ev; }; // 0.99: 되돌아가기·건너뛰기 없음
+  // 맞는 쪽을 잠그면 문 앞(3)으로 오는 순간 물러간다
+  { const s = mk('L', 2); assert.equal(lockDoor(s, 'L').ok, true); assert.equal(lockedSide(s), 'L'); const ev = run(s, 3);
+    assert(ev.some((e) => e.type === 'lockRepel' && e.side === 'L'), '잠긴 문에서 물러감'); assert.equal(s.mon.pos, 0); assert(!ev.some((e) => e.type === 'steal')); }
+  // 반대쪽을 잠그면 그대로 문 앞에 온다
+  { const s = mk('L', 2); lockDoor(s, 'R'); const ev = run(s, 3); assert.equal(s.mon.pos, 3, '반대쪽 잠금은 소용없음'); assert(!ev.some((e) => e.type === 'lockRepel')); }
+  // 이미 문 앞이면 잠가도 소용없다(신호에 숨어야 함)
+  { const s = mk('L', 3); s.mon.attackAt = 105; lockDoor(s, 'L'); run(s, 7); assert.notEqual(s.mon.pos, 0, '문 앞 괴물은 잠금으로 못 막음'); }
+  // 잠금이 풀린 뒤에는 막지 못하고, 재사용 대기 중엔 다시 못 잠근다
+  { const s = mk('L', 2); s.mon.moveAt = 100 + CFG.LOCK.SECONDS + 1; lockDoor(s, 'L'); run(s, CFG.LOCK.SECONDS + 2); assert.equal(s.mon.pos, 3, '잠금 시간이 지나면 못 막음');
+    assert.equal(lockDoor(s, 'R').ok, false); assert(lockCooldownLeft(s) > 0); }
+  assert(CFG.LOCK.COOLDOWN > CFG.LOCK.SECONDS, '잠금 대기 > 잠금 시간');
+  console.log('문 잠그기 검사 통과');
 }

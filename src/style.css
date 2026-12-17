@@ -287,6 +287,7 @@ body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
 #cctv .rec{color:#ff4a4a}#cctv .rec i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:#ff3030;animation:recb 1s steps(2) infinite}
 #cctv .cc-btns{position:absolute;left:0;right:0;bottom:46px;display:flex;justify-content:center;gap:12px}
 #cctv .cc-btns button{pointer-events:auto;background:#06180d;border:1px solid #2c6b44;color:#9bd8ae;padding:9px 16px}
+#cctv .cc-btns button:disabled{opacity:.5;cursor:default}
 #cctv .cc-btns button.on{background:#0f3a22;color:#eafff0;border-color:#59f08f}
 .cctvbtn{border-color:#59f08f;color:#9bf0b8}
 

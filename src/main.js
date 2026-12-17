@@ -1,6 +1,6 @@
 import './style.css';
 import { CFG, STOCKS, SECRETS } from './config.js';
-import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, fakeActive } from './events.js';
+import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, fakeActive, lockDoor, lockedSide, lockCooldownLeft } from './events.js';
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
@@ -54,7 +54,7 @@ function setPeep(side) {
   if (side && (S.mode !== 'office' || office.doorAngle(side) > 0.3)) return; // 손잡이 덜컥(약 0.05)은 열림이 아니다
   if (side === peepSide) return;
   peepSide = side; office.setPeep(side); sfx.typeKey(); // 문구멍 덮개 딸깍
-  $('h-help').textContent = side ? `문구멍 · ${side === 'L' ? '왼쪽' : '오른쪽'} 복도 — 클릭 / ESC: 돌아가기 · E: 은신` : OFFICE_HELP;
+  $('h-help').textContent = side ? `문구멍 · ${side === 'L' ? '왼쪽' : '오른쪽'} 복도 — 클릭 / ESC: 돌아가기 · F: 이 문 잠그기 · E: 은신` : OFFICE_HELP;
 }
 function setMode(m) {
   const prev = S.mode;
@@ -71,7 +71,7 @@ function setMode(m) {
   $('cctv').style.display = m === 'cctv' ? 'block' : 'none'; $('gl').classList.toggle('cctv', m === 'cctv');
   setBend();
   office.setCctv(m === 'cctv' ? cctvSide : null); setCamLabel();
-  $('h-help').textContent = m === 'cctv' ? '1·2 / ←→: 카메라 전환 · C: CCTV 닫기 · SPACE: 거래 화면 · E: 은신'
+  $('h-help').textContent = m === 'cctv' ? '1·2 / ←→: 카메라 전환 · F: 보고 있는 쪽 문 잠그기 · C: CCTV 닫기 · SPACE: 거래 화면 · E: 은신'
     : OFFICE_HELP;
   if (showThree) { resize3d(); office.setHide(m === 'hide'); }
   if (m === 'trade') { forceChart = true; renderTrade(true); }
@@ -285,7 +285,22 @@ function chartOverlay(m, sym) {
     orders: (m.orders || []).filter((o) => o.sym === sym), fills: (m.fills || []).filter((f) => f.sym === sym), seq: (m.seq && m.seq[sym]) || 0, hoverY };
 }
 function redrawChart() { const st = STOCKS.find((x) => x.sym === sel); drawChart($('chart'), S.market.candles[sel], S.market.cur[sel], !!st.special, chartOverlay(S.market, sel)); }
+// 문 잠그기(F): CCTV·문구멍으로 보고 있는 쪽 문만 잠글 수 있다. 성공 여부(괴물이 그쪽인지)는 알려 주지 않는다
+function tryLock() {
+  if (!playing() || S.paused || S.mode === 'hide') return;
+  const side = peepSide || (S.mode === 'cctv' ? cctvSide : null);
+  if (!side) { toast('CCTV나 문구멍으로 잠글 문 쪽을 보고 있을 때 F'); return; }
+  const r = lockDoor(S, side);
+  if (!r.ok) { if (r.msg) toast(r.msg); sfx.blip('err'); return; }
+  sfx.doorLock(); toast(`${side === 'L' ? '왼쪽' : '오른쪽'} 문을 잠갔다 (${CFG.LOCK.SECONDS}초)`); lockLabel();
+}
+function lockLabel() {
+  const ls = lockedSide(S), cd = lockCooldownLeft(S), b = $('cc-lock');
+  b.textContent = ls ? `${ls === 'L' ? '좌측' : '우측'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : cd > 0 ? `잠금 대기 ${Math.ceil(cd)}s` : '이 쪽 문 잠그기 [F]';
+  b.disabled = cd > 0;
+}
 function renderHud() {
+  lockLabel();
   const m = S.market;
   $('h-clock').textContent = `S${S.stage || 1} ` + clockText(S.elapsedTime);
   $('h-assets').textContent = '총자산 ' + fe(totalAssets(m)) + '원';
@@ -583,6 +598,7 @@ function handle(events) {
     else if (e.type === 'steal') { sysLog(`[강탈] 퉁퉁퉁사후르가 사무실을 뒤지고 현금 ${fe(e.amount)}원을 가져갔다. (현금의 ${(stealRate(S) * 100).toFixed(1)}%, 보유 주식은 무사)`, 'horror'); toast(`…현금 ${fe(e.amount)}원이 사라졌다`); sfx.laugh(); crtShake(250); if (S.mode === 'trade') renderTrade(true); }
     else if (e.type === 'hunt') { sysLog('[!!] 현금 2,000만 원 달성. …복도 끝에서 북소리가 빨라진다. 06:00까지 살아남아라. (사냥 모드: 퉁퉁퉁사후르가 더 자주, 더 빨리 온다)', 'horror'); toast('목표 달성! 이제 06:00까지 버텨라 — 퉁퉁퉁사후르가 사냥을 시작했다'); sfx.laugh(); crtShake(300); }
     else if (e.type === 'fakeKnock') doorThreat(e.side);   // 가짜 노크: 거래 화면에서는 진짜 도착과 똑같다
+    else if (e.type === 'lockRepel') { sysLog(`[잠금] ${e.side === 'L' ? '왼쪽' : '오른쪽'} 문 손잡이가 덜컥거리다 멈췄다… 발소리가 멀어진다.`); sfx.rattle(e.side); }
     else if (e.type === 'fakeEnd') sysLog('문 앞의 기척이 사라졌습니다.');
     else if (e.type === 'monLeave') { if (e.from >= 3) sysLog('문 앞의 기척이 물러갔습니다.'); }
     else if (e.type === 'ending') onEnding(e.ending);
@@ -701,7 +717,7 @@ chartEl.addEventListener('click', (e) => {
 $('cmenu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const side = b.dataset.side, price = Number($('cmenu').dataset.price); closeMenu(); if (side) placeOrder(side, price); });
 $('btn-panic').onclick = () => { if (!playing() || S.hiding) return; toast(`비상 전량 청산(롱 매도·숏 환매): ${fe(sellAll(S.market))}원 회수`); renderTrade(true); };
 $('btn-look').onclick = toggleLook;
-$('btn-cctv').onclick = toggleCctv; $('cc-close').onclick = toggleCctv;
+$('btn-cctv').onclick = toggleCctv; $('cc-close').onclick = toggleCctv; $('cc-lock').onclick = tryLock;
 document.querySelectorAll('#cctv [data-cam]').forEach((b) => { b.onclick = () => setCam(b.dataset.cam); });
 $('btn-hide').onclick = tryHide;
 $('btn-restart').onclick = () => start(null, nextStage, nextPerks);
@@ -884,6 +900,7 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'Space' && !typing) { e.preventDefault(); toggleLook(); }
   else if (e.code === 'KeyE' && !typing) tryHide();
   else if (e.code === 'KeyC' && !typing) toggleCctv();
+  else if (e.code === 'KeyF' && !typing) tryLock();
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit1' || e.code === 'ArrowLeft')) setCam('L');
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit2' || e.code === 'ArrowRight')) setCam('R');
 });

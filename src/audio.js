@@ -312,6 +312,7 @@ export const hideSound = guard(() => {   // 사물함에 들어감 + 떨리는 �
   O('sawtooth', 300, 0, 0.35, 0.05, { to: 210, bp: 900, q: 8 }); metal(0.35, 420, 0.22, 0.4); N(0.35, 0.08, 0.3, { brown: true, type: 'lowpass', f: 400 });
   for (let i = 0; i < 2; i++) { const t0 = 0.6 + i * 2.1; N(t0, 0.95, 0.25, { f: 1150, q: 0.8, a: 0.7, wet: 0.1 }); N(t0 + 1.0, 1.0, 0.18, { f: 700, q: 0.9, a: 0.08, wet: 0.1 }); }
 });
+export const doorLock = guard(() => { metal(0, 1300, 0.22, 0.1); metal(0.05, 820, 0.28, 0.16); N(0.04, 0.05, 0.25, { type: 'highpass', f: 2200 }); }); // 문 잠금: 걸쇠가 '찰칵' 걸린다
 export const lockerOut = guard(() => { metal(0, 460, 0.35, 0.3); O('sawtooth', 220, 0.08, 0.4, 0.05, { to: 320, bp: 900, q: 8 }); });
 export const heart = guard(() => { O('sine', 62, 0, 0.16, 0.7, { to: 40 }); O('sine', 55, 0.18, 0.2, 0.45, { to: 38 }); });
 export const warnSound = guard(() => { for (let i = 0; i < 3; i++) { O('square', 880, i * 0.32, 0.14, 0.25, { lp: 2200 }); O('square', 622, i * 0.32 + 0.15, 0.14, 0.25, { lp: 2200 }); } });

@@ -70,7 +70,7 @@ export function createState(rnd = Math.random, stage = 1, perks = {}) {
     paused: false,
     elapsedTime: 0,
     market,
-    hiding: false, hiddenUntil: 0, hideCooldownUntil: 0,
+    hiding: false, hiddenUntil: 0, hideCooldownUntil: 0, lockSide: null, lockUntil: 0, lockCooldownUntil: 0,
     mon: newMon(), nextMonTick: 1,
     nextTick: 1, newsIdx: 0,
     ending: null,           // CLEAR(다음 스테이지) | GOOD(최종 스테이지 클리어) | NORMAL | BAD
@@ -78,6 +78,18 @@ export function createState(rnd = Math.random, stage = 1, perks = {}) {
 }
 
 export const hideCooldownLeft = (s) => Math.max(0, s.hideCooldownUntil - s.elapsedTime);
+// 문 잠그기: 한쪽 문을 LOCK.SECONDS초 잠근다. 그동안 그쪽 복도의 괴물이 문 앞(3)으로 오려 하면 잠긴 손잡이만 덜컥이고 물러간다(강탈 없음).
+// 이미 문 앞(3)에 온 괴물이나 가짜 노크에는 소용없다. 반대쪽 문을 잠그면 헛수고 → CCTV·문구멍으로 어느 쪽인지 봐야 한다.
+export const lockCooldownLeft = (s) => Math.max(0, (s.lockCooldownUntil || 0) - s.elapsedTime);
+export const lockedSide = (s) => (s.lockSide && s.elapsedTime < s.lockUntil ? s.lockSide : null);
+export function lockDoor(s, side) {
+  if (s.ending || (side !== 'L' && side !== 'R')) return { ok: false, msg: '' };
+  if (s.mon.doomed) return { ok: false, msg: '너무 늦었습니다.' };
+  const cd = lockCooldownLeft(s);
+  if (cd > 0) return { ok: false, msg: `문 잠금 재사용 대기 ${Math.ceil(cd)}초` };
+  s.lockSide = side; s.lockUntil = s.elapsedTime + CFG.LOCK.SECONDS; s.lockCooldownUntil = s.elapsedTime + CFG.LOCK.COOLDOWN;
+  return { ok: true, late: s.mon.pos >= 3 && s.mon.side === side };
+}
 
 export function startHide(s) {
   if (s.ending) return { ok: false, msg: '' };
@@ -143,7 +155,9 @@ function monsterMove(s, t, dt, rnd, ev) {
   if (m.pos === 0) return;
   if (m.pos < 3 && t >= m.moveAt) {
     if (rnd() < (m.pos === 1 ? M.RETREAT_P : M.RETREAT2_P) * mul(s, 'RETREAT')) { monLeave(s, t, ev); return; }
-    m.pos = Math.min(3, m.pos + (rnd() < M.SKIP_P ? 2 : 1)); m.moveAt = t + monStep(s, rnd);
+    const next = Math.min(3, m.pos + (rnd() < M.SKIP_P ? 2 : 1));
+    if (next === 3 && lockedSide(s) === m.side) { const side = m.side; monLeave(s, t, ev); ev.push({ type: 'lockRepel', side }); return; } // 잠긴 문: 손잡이만 덜컥이고 물러간다
+    m.pos = next; m.moveAt = t + monStep(s, rnd);
     if (m.pos === 3) arrive(s, t, rnd); else maybeGlitch(s, t, rnd);
     ev.push({ type: 'monMove', pos: m.pos, side: m.side });
   } else if (m.pos === 3) {
