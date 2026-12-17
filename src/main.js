@@ -406,7 +406,7 @@ function saveSound() { try { localStorage.setItem('bm_sound', JSON.stringify({ f
 function volLabels() {
   const fx = Math.round(sfx.fxVolume() * 100), bg = Math.round(sfx.musicVolume() * 100);
   $('vol-fx').value = $('vol-fx-t').value = fx; $('vol-bg').value = $('vol-bg-t').value = bg;
-  document.querySelectorAll('.vv').forEach((el) => { el.textContent = (el.dataset.v === 'fx' ? fx : bg) + '%'; });
+  document.querySelectorAll('.vn').forEach((el) => { el.value = el.dataset.v === 'fx' ? fx : bg; });
 }
 function setVol(kind, pct) {
   if (kind === 'fx') { sfx.setFxVolume(pct / 100); if (sfx.isMuted()) sfx.setMuted(false); }
@@ -414,6 +414,11 @@ function setVol(kind, pct) {
   volLabels(); soundLabels(); saveSound();
 }
 for (const id of ['vol-fx', 'vol-fx-t', 'vol-bg', 'vol-bg-t']) $(id).oninput = (e) => setVol(id.startsWith('vol-fx') ? 'fx' : 'bg', Number(e.target.value));
+// 숫자 칸: 입력 중에는 건드리지 않고, Enter·포커스 이동(change) 때 0~100 정수로 맞춰 적용. 비우거나 잘못 쓰면 원래 값으로 되돌린다
+document.querySelectorAll('.vn').forEach((el) => {
+  el.onchange = () => { const n = Math.round(Number(el.value)); if (el.value.trim() === '' || !Number.isFinite(n)) volLabels(); else setVol(el.dataset.v, Math.min(100, Math.max(0, n))); };
+  el.onkeydown = (e) => { if (e.key === 'Enter') el.blur(); };
+});
 sfx.setFxVolume(CFG.SOUND.DEFAULT_VOLUME); sfx.setMusicVolume(CFG.SOUND.DEFAULT_VOLUME); // 저장된 설정이 없거나 읽지 못하면 기본 음량
 try {
   const v = JSON.parse(localStorage.getItem('bm_sound') || '{}'); sfx.setMuted(!!v.fx); sfx.setMusicMuted(!!v.bg);
@@ -853,7 +858,7 @@ addEventListener('keydown', (e) => {
       else if (k === 'Escape') openStages(false);
       return;
     }
-    if (e.target && e.target.type === 'range' && k !== 'Escape') return; // 음량 슬라이더 조작 중에는 메뉴 이동 안 함
+    if (e.target && (e.target.type === 'range' || e.target.type === 'number') && k !== 'Escape') return; // 음량 슬라이더·숫자 칸 조작 중에는 메뉴 이동·단축키 안 함
     if (k === 'ArrowDown' || k === 'KeyS') { sfx.initAudio(); sfx.blip('buy'); menuSel(mi + 1); }
     else if (k === 'ArrowUp' || k === 'KeyW') { sfx.initAudio(); sfx.blip('buy'); menuSel(mi - 1); }
     else if (k === 'Enter' || k === 'Space') { if (!open && !(e.target && e.target.tagName === 'BUTTON' && e.target.closest('#t-set'))) { e.preventDefault(); menuAct(MENU[mi].dataset.act); } }

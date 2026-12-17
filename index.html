@@ -115,8 +115,8 @@
           <label>화질
             <select id="quality-t"><option value="1">보통 (100%)</option><option value="0.6">낮음 (60%)</option><option value="0.4">매우 낮음 (40%)</option></select>
           </label>
-          <label class="vol">효과음 <input type="range" id="vol-fx-t" min="0" max="100" step="1" value="70"><span class="vv" data-v="fx">70%</span></label>
-          <label class="vol">배경음악 <input type="range" id="vol-bg-t" min="0" max="100" step="1" value="70"><span class="vv" data-v="bg">70%</span></label>
+          <label class="vol">효과음 <input type="range" id="vol-fx-t" min="0" max="100" step="1" value="70"><span class="vv"><input type="number" class="vn" data-v="fx" min="0" max="100" step="1" value="70" aria-label="효과음 음량(%)">%</span></label>
+          <label class="vol">배경음악 <input type="range" id="vol-bg-t" min="0" max="100" step="1" value="70"><span class="vv"><input type="number" class="vn" data-v="bg" min="0" max="100" step="1" value="70" aria-label="배경음악 음량(%)">%</span></label>
           <button id="btn-mute-t" class="mi2">효과음 끄기 [M]</button>
           <button id="btn-music-t" class="mi2">배경음악 끄기 [B]</button>
           <button id="btn-set-back" class="mi2">뒤로</button>
@@ -166,8 +166,8 @@
       <h2>일시정지</h2>
       <p>시장과 시간이 멈췄습니다.</p>
       <button id="btn-resume" class="big">계속하기 [ESC]</button>
-      <label class="q vol">효과음 <input type="range" id="vol-fx" min="0" max="100" step="1" value="70"><span class="vv" data-v="fx">70%</span></label>
-      <label class="q vol">배경음악 <input type="range" id="vol-bg" min="0" max="100" step="1" value="70"><span class="vv" data-v="bg">70%</span></label>
+      <label class="q vol">효과음 <input type="range" id="vol-fx" min="0" max="100" step="1" value="70"><span class="vv"><input type="number" class="vn" data-v="fx" min="0" max="100" step="1" value="70" aria-label="효과음 음량(%)">%</span></label>
+      <label class="q vol">배경음악 <input type="range" id="vol-bg" min="0" max="100" step="1" value="70"><span class="vv"><input type="number" class="vn" data-v="bg" min="0" max="100" step="1" value="70" aria-label="배경음악 음량(%)">%</span></label>
       <button id="btn-mute">효과음 끄기 [M]</button>
       <button id="btn-music">배경음악 끄기 [B]</button>
       <button id="btn-menu">메인 메뉴로 (진행 상황 저장)</button>
