@@ -236,6 +236,9 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 .lk{display:inline-block;position:relative;width:12px;height:9px;margin:0 6px 0 0;background:currentColor;border-radius:2px;vertical-align:-1px}
 .lk::before{content:'';position:absolute;left:2px;top:-7px;width:8px;height:8px;border:2px solid currentColor;border-bottom:0;border-radius:5px 5px 0 0;box-sizing:border-box}
 #t-set label{display:flex;justify-content:space-between;align-items:center}
+.vol{display:flex;align-items:center;gap:10px}
+.vol input[type=range]{flex:0 0 58%;min-width:0;margin-left:auto;accent-color:#00e676;cursor:pointer}
+.vv{width:42px;text-align:right;font-variant-numeric:tabular-nums;font-family:ui-monospace,Consolas,monospace}
 .mi2{background:#0a1a10;border:1px solid #2c6b44;color:#9bd8ae;padding:9px}
 #t-msg{min-height:20px;margin-top:8px;font-size:13px;color:#e0952e;font-family:ui-monospace,Consolas,monospace}
 .tv-bottom{display:flex;flex-direction:column;gap:10px}

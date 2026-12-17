@@ -401,8 +401,24 @@ function soundLabels() {
   $('btn-mute').textContent = $('btn-mute-t').textContent = fx; $('btn-music').textContent = $('btn-music-t').textContent = bg;
 }
 // 소리 설정은 다음 접속에도 유지
-function saveSound() { try { localStorage.setItem('bm_sound', JSON.stringify({ fx: sfx.isMuted(), bg: sfx.isMusicMuted() })); } catch { /* 저장 불가 환경 무시 */ } }
-try { const v = JSON.parse(localStorage.getItem('bm_sound') || '{}'); sfx.setMuted(!!v.fx); sfx.setMusicMuted(!!v.bg); } catch { /* 무시 */ }
+function saveSound() { try { localStorage.setItem('bm_sound', JSON.stringify({ fx: sfx.isMuted(), bg: sfx.isMusicMuted(), fxv: sfx.fxVolume(), bgv: sfx.musicVolume() })); } catch { /* 저장 불가 환경 무시 */ } }
+// 음량 슬라이더(0~100%): 타이틀 설정과 일시정지 화면 두 곳을 같은 값으로 맞춘다. 슬라이더를 움직이면 그 소리의 음소거는 풀린다
+function volLabels() {
+  const fx = Math.round(sfx.fxVolume() * 100), bg = Math.round(sfx.musicVolume() * 100);
+  $('vol-fx').value = $('vol-fx-t').value = fx; $('vol-bg').value = $('vol-bg-t').value = bg;
+  document.querySelectorAll('.vv').forEach((el) => { el.textContent = (el.dataset.v === 'fx' ? fx : bg) + '%'; });
+}
+function setVol(kind, pct) {
+  if (kind === 'fx') { sfx.setFxVolume(pct / 100); if (sfx.isMuted()) sfx.setMuted(false); }
+  else { sfx.setMusicVolume(pct / 100); if (sfx.isMusicMuted()) sfx.setMusicMuted(false); }
+  volLabels(); soundLabels(); saveSound();
+}
+for (const id of ['vol-fx', 'vol-fx-t', 'vol-bg', 'vol-bg-t']) $(id).oninput = (e) => setVol(id.startsWith('vol-fx') ? 'fx' : 'bg', Number(e.target.value));
+try {
+  const v = JSON.parse(localStorage.getItem('bm_sound') || '{}'); sfx.setMuted(!!v.fx); sfx.setMusicMuted(!!v.bg);
+  if (v.fxv != null) sfx.setFxVolume(v.fxv); if (v.bgv != null) sfx.setMusicVolume(v.bgv);
+} catch { /* 무시 */ }
+volLabels();
 
 // ── 시작 · 종료
 const SAVE_KEY = 'blackmarket-v2-save';
@@ -836,6 +852,7 @@ addEventListener('keydown', (e) => {
       else if (k === 'Escape') openStages(false);
       return;
     }
+    if (e.target && e.target.type === 'range' && k !== 'Escape') return; // 음량 슬라이더 조작 중에는 메뉴 이동 안 함
     if (k === 'ArrowDown' || k === 'KeyS') { sfx.initAudio(); sfx.blip('buy'); menuSel(mi + 1); }
     else if (k === 'ArrowUp' || k === 'KeyW') { sfx.initAudio(); sfx.blip('buy'); menuSel(mi - 1); }
     else if (k === 'Enter' || k === 'Space') { if (!open && !(e.target && e.target.tagName === 'BUTTON' && e.target.closest('#t-set'))) { e.preventDefault(); menuAct(MENU[mi].dataset.act); } }

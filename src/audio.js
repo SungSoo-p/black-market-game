@@ -1,5 +1,7 @@
 // Web Audio 합성음 (외부 파일 없음). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
-let A = null, out = null, fxOut = null, musicOut = null, rev = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false;
+let A = null, out = null, fxOut = null, musicOut = null, rev = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false, fxVol = 1, musicVol = 1;
+// 음량(0~1)은 귀에 고르게 들리도록 제곱해서 게인에 쓴다. 음소거면 0
+const fxGain = () => muted ? 0 : fxVol * fxVol, musicGain = () => musicMuted ? 0 : musicVol * musicVol;
 const busCache = {};
 const ok = () => !!A;
 
@@ -11,8 +13,8 @@ function ensure() {
   const comp = A.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
   out = A.createGain(); out.gain.value = 0.8; out.connect(comp).connect(A.destination);
   // 효과음과 배경음악은 각자 출력·잔향을 따로 가져 따로 끌 수 있다
-  fxOut = A.createGain(); fxOut.gain.value = muted ? 0 : 1; fxOut.connect(out);
-  musicOut = A.createGain(); musicOut.gain.value = musicMuted ? 0 : 1; musicOut.connect(out);
+  fxOut = A.createGain(); fxOut.gain.value = fxGain(); fxOut.connect(out);
+  musicOut = A.createGain(); musicOut.gain.value = musicGain(); musicOut.connect(out);
   const buf = ir(3.4, 2.4);
   rev = A.createConvolver(); rev.buffer = buf; const rg = A.createGain(); rg.gain.value = 0.6; rev.connect(rg).connect(fxOut);
   mrev = A.createConvolver(); mrev.buffer = buf; const mg = A.createGain(); mg.gain.value = 0.6; mrev.connect(mg).connect(musicOut);
@@ -21,9 +23,14 @@ function ensure() {
 export function initAudio() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); }
 export const isMuted = () => muted;
 export const audioOn = () => !!A && A.state === 'running';
-export function setMuted(v) { muted = v; if (fxOut) fxOut.gain.value = v ? 0 : 1; }
+export function setMuted(v) { muted = v; if (fxOut) fxOut.gain.value = fxGain(); }
 export const isMusicMuted = () => musicMuted;
-export function setMusicMuted(v) { musicMuted = v; if (musicOut) musicOut.gain.value = v ? 0 : 1; }
+export function setMusicMuted(v) { musicMuted = v; if (musicOut) musicOut.gain.value = musicGain(); }
+const clamp01 = (v) => Math.min(1, Math.max(0, Number(v) || 0));
+export const fxVolume = () => fxVol;
+export function setFxVolume(v) { fxVol = clamp01(v); if (fxOut) fxOut.gain.value = fxGain(); }
+export const musicVolume = () => musicVol;
+export function setMusicVolume(v) { musicVol = clamp01(v); if (musicOut) musicOut.gain.value = musicGain(); }
 export function suspendAudio(on) { if (A) (on ? A.suspend() : A.resume()); }
 
 // ── 재료
