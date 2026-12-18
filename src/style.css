@@ -462,3 +462,14 @@ kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid #3a4a55;border-bo
   #side #feed{min-height:90px}
 }
 #log .liq{color:#FFB000;font-weight:normal}
+
+/* 3D 화면 상태 줄·이름표, 피드 공간, 일시정지 계속 버튼, 작은 안내 글 (2026-12-18 UI 정리) */
+#hud .hrow{color:#d6e4dc}
+#h-stat{display:flex;gap:16px;margin-top:6px;font:13px ui-monospace,Consolas,monospace}
+#h-stat .ok{color:#5fe39a}#h-stat .wait{color:#ffb000}
+#h-hover{position:fixed;z-index:60;pointer-events:none;padding:3px 8px;font-size:13px;color:#e8fff0;background:rgba(6,14,10,.85);border:1px solid #2c6b44;white-space:nowrap}
+#ticket #status:empty{display:none}
+#side #feed{min-height:150px}
+#btn-resume{background:#0d3a22;border-color:#22a05a;color:#d6ffe6}#btn-resume:hover{background:#125230}
+.keys{font-size:13px;color:#7fb393}
+#chint{font-size:12px;color:#74838d}

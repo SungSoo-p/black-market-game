@@ -45,7 +45,12 @@ function setFeed(f) {
 }
 // 거르는 중이면 가려진 종류의 버튼에 새 글 표시 (경고·공포는 빨갛게)
 function markFeed(k, alert) { if (feedF === 'all' || feedF === k) return; const b = document.querySelector(`.ftabs [data-f="${k}"]`); if (b) { b.classList.add('new'); if (alert) b.classList.add('alert'); } }
-const toast = (t) => { $('status').textContent = t; $('h-toast').textContent = t; };
+const TOAST_SEC = 4; // 안내 줄은 이만큼 뒤에 저절로 지운다
+let toastTimer = 0;
+const toast = (t) => {
+  $('status').textContent = t; $('h-toast').textContent = t;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('status').textContent = ''; $('h-toast').textContent = ''; }, TOAST_SEC * 1000);
+};
 
 // ── 모드 전환 (2D 거래 ↔ 3D 사무실 ↔ 은신)
 // 문구멍: 사무실에서 문을 클릭하면 렌즈 너머로 그쪽 복도를 본다. 클릭·ESC·SPACE·E·C로 나온다. 문이 열리면 저절로 빠진다.
@@ -61,6 +66,7 @@ function setMode(m) {
   if (peepSide) { peepSide = null; office.setPeep(null); }
   if ((prev === 'trade' && m === 'office') || (prev === 'office' && m === 'trade')) { crtBurst(150); sfx.staticBurst(); }
   S.mode = m;
+  if (m !== 'office') hoverTip(null);
   if (m === 'cctv' && prev !== 'cctv') { crtBurst(150); sfx.staticBurst(); }
   const is3d = m === 'office' || m === 'hide' || m === 'jumpscare' || m === 'cctv';
   const showThree = is3d || m === 'title';
@@ -303,8 +309,13 @@ function lockLabel() {
 function renderHud() {
   lockLabel();
   const m = S.market;
-  $('h-clock').textContent = `S${S.stage || 1} ` + clockText(S.elapsedTime);
-  $('h-assets').textContent = '총자산 ' + fe(totalAssets(m)) + '원';
+  const left = Math.max(0, CFG.GAME_SECONDS - S.elapsedTime);
+  $('h-clock').textContent = `S${S.stage || 1} ` + clockText(S.elapsedTime) + ` · ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} 남음`;
+  $('h-assets').textContent = '현금 ' + fe(m.cash) + '원';
+  { // 3D 화면에서도 지금 숨을 수 있는지·잠글 수 있는지 보이게
+    const hc = hideCooldownLeft(S), lc = lockCooldownLeft(S), ls = lockedSide(S);
+    $('h-stat').innerHTML = `<span class="${hc > 0 ? 'wait' : 'ok'}">${hc > 0 ? `은신 대기 ${Math.ceil(hc)}s` : '은신 가능 [E]'}</span><span class="${ls || lc > 0 ? 'wait' : 'ok'}">${ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : lc > 0 ? `잠금 대기 ${Math.ceil(lc)}s` : '잠금 가능 [F]'}</span>`;
+  }
   $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? `은신 중… ${Math.max(0, S.hiddenUntil - S.elapsedTime).toFixed(1)}s` : '';
   const cd = hideCooldownLeft(S);
   $('cc-time').textContent = clockText(S.elapsedTime);
@@ -912,7 +923,18 @@ addEventListener('resize', () => { updateBarrelMap(TEXT_BEND); updateBarrelMap(S
 initCrt();
 office = createOffice($('gl'));
 $('title').addEventListener('mousemove', (e) => office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
-$('gl').addEventListener('mousemove', (e) => office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
+// 사무실: 클릭할 수 있는 물체 위에서는 손가락 커서와 이름표
+const HOVER = { monitor: '거래 화면 [SPACE]', cctv: 'CCTV [C]', locker: '사물함에 숨기 [E]', doorL: '왼쪽 문 · 문구멍으로 보기', doorR: '오른쪽 문 · 문구멍으로 보기' };
+const hoverTip = (e) => {
+  const tip = $('h-hover'), gl = $('gl');
+  const hit = S && !S.paused && S.mode === 'office' && e ? (peepSide ? 'peep' : office.pickAt(e.clientX, e.clientY)) : null;
+  const txt = hit === 'peep' ? '클릭: 돌아가기' : HOVER[hit] || '';
+  gl.style.cursor = txt ? 'pointer' : '';
+  tip.textContent = txt; tip.style.display = txt ? '' : 'none';
+  if (txt) { tip.style.left = e.clientX + 16 + 'px'; tip.style.top = e.clientY + 14 + 'px'; }
+};
+$('gl').addEventListener('mousemove', (e) => { office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); hoverTip(e); });
+$('gl').addEventListener('mouseleave', () => hoverTip(null));
 $('gl').addEventListener('click', (e) => {
   if (S.paused || S.mode !== 'office') return;
   if (peepSide) { setPeep(null); return; }
