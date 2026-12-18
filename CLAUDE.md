@@ -15,7 +15,7 @@
 - 주가·시간·괴물·엔딩 로직(`market.js`, `events.js`)은 DOM 없는 순수 함수로 유지하고 node로 테스트한다.
 - 타이머(setInterval 등)를 중복 생성하지 않는다. 게임 루프는 하나만 둔다. 배경음악도 루프가 부르는 `audioTick()`으로 예약한다.
 - 로직을 바꾼 뒤에는 `node src/sim.test.mjs`를 통과시킨다. 밸런스를 건드렸다면 `node src/balance.mjs [판수]`로 엔딩 비율을 확인한다.
-- 배포 파일(`docs/index.html`)은 직접 고치지 않는다. `npm run build` 후 `dist/index.html`을 `docs/`로 복사해 갱신한다.
+- 배포 파일(`docs/index.html`, `docs/sounds.html`)은 직접 고치지 않는다. `npm run build` 후 `dist/index.html`·`dist/sounds.html`을 `docs/`로 복사해 갱신한다.
 - 수정이 끝나면 매번 빌드하고 GitHub에 올려 https://sungsoo-p.github.io/black-market-game/ 에서 확인할 수 있게 한다(사용자 상시 요청). 순서: 테스트 통과 → `npm run build` → `docs/` 복사 → 클론한 작업 폴더에서 커밋·푸시 → Pages 배포 성공과 사이트 반영 확인. 8장 참고.
 
 ## 2. 기술 스택
@@ -33,6 +33,8 @@
 index.html          화면 마크업 (거래, CCTV, 메뉴, 설정)
 vite.config.js      singlefile 플러그인 설정
 docs/index.html     GitHub Pages 배포 파일 (빌드 결과 복사본)
+docs/sounds.html    소리 모음 페이지 배포 파일 (빌드 결과 복사본, 사이트의 /sounds.html)
+sounds/             소리 모음 페이지 소스: sounds.js(버튼 목록, src/audio.js를 그대로 씀), build.mjs(esbuild로 dist/sounds.html 생성)
 src/
   config.js    모든 밸런스 수치, 종목, 고정 줄거리(STORY), 뉴스 문구(NEWS_POOL)
   market.js    가격 생성, 매수/매도/공매도/환매, 레버리지·이자, 지정가, 청산, 자산 계산 (순수 로직)
@@ -201,7 +203,7 @@ v0.2의 위험 게이지(0~100)는 폐기되었다. 지금은 확률 기반 출�
 ```bash
 npm install
 npm run dev       # 개발 서버
-npm run build     # dist/index.html 생성 (단일 파일)
+npm run build     # dist/index.html 생성 (단일 파일) + dist/sounds.html (소리 모음)
 node src/sim.test.mjs      # 로직 테스트
 node src/balance.mjs 300   # 밸런스 시뮬레이션 (인자: 판수 [은신 반응확률] [스테이지])
 ```
@@ -213,7 +215,7 @@ node src/balance.mjs 300   # 밸런스 시뮬레이션 (인자: 판수 [은신 �
   ```
 - 배포: GitHub Pages가 `main` 브랜치의 `/docs` 폴더를 서비스한다 (https://sungsoo-p.github.io/black-market-game/).
   1. `node src/sim.test.mjs` 통과 (밸런스를 바꿨다면 `balance.mjs`도)
-  2. `npm run build` 후 `dist/index.html`을 `docs/index.html`로 복사 (`dist/`, `node_modules/`는 `.gitignore`로 제외)
+  2. `npm run build` 후 `dist/index.html`·`dist/sounds.html`을 `docs/`로 복사 (`dist/`, `node_modules/`는 `.gitignore`로 제외)
   3. 작업 전 `git pull`로 최신화, 바뀐 소스와 `docs/index.html`을 함께 커밋 → `git push origin main`
   4. Actions의 "pages build and deployment" 성공 확인(`gh run list`) → 사이트 HTML이 로컬 `docs/index.html`과 같은지 확인
 - 강제 푸시(`--force`)는 하지 않는다. 커밋 메시지는 무엇을 왜 바꿨는지 적는다.
@@ -273,6 +275,7 @@ node src/balance.mjs 300   # 밸런스 시뮬레이션 (인자: 판수 [은신 �
 
 ### 2026-12-18
 
+- **소리 모음 페이지** (`sounds/`, `docs/sounds.html`): 사용자 요청으로 게임 소리 54개(녹음 8종 포함)를 버튼으로 들어 보는 페이지. `src/audio.js`를 그대로 묶으므로 소리를 바꾸면 `npm run build`로 같이 갱신된다. 녹음 소리는 디코드가 끝날 때까지 기다렸다 재생. 예전 `sound-lab.html`(실험용)과는 별개.
 - **문고리 소리를 모든 화면에서** (`main.js` ambience): 숨을 신호의 문고리 덜컥 소리가 사무실 화면뿐 아니라 거래·CCTV·문구멍·은신 중에도 들린다. 사용자 요청: 소리로도 숨을 타이밍을 알 수 있게. 거래 화면 경고 막대 '노크가 멈추고 문고리가 덜컥거리면 숨어라'. 가짜 노크는 문고리 소리가 없으므로, 소리를 들으면 진짜다. CCTV·문구멍의 쓸모는 그만큼 줄었다(가짜 노크 뒤 조용해진 것과 진짜 신호 구분은 소리로 됨).
 - **추가·정리 묶음**: 엔딩 카드에 그 밤의 기록(`main.js` rec: 문 앞·숨어서 넘김·잠금·가짜 노크·속음, `market.js` record의 `closed/wins`), 도달 시각은 BAD만·총자산은 현금과 다를 때만, 총수익률 삭제(카드·HUD `#rate`). 차트 제보·뉴스 표식(`S.marks`, `chart.js`, 가까우면 두 줄). 첫 노크 한 번만 문구멍 안내(`blackmarket-v2-tips`). 단계 분위기 `CFG.STAGE.FLICKER/DIM`(형광등 순간 꺼짐 ×1~3.2, 어둡게 0~12%, `office.js` setNight; 괴물 소리는 실제 위협과 헷갈려 건드리지 않음). 보상 버튼에 다음 단계 기준 '지금 → 고르면'. 최고 기록에 단계별 최고 현금. ORION·NEXUS `maxLev` 10 → 5, `MAX_LEV` 5, 00:20 수칙 '2x~5x'(`balance.mjs 300 1 1` 완벽힌트 5x 일반 GOOD 52.7%, 오독 30% 전체 1·3·5단계 26.0·22.3·17.3%). 피드 거르기 3개(전체 / 제보·뉴스 / 경고). '주변 확인' 버튼은 마우스로 사무실에 가는 유일한 버튼이라 남기고 작게. `sound-lab.html` 삭제.
 - **사소한 오류 정리**: 은신 중 일시정지의 메뉴 버튼을 '메인 메뉴로 (은신 중 · 저장 안 됨)'으로(은신 중엔 `saveGame`이 저장하지 않는데 '진행 상황 저장'이라고 써 있었다). 이어하기는 일시정지로 시작(`start`, 괴물이 문 앞이어도 화면을 파악하고 재개). 사무실 이름표 `#h-hover`를 일시정지 때 지우고 문구멍 전환 때 바로 갱신. 3D 상태 줄: 숨어 있으면 '은신 중'(전에는 대기 0이라 '은신 가능'), 잠금은 CCTV·문구멍에서만 '[F]', 사무실에서는 '(CCTV·문구멍에서 F)'. '종료' 뒤 꺼진 화면 문구 '클릭 또는 ENTER로 다시 켜기'.

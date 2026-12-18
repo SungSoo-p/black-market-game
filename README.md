@@ -9,6 +9,7 @@
 - **사냥 모드**: 그 밤에 현금 2,000만 원을 달성하면 06:00까지 괴물이 훨씬 자주 옵니다. 돈을 지키며 버텨야 합니다.
 - **강탈**: 사물함에 숨어 괴물을 넘겨도, 괴물은 사무실을 뒤지고 현금의 2.5~4.5%를 가져갑니다(보유 주식은 무사). 목표를 딱 넘긴 정도로는 안심할 수 없습니다.
 - **초과 수익 보상**: 스테이지를 클리어할 때 2,000만 원을 넘긴 현금 500만 원마다 보상을 1개(최대 3개) 고릅니다. 비자금(시작 자금 +200만), 두꺼운 사물함(은신 시간 +0.75초), 예민한 감각(신호 +0.5초), 숨 고르기(재사용 대기 -2초), CCTV 보강, 금고(강탈 절반). 보상은 5단계까지 유지됩니다.
+- **소리 모음**: https://sungsoo-p.github.io/black-market-game/sounds.html 에서 게임의 효과음·배경음악(노크, 숨을 신호, 점프스케어 등)을 버튼으로 들어 볼 수 있습니다.
 - 엔딩: STAGE CLEAR(다음 단계), GOOD(5단계 클리어·탈출), NORMAL(계약 실패), BAD(괴물 습격). 실패하면 같은 단계에 다시 도전합니다.
 
 ## 바로 플레이하기
@@ -128,6 +129,7 @@ node src/balance.mjs 300 0.5 5      # 5단계, 은신 반응확률 0.5/초
 
 ### 2026-12-18
 
+- 소리 모음 페이지(`sounds.html`)를 추가했습니다. 게임의 소리 54개를 버튼으로 들어 볼 수 있습니다.
 - 너무 일찍 숨어 들켰을 때 괴물이 사물함 철문을 벌컥 여는 소리를 녹음 소리(mp3)로 바꿨습니다.
 - 점프 스케어에서 방망이가 내려치는 소리(세 번)를 녹음 소리(mp3)로 바꿨습니다. 마지막 일격은 조금 더 크고 낮게 납니다.
 - 숨어 있을 때 사무실 안을 걷는 괴물 발소리를 녹음 소리(mp3)로 바꿨습니다. 파일의 무거운 걸음 10번을 한 걸음씩 잘라 게임의 걸음 박자(뒤질 때 0.9초, 들켰을 때 0.45초)에 맞춰 냅니다. 복도의 희미한 발소리는 그대로입니다.
@@ -238,8 +240,8 @@ GitHub Pages가 `main` 브랜치의 `docs/` 폴더를 서비스합니다(https:/
 ```bash
 git pull                              # 작업 전에 최신 상태로
 node src/sim.test.mjs                 # 테스트 통과 확인
-npm run build                         # dist/index.html 생성
-cp dist/index.html docs/index.html    # 배포 파일 갱신 (PowerShell: Copy-Item dist/index.html docs/index.html)
+npm run build                         # dist/index.html과 dist/sounds.html 생성
+cp dist/index.html dist/sounds.html docs/   # 배포 파일 갱신 (PowerShell: Copy-Item dist/index.html, dist/sounds.html docs/)
 git add -A
 git commit -m "무엇을 바꿨는지"
 git push origin main
