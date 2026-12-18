@@ -225,6 +225,6 @@ export function advance(s, dt, rnd = Math.random) {
 }
 
 export function clockText(sec) {
-  const m = Math.floor((sec / CFG.GAME_SECONDS) * 360);
+  const m = Math.floor((sec * 360) / CFG.GAME_SECONDS + 1e-6);   // 185/360*360 = 184.999… 같은 소수점 오차로 1분 밀리지 않게
   return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 }
