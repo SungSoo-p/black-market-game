@@ -209,7 +209,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 /* 스토리 안내(고용 계약서): 줄마다 차례로 나타남 */
 #t-story{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;width:min(600px,92vw);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:20px 24px;background:rgba(0,0,0,.86);border:1px solid #2c6b44;color:#9bd8ae}
 #t-story.hidden{display:none}
-#t-story.forced #btn-sy-back,#t-story:not(.forced) #btn-sy-ok{display:none}
+#t-story.forced #btn-sy-back,#t-story:not(.forced) #btn-sy-ok,#t-story:not(.forced) .sy-sign{display:none} /* 메뉴 '스토리'로 다시 볼 때는 서명란·서명 버튼 없이 */
 #title.story .tv-left,#title.story .notice{opacity:.12;transition:opacity .4s}
 .sy-h{font-weight:700;letter-spacing:.2em;text-align:center;font-size:15px;color:#c8f5d6}
 .sy-p{word-break:keep-all;font-size:clamp(12px,1.4vw,14px);line-height:1.6;color:#7fa18c;font-style:italic;border-left:2px solid #2c6b44;padding-left:10px}
