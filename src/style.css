@@ -221,6 +221,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 .sy-sign{margin-top:auto;align-self:flex-end;font-size:13px;letter-spacing:.2em}
 .sy-sign span{display:inline-block;width:140px;border-bottom:1px solid #2c6b44;margin-left:8px}
 #t-story .st{justify-content:center}
+#t-story:not(.forced) #btn-sy-back{margin-top:auto} /* 서명란이 없으니 뒤로 버튼을 상자 맨 아래에 고정: 타자 치는 동안 내려가지 않게 */
 /* 타자 효과: 다 칠 때까지 서명란·서명 버튼은 자리만 차지하고 숨김. 커서가 치는 위치를 따라간다 */
 #t-story:not(.done) .sy-sign,#t-story:not(.done) .st{visibility:hidden}
 #t-story.done .sy-sign,#t-story.done .st{animation:syin .4s ease-out}
