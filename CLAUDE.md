@@ -273,6 +273,7 @@ node src/balance.mjs 300   # 밸런스 시뮬레이션 (인자: 판수 [은신 �
 
 ### 2026-12-18
 
+- **꺼진 TV는 클릭·Enter로만 켠다** (`main.js` keydown): 전에는 Space로도 켜졌다. 다른 키는 무시.
 - **계약서 서명 애니메이션**: 첫 접속 계약서에서 '서명하고 출근하기'를 누르면 서명란에 SVG 펜 획 세 개가 차례로 그어지고(`stroke-dashoffset` 전환) 종이 긋는 소리(`audio.js` penSign, 대역 잡음 세 번)가 난 뒤 1.8초 후 넘어간다(`main.js` storyOk, `SIGN_SEC`). 서명 중 Enter·클릭은 무시.
 - **메뉴 '스토리' 계약서에서 서명란 숨김**: 첫 접속 계약서(`forced`)에만 '서명 ___'이 보인다(`style.css` `#t-story:not(.forced) .sy-sign`).
 - **첫 플레이 흐름 정리**: 스테이지 선택 박스에 `출현 ×P · 신호 N초 · 강탈 N%`(`CFG.STAGE`·`MON.DOOR_CUE`·`STEAL`에서 계산). 엔딩: 설명 줄바꿈 `keep-all`('출근한/다' 갈라짐), CLEAR 설명의 '(n/5단계)' 삭제(버튼과 중복), CLEAR·GOOD 다음 버튼 초록(`.big.go`, 비밀 문서·실패는 빨강 유지), 현금이 목표 미만이면 '목표까지 부족 N만 원' 줄. 계약서 타자 때 번호까지 그 줄을 칠 때 보이게(`.sy-wait`). 꺼진 TV 안내 '클릭 또는 ENTER로 시작'.

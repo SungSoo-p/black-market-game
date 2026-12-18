@@ -896,7 +896,7 @@ soundLabels();
 $('btn-set-back').onclick = () => menuAct('settings');
 
 addEventListener('keydown', (e) => {
-  if (document.body.classList.contains('off')) { if (e.code === 'Enter' || e.code === 'Space') $('poweroff').onclick(); return; }
+  if (document.body.classList.contains('off')) { if (e.code === 'Enter' || e.code === 'NumpadEnter') $('poweroff').onclick(); return; } // 꺼진 TV는 클릭·Enter로만 켠다
   if (secretOpen()) { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); closeSecret(); } return; }
   if (inTitle()) {
     const k = e.code, open = !$('t-set').classList.contains('hidden');
@@ -963,7 +963,7 @@ office.updateScreen(drawMini);
 setMode('title');
 updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map');
 MENU[1].classList.toggle('dim', !hasSave());
-// 사이트에 들어오면 꺼진 TV(body.off.boot) 시작 화면: 클릭(또는 Enter/Space)하면 켜지는 소리와 함께 켜지고 계약서가 나온다
+// 사이트에 들어오면 꺼진 TV(body.off.boot) 시작 화면: 클릭 또는 Enter로 켜지는 소리와 함께 켜지고 계약서가 나온다
 let recSec = 0;
 setInterval(() => { if (inTitle()) { recSec++; $('rec-time').textContent = [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); } }, 1000);
 requestAnimationFrame(frame);
