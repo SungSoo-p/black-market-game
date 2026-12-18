@@ -74,7 +74,7 @@ export const CFG = {
     PERKS: {
       cash: { name: '비자금', desc: '다음 스테이지부터 시작 자금 +200만 원', max: 5, cash: 2_000_000 },
       hide: { name: '두꺼운 사물함', desc: '은신 시간 +0.75초', max: 2, sec: 0.75 },
-      cue: { name: '예민한 귀', desc: '손잡이 신호가 0.5초 더 일찍 온다', max: 2, sec: 0.5 },
+      cue: { name: '예민한 감각', desc: '숨을 신호(문고리가 돎)가 0.5초 더 일찍 온다', max: 2, sec: 0.5 },
       cool: { name: '숨 고르기', desc: '은신 재사용 대기 -2초', max: 2, sec: 2 },
       cctv: { name: 'CCTV 보강', desc: 'CCTV 신호 끊김 확률 절반', max: 2, mul: 0.5 },
       safe: { name: '금고', desc: '괴물이 가져가는 현금 비율 절반', max: 2, mul: 0.5 },

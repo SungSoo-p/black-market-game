@@ -86,7 +86,7 @@ export const lockCooldownLeft = (s) => Math.max(0, (s.lockCooldownUntil || 0) - 
 export const lockedSide = (s) => (s.lockSide && s.elapsedTime < s.lockUntil ? s.lockSide : null);
 export function lockDoor(s, side) {
   if (s.ending || (side !== 'L' && side !== 'R')) return { ok: false, msg: '' };
-  if (s.mon.doomed) return { ok: false, msg: '너무 늦었습니다.' };
+  if (s.mon.doomed) return { ok: false, msg: '너무 늦었다. 전 재산을 잃었다.' };
   const cd = lockCooldownLeft(s);
   if (cd > 0) return { ok: false, msg: `문 잠금 재사용 대기 ${Math.ceil(cd)}초` };
   s.lockSide = side; s.lockUntil = s.elapsedTime + CFG.LOCK.SECONDS; s.lockCooldownUntil = s.elapsedTime + CFG.LOCK.COOLDOWN;
