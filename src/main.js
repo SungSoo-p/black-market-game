@@ -778,6 +778,7 @@ let syTimer = 0, syQueue = [], syCur = null;
 function storyType() {
   const el = $('t-story');
   clearTimeout(syTimer); el.classList.remove('done'); el.style.minHeight = '';
+  el.querySelector('.sy-sign').classList.remove('signed');
   SY_LI.forEach((li, i) => { li.innerHTML = SY_HTML[i]; li.classList.add('sy-wait'); }); // 번호까지 그 줄을 칠 때 나타나게
   el.style.minHeight = el.offsetHeight + 'px';   // 다 친 크기로 상자를 고정해 치는 동안 흔들리지 않게
   syQueue = [];
@@ -808,7 +809,15 @@ function storyFinish(show) {   // 남은 글자를 한 번에 채우고 서명�
 }
 const storyTyping = () => !$('t-story').classList.contains('done');
 $('t-story').addEventListener('click', (e) => { if (storyTyping() && !e.target.closest('#btn-sy-back')) storyFinish(true); });
-function storyOk() { const then = storyThen; openStory(false); sfx.blip('fill'); if (then) then(); }
+// 서명하고 출근하기: 서명란에 펜으로 세 획(쓱쓱쓱)을 긋고 나서 넘어간다
+const SIGN_SEC = 1.8;
+let signing = false;
+function storyOk() {
+  if (signing) return;
+  signing = true; $('btn-sy-ok').disabled = true;
+  document.querySelector('#t-story .sy-sign').classList.add('signed'); sfx.penSign();
+  setTimeout(() => { signing = false; $('btn-sy-ok').disabled = false; const then = storyThen; openStory(false); sfx.blip('fill'); if (then) then(); }, SIGN_SEC * 1000);
+}
 $('btn-sy-ok').onclick = () => { if (!storyTyping()) storyOk(); };
 $('btn-sy-back').onclick = () => openStory(false);
 function openStages(open) {

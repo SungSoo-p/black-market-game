@@ -479,3 +479,8 @@ kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid #3a4a55;border-bo
 .st-d{display:block;margin-top:3px;font-size:11.5px;font-weight:400;letter-spacing:0;color:#6fa585}
 .st.lock .st-d{color:#4a6a56}
 .sy-wait{visibility:hidden}
+.sy-sign span{position:relative;height:30px;vertical-align:bottom}
+.sy-sig{position:absolute;left:0;bottom:2px;width:140px;height:34px;overflow:visible}
+.sy-sig path{fill:none;stroke:#cfe8ff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:400;stroke-dashoffset:400}
+.sy-sign.signed path{stroke-dashoffset:0;transition:stroke-dashoffset .42s ease-in-out}
+.sy-sign.signed path:nth-child(2){transition-delay:.5s}.sy-sign.signed path:nth-child(3){transition-duration:.26s;transition-delay:1s}

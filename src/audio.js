@@ -363,6 +363,13 @@ export const powerOff = guard(() => {   // 브라운관 전원 끄기: 스위치
   O('sine', 15600, 0, 0.9, 0.012, { to: 13000, glide: 0.9, wet: 0 });
 });
 export const typeKey = guard(() => { N(0, 0.01, rnd(0.12, 0.2), { type: 'highpass', f: rnd(2600, 3600), wet: 0.05 }); N(0, 0.02, 0.06, { brown: true, type: 'lowpass', f: 700, wet: 0.05 }); });   // 계약서 타자 소리
+// 서명: 종이 위를 긋는 펜 세 획(쓱 쓱 쓱). 획마다 대역 잡음이 높은 데서 낮은 데로 미끄러진다
+export const penSign = guard(() => {
+  [[0, 0.42], [0.5, 0.42], [1.0, 0.26]].forEach(([t, d]) => {
+    N(t, d, 0.16, { type: 'bandpass', f: rnd(3600, 4600), to: rnd(1800, 2600), q: 1.4, a: 0.05, wet: 0.04 });
+    N(t + 0.02, d * 0.9, 0.05, { type: 'highpass', f: 6500, a: 0.04, wet: 0.02 });
+  });
+});
 export const startSound = guard(() => { O('triangle', 330, 0, 0.18, 0.25); O('triangle', 495, 0.14, 0.25, 0.25); });
 export const blip = guard((kind) => {
   if (kind === 'buy') { O('sine', 659, 0, 0.12, 0.22, { lp: 3000 }); O('sine', 988, 0.07, 0.18, 0.18, { lp: 3000 }); N(0, 0.015, 0.1, { type: 'highpass', f: 5000 }); }
