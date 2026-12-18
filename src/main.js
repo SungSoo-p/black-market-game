@@ -634,7 +634,7 @@ function handle(events) {
       if (S.mode === 'trade') renderTrade(true);
     }
     // doorRattle(숨을 순간)은 글·경고음·화면 흔들림으로 알리지 않는다: 문고리 덜컥 소리(모든 화면), 사무실 화면(문이 살짝 열림), 문구멍(괴물이 숙여 손잡이를 잡음)
-    else if (e.type === 'monEnter') { if (e.hunting) sysLog('문이 열렸다… 발소리가 곧장 이쪽으로 온다.', 'horror'); sfx.creak(); if (e.hunting) sfx.growl(); if (e.hunting) { timers.step = 0; } }
+    else if (e.type === 'monEnter') { if (e.hunting) sysLog('문이 열렸다… 발소리가 곧장 이쪽으로 온다.', 'horror'); sfx.doorEnter(e.side); if (e.hunting) sfx.growl(); if (e.hunting) { timers.step = 0; } }
     else if (e.type === 'lockerBurst') { // 너무 일찍 숨었다: 사물함 철문이 벌컥
       sfx.lockerBurst(); crtShake(600); document.body.classList.add('shaking');
       const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.75; requestAnimationFrame(() => { f.style.transition = 'opacity .4s'; f.style.opacity = 0; });
@@ -652,7 +652,7 @@ function handle(events) {
     else if (e.type === 'fakeKnock') { doorThreat(e.side); rec().fakes++; firstKnockTip(); }   // 가짜 노크: 거래 화면에서는 진짜 도착과 똑같다
     else if (e.type === 'lockRepel') { rec().locks++; sysLog(`[잠금] ${e.side === 'L' ? '왼쪽' : '오른쪽'} 문고리가 덜컥거리다 멈췄다… 발소리가 멀어진다.`); sfx.rattle(e.side); }
     else if (e.type === 'fakeEnd') sysLog('문 앞의 기척이 사라졌다.');
-    else if (e.type === 'monLeave') { if (e.from >= 3 && !stole) sysLog('문 앞의 기척이 물러갔다.'); if (e.inside) sfx.doorSlam(e.side); }
+    else if (e.type === 'monLeave') { if (e.from >= 3 && !stole) sysLog('문 앞의 기척이 물러갔다.'); if (e.inside) sfx.doorLeave(e.side); }
     else if (e.type === 'ending') onEnding(e.ending);
   }
 }

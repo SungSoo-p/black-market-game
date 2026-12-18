@@ -1,6 +1,6 @@
 // Web Audio 합성음 (노크·문고리·문 닫힘만 내장 mp3). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
 import { KNOCK_B64 } from './knockSample.js';
-import { HANDLE_B64, SLAM_B64 } from './doorSamples.js';
+import { HANDLE_B64, SLAM_B64, LEAVE_B64 } from './doorSamples.js';
 let A = null, out = null, fxOut = null, musicOut = null, rev = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false, fxVol = 1, musicVol = 1;
 // 음량(0~1)은 귀에 고르게 들리도록 제곱해서 게인에 쓴다. 음소거면 0
 const fxGain = () => muted ? 0 : fxVol * fxVol, musicGain = () => musicMuted ? 0 : musicVol * musicVol;
@@ -8,8 +8,8 @@ const busCache = {};
 const ok = () => !!A;
 
 // 녹음 효과음(mp3, base64 내장): 처음 오디오를 켤 때 한 번 디코드한다. 아직 준비 안 됐거나 실패하면 합성음이 대신 난다.
-const SAMPLE_SRC = { knock: KNOCK_B64, handle: HANDLE_B64, slam: SLAM_B64 };
-const SAMPLE_GAIN = { knock: 1.3, handle: 2.8, slam: 0.9 };   // 파일별 음량 배수(너무 크거나 작으면 이 값만 바꾼다)
+const SAMPLE_SRC = { knock: KNOCK_B64, handle: HANDLE_B64, slam: SLAM_B64, leave: LEAVE_B64 };
+const SAMPLE_GAIN = { knock: 1.3, handle: 2.8, slam: 0.9, leave: 1.1 };   // 파일별 음량 배수(너무 크거나 작으면 이 값만 바꾼다)
 const smp = {};
 let samplesTried = false;
 function loadSamples() {
@@ -310,8 +310,12 @@ function stopHandle() {   // 문이 벌컥 열리거나 덮칠 때: 삐걱 소�
   if (!handleNow) return; const { s, g } = handleNow; handleNow = null; const t = now();
   g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.08); try { s.stop(t + 0.1); } catch (e) { /* 이미 멈춤 */ }
 }
-export const doorSlam = guard((side) => {   // 괴물이 사무실을 뒤지고 나가며 문을 쾅 닫는다(녹음, 0.5초 뒤). 디코드 전이면 합성 '쾅'
-  if (playSample('slam', side, 0.5)) return;
+export const doorEnter = guard((side) => {   // 괴물이 들어온다: 문고리·삐걱 열림(handleOpen)에 이어 문을 쾅 닫는다(녹음). 디코드 전이면 합성 삐걱
+  stopHandle();
+  if (!playSample('slam', side)) creak();
+});
+export const doorLeave = guard((side) => {   // 괴물이 사무실을 뒤지고 지나가 문을 열고 닫고 나간다(녹음, 0.5초 뒤). 디코드 전이면 합성 '쿵'
+  if (playSample('leave', side, 0.5)) return;
   const d = doorBus(side);
   O('sine', 75, 0.5, 0.5, 0.7, { to: 40, dest: d }); N(0.5, 0.12, 0.6, { brown: true, type: 'lowpass', f: 700, dest: d }); N(0.62, 0.02, 0.3, { f: 1800, q: 1, dest: d });
 });
