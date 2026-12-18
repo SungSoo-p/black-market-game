@@ -50,6 +50,8 @@ button:disabled{opacity:.4;cursor:not-allowed}
 #log .k-hint .tg{color:#e2c27a;border-color:#7a6a3a}
 #log .k-order .tg{color:#5fe39a;border-color:#2f6a4a}
 #log .k-sys .tg{color:#ff9a6a;border-color:#7a3a2a}
+#log li.k-info{color:#9aa7b0}
+#log .k-info .tg{color:#9aa7b0;border-color:#3c4a54}
 #log li.fresh{animation:fresh 1.6s ease-out}
 @keyframes fresh{0%{background:rgba(255,176,0,.22)}100%{background:transparent}}
 #feed[data-f="news"] #log li:not(.k-news),#feed[data-f="hint"] #log li:not(.k-hint),#feed[data-f="order"] #log li:not(.k-order),#feed[data-f="sys"] #log li:not(.k-sys){display:none}
@@ -385,6 +387,7 @@ body.bent-trade #bezel:after{display:none}
 #top .gauge{height:4px;margin-top:4px;border:0;background:#141c22}
 .timebar i{background:#4f6b7d}
 #top .goal{min-width:260px;flex:1.4}
+#top .clockcell{flex:1.35}   /* STAGE n/5 · 사냥 · 남은 시간이 잘리지 않게 */
 #top .acts{flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;border-right:0}
 #top .acts button{padding:8px 10px;font-size:13px;white-space:nowrap}
 kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid #3a4a55;border-bottom-width:2px;padding:0 4px;margin-left:5px;color:#9fb0bc;background:#0b1015}

@@ -27,7 +27,7 @@ const playing = () => S.mode !== 'title' && !S.ending;
 
 // ── 로그 · 토스트
 // 오른쪽 아래 통합 피드: 뉴스·제보·체결·경고를 한 목록에 시간순(새 글이 위)으로. 줄마다 색 꼬리표, 위 버튼으로 종류만 거른다.
-const FEED_TAG = { news: '뉴스', hint: '제보', order: '체결', sys: '경고' };
+const FEED_TAG = { news: '뉴스', hint: '제보', order: '체결', sys: '경고', info: '안내' };   // 안내(수칙·출근)는 '전체'에서만 보인다
 function feedAdd(k, cls, t, content) {
   const ul = $('log'), li = document.createElement('li');
   li.className = `k-${k} ${cls} fresh`; li.dataset.k = k;
@@ -37,7 +37,7 @@ function feedAdd(k, cls, t, content) {
   while (ul.children.length > 80) ul.lastChild.remove();
   markFeed(k, cls === 'horror');
 }
-function log(tag, text) { feedAdd(tag === 'hint' ? 'hint' : tag === 'news' || tag === 'horror' ? 'news' : 'sys', tag, S.elapsedTime, text); }
+function log(tag, text) { feedAdd(tag === 'hint' ? 'hint' : tag === 'info' ? 'info' : tag === 'news' || tag === 'horror' ? 'news' : 'sys', tag, S.elapsedTime, text); }
 const sysLog = (text, cls = 'sys') => feedAdd('sys', cls, S.elapsedTime, text);
 function setFeed(f) {
   feedF = f; $('feed').dataset.f = f;
@@ -131,10 +131,10 @@ function renderTrade(force) {
   $('rate').className = pr >= 0 ? 'up' : 'dn';
   const gc = (m.cash / CFG.GOAL_CASH) * 100;   // 마감 판정은 현금 기준
   $('goalbar').style.width = Math.min(100, gc) + '%'; $('goalv').textContent = gc.toFixed(1) + '%';
-  $('goal-left').textContent = m.cash >= CFG.GOAL_CASH ? '· 달성! 현금으로 유지하세요' : `· 부족 ${fe(CFG.GOAL_CASH - m.cash)}원 (총자산 기준 ${goalRate(m).toFixed(0)}%)`;
+  $('goal-left').textContent = m.cash >= CFG.GOAL_CASH ? '· 달성! 현금 유지' : `· 부족 ${fe(Math.ceil((CFG.GOAL_CASH - m.cash) / 1e4))}만 원`;   // 칸이 좁아 만 원 단위로 줄인다
   const left = Math.max(0, CFG.GAME_SECONDS - S.elapsedTime);
   $('timebar').style.width = (S.elapsedTime / CFG.GAME_SECONDS) * 100 + '%';
-  $('clock-left').textContent = `· 마감까지 실제 ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
+  $('clock-left').textContent = `· ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} 남음`;
   $('clock-left').classList.toggle('urgent', left < 60);
   const liqRisk = nearestLiq(), wb = $('warnbar'), atDoor = (S.mon.pos >= 3 || fakeActive(S)) && (!S.hiding || S.mon.doomed); // 가짜 노크도 거래 화면에서는 진짜와 똑같이 보인다
   wb.style.display = atDoor ? 'block' : 'none';
@@ -205,7 +205,7 @@ function renderTicket() {
   const sb = $('btn-submit');
   sb.className = 'submit ' + (a === 'buy' || a === 'cover' ? 'buy' : 'sell');
   sb.textContent = `${sel} ${fe(q)}주 ${LABEL[a]}${opening(a) && lev() > 1 ? ' ' + lev() + 'x' : ''} · ${otype === 'limit' ? '지정가 ' + fe(price) + '원' : '시장가'}`;
-  sb.disabled = !!S.ending || S.hiding || !listed;
+  sb.disabled = !!S.ending || S.hiding || !listed || q <= 0 || (otype === 'market' && !!sim && !sim.r.ok);   // 시장가로 체결될 수 없으면(현금 부족 등) 흐리게
   $('btn-panic').disabled = !!S.ending || S.hiding;
 }
 // 내 포지션: 종목별 손익과 즉시 청산 버튼 (내용이 바뀔 때만 다시 그린다)
@@ -471,7 +471,7 @@ function start(loaded, stage = 1, perks = {}) {
   $('flash').style.transition = 'none'; $('flash').style.opacity = 0; document.body.classList.remove('shaking');
   $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
   for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; ordKey = ''; posKey = ''; hoverY = null; closeMenu(); setFeed('all'); setSide('long'); setOtype('market'); $('lprice').value = ''; buildList(); setMode('office');
-  sysLog(loaded ? `[${clockText(S.elapsedTime)}] STAGE ${S.stage}: 저장된 지점부터 이어서 진행합니다.` : S.stage > 1 ? `[00:00] STAGE ${S.stage}/${CFG.STAGE.COUNT}. 현금 ${fe(S.market.cash)}원으로 다시 시작합니다. 오늘 밤은 퉁퉁퉁사후르가 더 자주, 더 빨리 옵니다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
+  feedAdd('info', 'info', S.elapsedTime, loaded ? `[${clockText(S.elapsedTime)}] STAGE ${S.stage}: 저장된 지점부터 이어서 진행합니다.` : S.stage > 1 ? `[00:00] STAGE ${S.stage}/${CFG.STAGE.COUNT}. 현금 ${fe(S.market.cash)}원으로 다시 시작합니다. 오늘 밤은 퉁퉁퉁사후르가 더 자주, 더 빨리 옵니다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
   const own = perkText(S.perks); if (own) sysLog(`[보상] ${own}`);
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
 }
