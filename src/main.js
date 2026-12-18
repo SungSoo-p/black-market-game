@@ -669,7 +669,7 @@ function ambience(dt) {
   const mn = S.mon;
   if ((pos >= 3 && !mn.rattled && !mn.burstAt || fkKnock) && !S.hiding && (timers.knock -= dt) <= 0) { const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); timers.knock = knockGap(); } // 문 앞: 노크(간격이 들쭉날쭉해 멈춘 건지 쉬는 건지 소리로는 알기 어렵다)
   if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && S.mode !== 'jumpscare') { if (sfx.hasSample('handle')) { if (!timers.handle) { sfx.handleOpen(S.mon.side); timers.handle = true; } } else if ((timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(S.mon.side); timers.rattle = 0.55; } } if (!mn.rattled) timers.handle = false; // 문고리 덜컥 소리: 숨을 신호. 어느 화면에서든 들린다(2026-12-18 사용자 요청)
-  if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && (timers.step -= dt) <= 0) { sfx.step(1); timers.step = mn.hunting ? 0.45 : 0.9; }   // 은신 중: 사무실 안 발소리
+  if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && (timers.step -= dt) <= 0) { sfx.stepInside(1); timers.step = mn.hunting ? 0.45 : 0.9; }   // 은신 중: 사무실 안 발소리
   if (S.hiding && (mn.inside || mn.hunting) && (timers.heart = (timers.heart ?? 0) - dt) <= 0) { sfx.heart(); timers.heart = 0.55; }   // 심장 박동
   if (S.hiding && mn.inside && (timers.sniff = (timers.sniff ?? 1) - dt) <= 0) { sfx.sniff(); timers.sniff = 2.2; }   // 사물함 앞에서 킁킁
 }

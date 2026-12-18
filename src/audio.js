@@ -1,7 +1,8 @@
-// Web Audio 합성음 (노크·문 소리·점프 스케어 비명만 내장 mp3). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
+// Web Audio 합성음 (노크·문 소리·점프 스케어 비명·은신 중 발소리만 내장 mp3). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
 import { KNOCK_B64 } from './knockSample.js';
 import { HANDLE_B64, SLAM_B64, LEAVE_B64 } from './doorSamples.js';
 import { SCREAM_B64 } from './screamSample.js';
+import { STEPS_B64 } from './stepsSample.js';
 let A = null, out = null, fxOut = null, musicOut = null, rev = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false, fxVol = 1, musicVol = 1;
 // 음량(0~1)은 귀에 고르게 들리도록 제곱해서 게인에 쓴다. 음소거면 0
 const fxGain = () => muted ? 0 : fxVol * fxVol, musicGain = () => musicMuted ? 0 : musicVol * musicVol;
@@ -9,8 +10,8 @@ const busCache = {};
 const ok = () => !!A;
 
 // 녹음 효과음(mp3, base64 내장): 처음 오디오를 켤 때 한 번 디코드한다. 아직 준비 안 됐거나 실패하면 합성음이 대신 난다.
-const SAMPLE_SRC = { knock: KNOCK_B64, handle: HANDLE_B64, slam: SLAM_B64, leave: LEAVE_B64, scream: SCREAM_B64 };
-const SAMPLE_GAIN = { knock: 1.3, handle: 2.8, slam: 0.9, leave: 1.1, scream: 1.6 };   // 파일별 음량 배수(너무 크거나 작으면 이 값만 바꾼다)
+const SAMPLE_SRC = { knock: KNOCK_B64, handle: HANDLE_B64, slam: SLAM_B64, leave: LEAVE_B64, scream: SCREAM_B64, steps: STEPS_B64 };
+const SAMPLE_GAIN = { knock: 1.3, handle: 2.8, slam: 0.9, leave: 1.1, scream: 1.6, steps: 2.2 };   // 파일별 음량 배수(너무 크거나 작으면 이 값만 바꾼다)
 const smp = {};
 let samplesTried = false;
 function loadSamples() {
@@ -274,6 +275,18 @@ export const step = guard((v = 1) => {   // 무거운 발걸음 한 번(세게, 
   N(t2, 0.06, 0.22 * k, { brown: true, type: 'lowpass', f: lp * 0.5, wet: w });
   N(t2 + 0.02, rnd(0.08, 0.14), 0.07 * k, { f: Math.min(lp * 1.4, 2500), q: 0.8, a: 0.02, wet: w });
   if (Math.random() < 0.2 * v) O('sawtooth', rnd(200, 260), 0.05, 0.25, 0.012 * k, { to: rnd(150, 190), bp: 700, q: 14, wet: w });   // 가끔 바닥 삐걱
+});
+// 은신 중 사무실 안 발소리: 녹음 파일(10걸음)에서 한 걸음씩 차례로 잘라 게임의 걸음 박자에 맞춰 낸다. 디코드 전이면 합성 발소리
+const STEP_CUTS = [[0.04, 1], [1.56, 0.83], [2.98, 0.61], [4.56, 0.45], [6.18, 0.66], [7.8, 0.49], [9.22, 0.59], [10.64, 0.36], [12.26, 0.33], [13.62, 0.39]];   // (걸음 시작 초, 상대 세기) 파일 분석값
+const STEP_LEN = 0.85;   // 한 걸음 길이(초). 끝 0.15초는 서서히 줄인다
+let stepIdx = 0;
+export const stepInside = guard((v = 1) => {
+  if (!smp.steps) return step(v);
+  const [st, pk] = STEP_CUTS[stepIdx++ % STEP_CUTS.length];
+  const s = A.createBufferSource(), g = A.createGain(), t = now(), vol = SAMPLE_GAIN.steps * v * Math.min(2.5, 1 / pk) * rnd(0.85, 1);
+  s.buffer = smp.steps;
+  g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + STEP_LEN - 0.15); g.gain.linearRampToValueAtTime(0.0001, t + STEP_LEN);
+  s.connect(g).connect(sfx(0.2)); s.start(t, Math.max(0, st - 0.03), STEP_LEN);
 });
 let roomIn = null;
 function doorBus(side) {   // 문 위치(좌/우)로 소리를 기울이고, 큰 잔향 대신 작은 방 울림을 섞는다(헤드폰에서 문 쪽에서 들리게)
