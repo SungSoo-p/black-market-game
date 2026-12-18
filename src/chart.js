@@ -59,6 +59,17 @@ export function drawChart(canvas, candles, cur, special, ov = {}) {
     g.closePath(); g.fill(); g.stroke();
     g.fillText(SIDE_TXT[f.side], x, upT ? yy + 21 : yy - 20);
   }
+  // 제보·뉴스 표식: 그 캔들에 옅은 세로 점선과 맨 위 작은 글자 (제보 = 노랑, 뉴스 = 오른 쪽/내린 쪽 색)
+  g.font = 'bold 10px system-ui';
+  let lastX = -1e9, row = 0;   // 가까운 표식은 글자가 겹치지 않게 두 줄로 번갈아 놓는다
+  for (const mk of [...(ov.marks || [])].sort((p, q) => p.seq - q.seq)) {
+    const i = mk.seq - first; if (i < 0 || i >= list.length) continue;
+    const x = x0 + i * slot + slot / 2, col = mk.k === 'hint' ? '#FFB000' : mk.up ? UP : DOWN;
+    row = x - lastX < 34 ? 1 - row : 0; lastX = x;
+    g.globalAlpha = 0.35; g.setLineDash([2, 4]); g.strokeStyle = col; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(x + 0.5, TOP + 14 + row * 12); g.lineTo(x + 0.5, TOP + plotH); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
+    g.fillStyle = col; g.fillText((mk.k === 'hint' ? '제보' : '뉴스') + (mk.up ? '↑' : '↓'), Math.min(x, plotW - 16), TOP + 9 + row * 12);
+  }
   g.textAlign = 'left';
 
   // 가로선 + 오른쪽 축 라벨. 범위를 벗어나면 가장자리에 화살표로 붙인다.

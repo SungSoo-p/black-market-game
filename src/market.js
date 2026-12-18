@@ -80,6 +80,7 @@ function record(m, sym, side, r, how) {
   if (!m.fills) m.fills = [];
   m.fills.push({ sym, side, qty: r.qty, price: r.price, fee: r.fee, how, t: m.tickN, seq: (m.seq && m.seq[sym]) || 0 });
   if (m.fills.length > 80) m.fills.shift();
+  if (r.pnl != null) { m.closed = (m.closed || 0) + 1; if (r.pnl > 0) m.wins = (m.wins || 0) + 1; } // 엔딩 카드의 '청산한 거래' 집계
   m.fees = (m.fees || 0) + r.fee;
   return r;
 }

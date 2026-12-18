@@ -596,9 +596,11 @@ export function createOffice(canvas) {
     camera.lookAt(camera.position.clone().add(d));
   }
 
+  let nightFlick = 1, nightDim = 0;
   function setLights(risk) {
     let k = 0.94 + Math.sin(t * 113) * 0.03 + Math.sin(t * 7.3) * 0.03;           // 낡은 형광등의 미세한 떨림
-    if (Math.random() < 0.006) k = 0.35;                                              // 가끔 순간 꺼짐
+    if (Math.random() < 0.006 * nightFlick) k = 0.35;                                 // 가끔 순간 꺼짐 (단계가 오를수록 잦다)
+    k *= 1 - nightDim;                                                                 // 단계가 오를수록 조금씩 어둡다
     if (stage >= 1) k = Math.random() < 0.04 * stage ? 0.12 : k * (1 - stage * 0.12); // 괴물이 가까울수록 형광등이 깜빡인다
     lamp.intensity = 12.5 * k; tubeM.emissiveIntensity = 2.0 * k;
     lampGlow.material.opacity = 0.17 * k; lampCone.material.opacity = 0.009 * k;
@@ -728,6 +730,7 @@ export function createOffice(canvas) {
     // 벽시계 시각(자정부터 지난 분). 초침은 실제 1초마다 한 칸씩 똑딱 움직인다.
     setClock(min) { clockMin = min; },
     setStage(s, risk) { stage = s; this._risk = risk; },
+    setNight(flick, dim) { nightFlick = flick; nightDim = dim; }, // 스테이지 분위기(형광등 깜빡임·밝기)
     doorAngle(k) { return doors[k].angle; },
     setMonster(side, pos, phase = 'wait') { monSide = side; monPos = pos; monPhase = phase; },
     setCctv(side) { cctv = side; setIR(!!side); scene.fog.density = side ? CCTV_FOG : FOG; camera.fov = side ? 70 : 65; camera.updateProjectionMatrix(); },

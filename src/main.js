@@ -1,6 +1,6 @@
 import './style.css';
 import { CFG, STOCKS, SECRETS } from './config.js';
-import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, fakeActive, lockDoor, lockedSide, lockCooldownLeft } from './events.js';
+import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, hideSeconds, doorCue, fakeActive, lockDoor, lockedSide, lockCooldownLeft } from './events.js';
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
@@ -44,7 +44,7 @@ function setFeed(f) {
   document.querySelectorAll('.ftabs button').forEach((b) => { const on = b.dataset.f === f; b.classList.toggle('on', on); if (on) b.classList.remove('new', 'alert'); });
 }
 // 거르는 중이면 가려진 종류의 버튼에 새 글 표시 (경고·공포는 빨갛게)
-function markFeed(k, alert) { if (feedF === 'all' || feedF === k) return; const b = document.querySelector(`.ftabs [data-f="${k}"]`); if (b) { b.classList.add('new'); if (alert) b.classList.add('alert'); } }
+function markFeed(k, alert) { const fk = k === 'news' ? 'hint' : k; if (feedF === 'all' || feedF === fk) return; const b = document.querySelector(`.ftabs [data-f="${fk}"]`); if (b) { b.classList.add('new'); if (alert) b.classList.add('alert'); } }
 const TOAST_SEC = 4; // 안내 줄은 이만큼 뒤에 저절로 지운다
 let toastTimer = 0;
 const toast = (t) => {
@@ -98,7 +98,7 @@ const resize3d = () => office && office.setSize(innerWidth, innerHeight, quality
 // ── 2D 거래 화면
 // 선택 종목에 맞춰 레버리지 선택지를 다시 만든다 (종목별 최대 배율)
 function syncLev() {
-  const mx = maxLevOf(sel), opts = [1, 2, 3, 5, 10].filter((x) => x <= mx);
+  const mx = maxLevOf(sel), opts = [1, 2, 3, 5].filter((x) => x <= mx);
   if (!opts.includes(mx)) opts.push(mx);
   if (!opts.includes(lev())) $('lev').value = opts.filter((x) => x <= lev()).pop() || 1;
   $('levs').innerHTML = opts.map((x) => `<button class="seg lv" data-lev="${x}">${x}x</button>`).join('');
@@ -133,9 +133,6 @@ function renderTrade(force) {
   const stg = $('stage-tag'); stg.textContent = `STAGE ${S.stage || 1}/${CFG.STAGE.COUNT}${S.hunt ? ' · 사냥' : ''}`; stg.classList.toggle('hunt', !!S.hunt);
   $('assets').textContent = fe(totalAssets(m)) + '원';
   $('cash').textContent = fe(m.cash) + '원';
-  const pr = profitRate(m);
-  $('rate').textContent = (pr >= 0 ? '+' : '') + pr.toFixed(2) + '%';
-  $('rate').className = pr >= 0 ? 'up' : 'dn';
   const gc = (m.cash / CFG.GOAL_CASH) * 100;   // 마감 판정은 현금 기준
   $('goalbar').style.width = Math.min(100, gc) + '%'; $('goalv').textContent = gc.toFixed(1) + '%';
   $('goal-left').textContent = m.cash >= CFG.GOAL_CASH ? '· 달성! 현금 유지' : `· 부족 ${fe(Math.ceil((CFG.GOAL_CASH - m.cash) / 1e4))}만 원`;   // 칸이 좁아 만 원 단위로 줄인다
@@ -290,7 +287,7 @@ function renderOrders() {
 function chartOverlay(m, sym) {
   const h = m.holdings[sym];
   return { avg: h.qty ? avgPrice(m, sym) : h.sq ? avgShortPrice(m, sym) : 0, posSide: h.qty ? 'long' : 'short', liq: liqPrice(m, sym),
-    orders: (m.orders || []).filter((o) => o.sym === sym), fills: (m.fills || []).filter((f) => f.sym === sym), seq: (m.seq && m.seq[sym]) || 0, hoverY };
+    orders: (m.orders || []).filter((o) => o.sym === sym), marks: (S.marks || []).filter((k) => k.sym === sym), fills: (m.fills || []).filter((f) => f.sym === sym), seq: (m.seq && m.seq[sym]) || 0, hoverY };
 }
 function redrawChart() { const st = STOCKS.find((x) => x.sym === sel); drawChart($('chart'), S.market.candles[sel], S.market.cur[sel], !!st.special, chartOverlay(S.market, sel)); }
 // 문 잠그기(F): CCTV·문구멍으로 보고 있는 쪽 문만 잠글 수 있다. 성공 여부(괴물이 그쪽인지)는 알려 주지 않는다
@@ -416,8 +413,9 @@ function doorThreat(side) {
 const knockGap = () => CFG.MON.KNOCK_GAP[0] + Math.random() * (CFG.MON.KNOCK_GAP[1] - CFG.MON.KNOCK_GAP[0]);
 function tryHide() {
   if (!playing() || S.paused || S.mode === 'hide') return;
-  const r = startHide(S);
+  const fooled = fakeActive(S), r = startHide(S);
   if (!r.ok) { if (r.msg) toast(r.msg); return; }
+  if (fooled) rec().fooled++;
   sfx.hideSound(); setMode('hide'); toast(''); // 숨었으니 "지금 숨어라" 같은 지난 안내를 지운다
 }
 function toggleLook() {
@@ -543,8 +541,15 @@ function showEnding() {
   $('end-tag').textContent = T[0]; $('end-title').textContent = T[1]; $('end-desc').textContent = T[3];
   $('btn-restart').classList.toggle('go', k === 'CLEAR' || k === 'GOOD'); // 성공 뒤 다음 단계는 초록
   $('btn-restart').textContent = k === 'CLEAR' ? `다음 스테이지 (${sg + 1}/${N}단계)` : k === 'GOOD' ? '1단계부터 다시 출근하기' : sg > 1 ? `${sg}단계 다시 도전` : '다시 출근하기';
-  $('end-stats').innerHTML = [['스테이지', `${sg} / ${N}`], ['도달 시각', clockText(S.elapsedTime)], ['최종 현금', fe(m.cash) + '원'], ['총자산', fe(totalAssets(m)) + '원'],
-    ['총수익률', profitRate(m).toFixed(1) + '%'], ['목표 달성률', goalRate(m).toFixed(1) + '%'], ['괴물이 가져간 현금', fe(S.stolen || 0) + '원']]
+  const rc = rec(), ta = Math.round(totalAssets(m));
+  $('end-stats').innerHTML = [['스테이지', `${sg} / ${N}`]]
+    .concat(k === 'BAD' ? [['도달 시각', clockText(S.elapsedTime)]] : [])      // 살아남으면 항상 06:00
+    .concat([['최종 현금', fe(m.cash) + '원']])
+    .concat(ta !== Math.round(m.cash) ? [['총자산', fe(ta) + '원']] : [])       // 마감 전에 다 팔았으면 현금과 같다
+    .concat([['목표 달성률', goalRate(m).toFixed(1) + '%'], ['괴물이 가져간 현금', fe(S.stolen || 0) + '원'],
+      ['괴물', `문 앞 ${rc.door}회 · 숨어서 넘김 ${rc.hid}회 · 잠가서 돌려보냄 ${rc.locks}회`],
+      ['가짜 노크', rc.fakes ? `${rc.fakes}회 (속아서 숨음 ${rc.fooled}회)` : '없음'],
+      ['청산한 거래', m.closed ? `${m.closed}회 중 ${m.wins || 0}회 이익` : '없음']])
     .concat(m.cash < CFG.GOAL_CASH ? [['목표까지 부족', fe(Math.ceil((CFG.GOAL_CASH - m.cash) / 1e4)) + '만 원']] : [])
     .map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
   renderReward();
@@ -553,6 +558,13 @@ function showEnding() {
   saveBest(k); renderTrade(true);
 }
 // 클리어 화면의 보상 선택: 초과 현금 500만 원마다 1개. 다 고르기 전에는 다음 스테이지 버튼을 잠근다.
+// 보상 버튼에 다음 단계 기준 '지금 → 고르면' 값을 보여 준다
+function perkVal(k, perks) {
+  const st = { stage: Math.min(CFG.STAGE.COUNT, (S.stage || 1) + 1), perks };
+  return { cash: () => fe((CFG.START_CASH + (perks.cash || 0) * PERKS.cash.cash) / 1e4) + '만 원', hide: () => hideSeconds(st).toFixed(2) + '초', cue: () => doorCue(st).toFixed(2) + '초',
+    cool: () => hideCooldown(st) + '초', cctv: () => Math.round(CFG.MON.GLITCH_P * PERKS.cctv.mul ** (perks.cctv || 0) * 100) + '%', safe: () => (stealRate(st) * 100).toFixed(2).replace(/0$/, '') + '%' }[k]();
+}
+function perkChange(k) { const a = perkVal(k, nextPerks); return canPick(nextPerks, k) ? `${a} → ${perkVal(k, { ...nextPerks, [k]: (nextPerks[k] || 0) + 1 })}` : `${a} (최대)`; }
 function renderReward() {
   const box = $('end-reward'), clear = S.ending === 'CLEAR';
   box.classList.toggle('hidden', !clear);
@@ -563,7 +575,7 @@ function renderReward() {
   const head = picksLeft > 0 ? `초과 수익 ${fe(over)}원 — 보상을 ${picksLeft}개 더 고르세요`
     : rewardPicks(S.market.cash) > 0 ? '보상 선택 완료' : `초과 수익 ${fe(over)}원 — ${fe(U)}원을 넘길 때마다 보상 1개 (최대 ${CFG.REWARD.MAX}개)`;
   box.innerHTML = `<div class="rw-h">${head}</div><div class="rw-g">` +
-    Object.entries(PERKS).map(([k, p]) => `<button data-perk="${k}" ${picksLeft > 0 && canPick(nextPerks, k) ? '' : 'disabled'}><b>${p.name} ${nextPerks[k] || 0}/${p.max}</b><span>${p.desc}</span></button>`).join('') +
+    Object.entries(PERKS).map(([k, p]) => `<button data-perk="${k}" ${picksLeft > 0 && canPick(nextPerks, k) ? '' : 'disabled'}><b>${p.name} ${nextPerks[k] || 0}/${p.max}</b><span>${p.desc}</span><i>${perkChange(k)}</i></button>`).join('') +
     `</div><div class="rw-own">보유 보상: ${perkText(nextPerks) || '없음'}</div>`;
 }
 $('end-reward').addEventListener('click', (e) => {
@@ -577,25 +589,43 @@ function saveBest(k) {
     b.plays = (b.plays || 0) + 1; b[k] = (b[k] || 0) + 1;
     if (k === 'CLEAR' || k === 'GOOD') b.maxStage = Math.max(b.maxStage || 0, S.stage || 1);
     if (k !== 'BAD') b.maxAssets = Math.max(b.maxAssets || 0, Math.round(totalAssets(S.market)));
+    if (k === 'CLEAR' || k === 'GOOD') { const sc = b.stageCash || (b.stageCash = {}), sg = S.stage || 1; sc[sg] = Math.max(sc[sg] || 0, Math.round(S.market.cash)); } // 단계별 최고 현금
     localStorage.setItem(BEST_KEY, JSON.stringify(b)); showBest();
   } catch { /* 저장 불가 환경 무시 */ }
 }
+const bestCashText = (b) => { const sc = b.stageCash || {}, ks = Object.keys(sc).sort(); return ks.length ? ' · 최고 현금 ' + ks.map((s) => `${s}단계 ${fe(Math.floor(sc[s] / 1e4))}만`).join(' / ') : ` · 최고 자산 ${fe(b.maxAssets || 0)}원`; };
 function showBest() {
   try {
     const b = JSON.parse(localStorage.getItem(BEST_KEY) || '{}');
-    $('best').textContent = b.plays ? `플레이 ${b.plays}회 · 최고 ${b.maxStage || 0}/${CFG.STAGE.COUNT}단계 클리어 · GOOD ${b.GOOD || 0} / NORMAL ${b.NORMAL || 0} / BAD ${b.BAD || 0} · 최고 자산 ${fe(b.maxAssets || 0)}원` : '';
+    $('best').textContent = b.plays ? `플레이 ${b.plays}회 · 최고 ${b.maxStage || 0}/${CFG.STAGE.COUNT}단계 클리어 · GOOD ${b.GOOD || 0} / NORMAL ${b.NORMAL || 0} / BAD ${b.BAD || 0} ${bestCashText(b)}` : '';
   } catch { /* 무시 */ }
 }
 
 // ── 이벤트 처리 · 공포 연출
+// 그 밤의 기록 (엔딩 카드): 문 앞 방문, 숨어서 넘김, 잠가서 돌려보냄, 가짜 노크와 속은 횟수
+const rec = () => S.rec || (S.rec = { door: 0, hid: 0, locks: 0, fakes: 0, fooled: 0 });
+// 차트 표식: 제보·뉴스가 나온 캔들
+function addMark(it) {
+  const sym = it.tag === 'hint' ? it.sym : it.shock && it.shock[0]; if (!sym) return;
+  const mk = S.marks || (S.marks = []);
+  mk.push({ sym, seq: (S.market.seq && S.market.seq[sym]) || 0, k: it.tag === 'hint' ? 'hint' : 'news', up: it.tag === 'hint' ? it.dir > 0 : it.shock[1] > 0 });
+  if (mk.length > 60) mk.shift();
+}
+// 처음 플레이: 첫 노크(진짜·가짜)에 한 번만 문구멍을 알려 준다. 숨을 순간은 알려 주지 않는다
+const TIP_KEY = 'blackmarket-v2-tips';
+function firstKnockTip() {
+  try { if (localStorage.getItem(TIP_KEY)) return; localStorage.setItem(TIP_KEY, '1'); } catch { return; }
+  log('info', '[처음 듣는 노크] 사무실 화면(SPACE)에서 문을 클릭하면 문구멍으로 복도를 볼 수 있다. 정말 그것이 왔는지, 문고리가 언제 도는지는 거기서 보인다.');
+  toast('처음 듣는 노크: 사무실 화면에서 문을 클릭하면 문구멍으로 볼 수 있다');
+}
 function handle(events) {
   const stole = events.some((e) => e.type === 'steal');   // 은신 성공 → 강탈 → 떠남은 한 줄로 합친다
   for (const e of events) {
-    if (e.type === 'news') { log(e.item.tag, e.item.text); if (e.item.fx === 'drum') sfx.drum(1); else if (e.item.list) sfx.listing(); else sfx.news(); if (e.item.list) { buildList(); crtShake(200); } }
+    if (e.type === 'news') { addMark(e.item); log(e.item.tag, e.item.text); if (e.item.fx === 'drum') sfx.drum(1); else if (e.item.list) sfx.listing(); else sfx.news(); if (e.item.list) { buildList(); crtShake(200); } }
     else if (e.type === 'hideEnd') { if (e.early || !stole) sysLog(e.early ? '[경고] 너무 일찍 숨었다! 아직 문 앞에 있다…' : `은신 완료. (재사용 대기 ${e.cooldown}초)`, e.early ? 'horror' : 'sys'); sfx.lockerOut(); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
     else if (e.type === 'monMove') {
       if (e.pos === 2) sfx.step(0.3);
-      else if (e.pos === 3) doorThreat(S.mon.side);
+      else if (e.pos === 3) { doorThreat(S.mon.side); rec().door++; firstKnockTip(); }
     }
     else if (e.type === 'orderFill') {
       const o = e.order, r = e.r;
@@ -617,10 +647,10 @@ function handle(events) {
     }
     else if (e.type === 'liquidate') { sysLog(`[강제청산] ${e.sym} 포지션이 전액 청산되었습니다.`, 'horror'); crtShake(300); sfx.liquidated(); renderTrade(true); }
     else if (e.type === 'doom') { sysLog('[파산] 전 재산을 잃었다. 문 밖에서 북소리가 멈췄다… 퉁퉁퉁사후르가 온다!', 'horror'); sfx.laugh(); sfx.knock(S.mon.side); office.knockDoor(); crtShake(400); timers.knock = 1.2; }
-    else if (e.type === 'steal') { sysLog(`[습격] 숨어서 넘겼다. 사무실을 뒤지고 현금 ${fe(e.amount)}원(${(stealRate(S) * 100).toFixed(1)}%)을 가져갔다. 보유 주식은 무사. (은신 재사용 대기 ${hideCooldown(S)}초)`, 'horror'); toast(`…현금 ${fe(e.amount)}원이 사라졌다`); sfx.laugh(); crtShake(250); if (S.mode === 'trade') renderTrade(true); }
+    else if (e.type === 'steal') { rec().hid++; sysLog(`[습격] 숨어서 넘겼다. 사무실을 뒤지고 현금 ${fe(e.amount)}원(${(stealRate(S) * 100).toFixed(1)}%)을 가져갔다. 보유 주식은 무사. (은신 재사용 대기 ${hideCooldown(S)}초)`, 'horror'); toast(`…현금 ${fe(e.amount)}원이 사라졌다`); sfx.laugh(); crtShake(250); if (S.mode === 'trade') renderTrade(true); }
     else if (e.type === 'hunt') { sysLog('[!!] 현금 2,000만 원 달성. …복도 끝에서 북소리가 빨라진다. 06:00까지 살아남아라. (사냥 모드: 퉁퉁퉁사후르가 더 자주, 더 빨리 온다)', 'horror'); toast('목표 달성! 이제 06:00까지 버텨라 — 퉁퉁퉁사후르가 사냥을 시작했다'); sfx.laugh(); crtShake(300); }
-    else if (e.type === 'fakeKnock') doorThreat(e.side);   // 가짜 노크: 거래 화면에서는 진짜 도착과 똑같다
-    else if (e.type === 'lockRepel') { sysLog(`[잠금] ${e.side === 'L' ? '왼쪽' : '오른쪽'} 문고리가 덜컥거리다 멈췄다… 발소리가 멀어진다.`); sfx.rattle(e.side); }
+    else if (e.type === 'fakeKnock') { doorThreat(e.side); rec().fakes++; firstKnockTip(); }   // 가짜 노크: 거래 화면에서는 진짜 도착과 똑같다
+    else if (e.type === 'lockRepel') { rec().locks++; sysLog(`[잠금] ${e.side === 'L' ? '왼쪽' : '오른쪽'} 문고리가 덜컥거리다 멈췄다… 발소리가 멀어진다.`); sfx.rattle(e.side); }
     else if (e.type === 'fakeEnd') sysLog('문 앞의 기척이 사라졌다.');
     else if (e.type === 'monLeave') { if (e.from >= 3 && !stole) sysLog('문 앞의 기척이 물러갔다.'); }
     else if (e.type === 'ending') onEnding(e.ending);
@@ -662,7 +692,8 @@ function frame(now) {
     if (now - lastSave > 5000) { lastSave = now; saveGame(); }
   }
   crtRisk(playing() ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && (S.mon.inside || S.mon.hunting || S.mon.lockerBurst) ? 22 : peepSide ? [0, 0, 8, 28][S.mon.pos] : S.mode === 'cctv' ? [0, 0, 15, 30][fakeActive(S) ? 3 : S.mon.pos] : [0, 0, 15, 90][fakeActive(S) ? 3 : S.mon.pos])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게. CCTV는 문 앞(가짜 노크 포함)에서도 노이즈를 덜 얹어 실루엣이 보이게 한다 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가
-  const m = S.mode;
+  const m = S.mode, ni = (m === 'title' ? 1 : S.stage || 1) - 1;
+  office.setNight(CFG.STAGE.FLICKER[ni], CFG.STAGE.DIM[ni]);   // 단계가 오를수록 형광등이 잦게 꺼지고 조금 어둡다
   if (m === 'title') {
     const d = new Date(); office.setClock(d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60); // 타이틀: 실제 현재 시각
     office.setStage(1, 12); office.setMonster(null, 0, 0); office.update(dt, now / 1000); office.render(now);

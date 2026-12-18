@@ -60,17 +60,18 @@ console.log('정확성 검사 통과');
 
 { // 레버리지 · 강제청산 · 파산
   const s = createState(rnd), m = s.market, p = m.prices.ORION, c0 = m.cash;
-  assert.equal(maxBuy(m, 'ORION', 10), Math.floor(c0 * 10 / p));
-  assert.equal(buy(m, 'ORION', Math.floor(c0 * 10 / p) + 1, 10).ok, false, '배율 초과 불가');
+  assert.equal(maxBuy(m, 'ORION', 5), Math.floor(c0 * 5 / p)); // ORION 최대 5배
+  assert.equal(buy(m, 'ORION', Math.floor(c0 * 5 / p) + 1, 5).ok, false, '배율 초과 불가');
+  assert.equal(maxBuy(m, 'ORION', 10), Math.floor(c0 * 5 / p), '종목 상한(5배)을 넘는 배율은 상한으로 잘린다');
   const q = 100; buy(m, 'ORION', q, 5);
   assert.equal(m.cash, c0 - Math.ceil(q * p / 5)); assert.equal(m.holdings.ORION.debt, q * p - Math.ceil(q * p / 5));
   assert.equal(totalAssets(m), c0, '진입 직후 자산 불변');
   m.prices.ORION = Math.round(p * 1.1); const t1 = totalAssets(m); assert(t1 > c0, '5x 롱 10% 상승 = 50% 수익');
   assert(Math.abs((t1 - c0) / (q * p / 5) - 0.5) < 0.02);
   sell(m, 'ORION', q); assert.equal(m.holdings.ORION.debt, 0); assert(m.cash > c0);
-  buy(m, 'ORION', 50, 10); m.prices.ORION = Math.round(p * 0.85);
+  buy(m, 'ORION', 50, 5); m.prices.ORION = Math.round(p * 0.78); // 5x 청산가는 약 20% 아래
   assert.deepEqual(liquidate(m), ['ORION']); assert.equal(m.holdings.ORION.qty, 0);
-  const s2 = createState(rnd), m2 = s2.market; shortOpen(m2, 'NEXUS', 10, 10); m2.prices.NEXUS *= 2; assert.deepEqual(liquidate(m2), ['NEXUS']);
+  const s2 = createState(rnd), m2 = s2.market; shortOpen(m2, 'NEXUS', 10, 5); m2.prices.NEXUS *= 2; assert.deepEqual(liquidate(m2), ['NEXUS']);
   // 파산 → 괴물 즉시 문 앞, 은신 불가, 습격
   const s3 = createState(rnd); s3.market.cash = 1000; advance(s3, 1, rnd);
   assert(s3.mon.doomed && s3.mon.pos === 3); assert.equal(startHide(s3).ok, false);
@@ -81,7 +82,7 @@ console.log('정확성 검사 통과');
 { // 종목별 최대 배율 · 레버리지 이자
   const s = createState(rnd), m = s.market;
   assert.equal(buy(m, 'HELIX', 1, 6).ok, false, 'HELIX 5x 초과 불가'); assert.equal(buy(m, 'HELIX', 1, 5).ok, true);
-  assert.equal(shortOpen(m, 'NEXUS', 1, 10).ok, true);
+  assert.equal(shortOpen(m, 'NEXUS', 1, 6).ok, false, 'NEXUS 5x 초과 불가'); assert.equal(shortOpen(m, 'NEXUS', 1, 5).ok, true);
   m.listed.TUNG = true; assert.equal(buy(m, 'TUNG', 1, 4).ok, false, 'TUNG 3x 초과 불가'); assert.equal(buy(m, 'TUNG', 1, 3).ok, true);
   const d0 = m.holdings.HELIX.debt, sl0 = m.holdings.NEXUS.sl; accrueInterest(m);
   assert(m.holdings.HELIX.debt > d0, '롱 이자: 차입금 증가'); assert(m.holdings.NEXUS.sl < sl0, '숏 이자: 증거금 감소');
