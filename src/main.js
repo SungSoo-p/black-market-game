@@ -526,7 +526,7 @@ $('btn-sc-ok').onclick = closeSecret;
 function showEnding() {
   const k = S.ending, m = S.market, sg = S.stage || 1, N = CFG.STAGE.COUNT;
   const T = {
-    CLEAR: [`STAGE ${sg} CLEAR`, '생존', 'good', `06:00. 현금 2,000만 원을 지키고 아침을 맞았다. 하지만 계약은 끝나지 않았다. 오늘 밤 다시 출근한다. (${sg + 1}/${N}단계)`],
+    CLEAR: [`STAGE ${sg} CLEAR`, '생존', 'good', `06:00. 현금 2,000만 원을 지키고 아침을 맞았다. 하지만 계약은 끝나지 않았다. 오늘 밤 다시 출근한다.`],
     GOOD: ['GOOD ENDING', '탈출', 'good', `06:00. ${N}번째 밤까지 살아남았다. 마지막 장부를 덮고 사무실 문을 열자, 북소리가 영영 멀어졌다.`],
     NORMAL: ['NORMAL ENDING', '계약 실패', 'normal', '06:00. 목표 금액에 닿지 못했다. 손등이 검게 그을린 나뭇결처럼 갈라진다. 북소리가 이번엔 당신의 가슴에서 울린다. 이제 다음 트레이더의 문을 두드릴 차례다.'],
     BAD: ['BAD ENDING', '희생', 'bad', '퉁퉁퉁사후르가 문을 열고 들어왔다. 노크 소리가 멈췄다. 장부의 당신 이름 옆에 붉은 글씨가 찍혔다. 「손실 처리」'],
@@ -535,9 +535,11 @@ function showEnding() {
   document.body.classList.remove('shaking');
   $('end').firstElementChild.className = 'card end-' + T[2];
   $('end-tag').textContent = T[0]; $('end-title').textContent = T[1]; $('end-desc').textContent = T[3];
+  $('btn-restart').classList.toggle('go', k === 'CLEAR' || k === 'GOOD'); // 성공 뒤 다음 단계는 초록
   $('btn-restart').textContent = k === 'CLEAR' ? `다음 스테이지 (${sg + 1}/${N}단계)` : k === 'GOOD' ? '1단계부터 다시 출근하기' : sg > 1 ? `${sg}단계 다시 도전` : '다시 출근하기';
   $('end-stats').innerHTML = [['스테이지', `${sg} / ${N}`], ['도달 시각', clockText(S.elapsedTime)], ['최종 현금', fe(m.cash) + '원'], ['총자산', fe(totalAssets(m)) + '원'],
     ['총수익률', profitRate(m).toFixed(1) + '%'], ['목표 달성률', goalRate(m).toFixed(1) + '%'], ['괴물이 가져간 현금', fe(S.stolen || 0) + '원']]
+    .concat(m.cash < CFG.GOAL_CASH ? [['목표까지 부족', fe(Math.ceil((CFG.GOAL_CASH - m.cash) / 1e4)) + '만 원']] : [])
     .map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
   renderReward();
   $('end').classList.remove('hidden');
@@ -776,7 +778,7 @@ let syTimer = 0, syQueue = [], syCur = null;
 function storyType() {
   const el = $('t-story');
   clearTimeout(syTimer); el.classList.remove('done'); el.style.minHeight = '';
-  SY_LI.forEach((li, i) => { li.innerHTML = SY_HTML[i]; });
+  SY_LI.forEach((li, i) => { li.innerHTML = SY_HTML[i]; li.classList.add('sy-wait'); }); // 번호까지 그 줄을 칠 때 나타나게
   el.style.minHeight = el.offsetHeight + 'px';   // 다 친 크기로 상자를 고정해 치는 동안 흔들리지 않게
   syQueue = [];
   SY_LI.forEach((li, i) => {
@@ -791,6 +793,7 @@ function syTick() {
   let q = syQueue[0];
   while (q && q.at >= q.full.length) { syQueue.shift(); const nx = syQueue[0]; if (nx && nx.li !== q.li) { syTimer = setTimeout(syTick, SY_LINE * 1000); return; } q = nx; }
   if (!q) { storyFinish(true); return; }
+  SY_LI[q.li].classList.remove('sy-wait');
   const ch = q.full[q.at++]; q.n.textContent += ch; q.n.after(syCur);
   if (q.at % 8 === 1) syCur.scrollIntoView({ block: 'nearest' });   // 상자가 화면보다 길면 치는 곳을 따라 내려간다
   if (ch.trim() && sfx.audioOn()) sfx.typeKey();   // 첫 클릭 전(오디오 잠김)에는 소리를 예약하지 않는다: 풀릴 때 한꺼번에 터지지 않게
@@ -799,6 +802,7 @@ function syTick() {
 function storyFinish(show) {   // 남은 글자를 한 번에 채우고 서명란·버튼을 보인다(show=false면 정리만)
   clearTimeout(syTimer); syTimer = 0;
   syQueue.forEach((q) => { q.n.textContent = q.full; }); syQueue = [];
+  SY_LI.forEach((li) => li.classList.remove('sy-wait'));
   if (syCur) syCur.remove();
   if (show) $('t-story').classList.add('done');
 }
@@ -816,7 +820,8 @@ function renderStages() {
   $('st-list').innerHTML = Array.from({ length: CFG.STAGE.COUNT }, (_, i) => {
     const n = i + 1, lock = n > u;
     const s = lock ? '<span class="st-s"><i class="lk"></i>잠김</span>' : n <= done ? '<span class="st-s ok">CLEAR</span>' : '<span class="st-s">도전 가능</span>';
-    return `<button class="st${lock ? ' lock' : ''}${i === si ? ' sel' : ''}" data-st="${n}"${lock ? ' disabled' : ''}><span>STAGE ${n}</span>${s}</button>`;
+    const G = CFG.STAGE, d = `출현 ×${G.P[i]} · 신호 ${(CFG.MON.DOOR_CUE * G.CUE[i]).toFixed(1)}초 · 강탈 ${+(CFG.STEAL[i] * 100).toFixed(1)}%`; // 단계별 난이도 한 줄
+    return `<button class="st${lock ? ' lock' : ''}${i === si ? ' sel' : ''}" data-st="${n}"${lock ? ' disabled' : ''}><span>STAGE ${n}<small class="st-d">${d}</small></span>${s}</button>`;
   }).join('');
 }
 function stageSel(i) { const u = unlockedStage(); si = ((i % u) + u) % u; renderStages(); }
