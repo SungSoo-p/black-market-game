@@ -1,6 +1,6 @@
 import './style.css';
 import { CFG, STOCKS, SECRETS } from './config.js';
-import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, fakeActive, lockDoor, lockedSide, lockCooldownLeft } from './events.js';
+import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, fakeActive, lockDoor, lockedSide, lockCooldownLeft } from './events.js';
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
@@ -568,9 +568,10 @@ function showBest() {
 
 // ── 이벤트 처리 · 공포 연출
 function handle(events) {
+  const stole = events.some((e) => e.type === 'steal');   // 은신 성공 → 강탈 → 떠남은 한 줄로 합친다
   for (const e of events) {
     if (e.type === 'news') { log(e.item.tag, e.item.text); if (e.item.fx === 'drum') sfx.drum(1); else if (e.item.list) sfx.listing(); else sfx.news(); if (e.item.list) { buildList(); crtShake(200); } }
-    else if (e.type === 'hideEnd') { sysLog(e.early ? '[경고] 너무 일찍 숨었다! 아직 문 앞에 있다…' : `은신 완료. (재사용 대기 ${e.cooldown}초)`, e.early ? 'horror' : 'sys'); sfx.lockerOut(); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
+    else if (e.type === 'hideEnd') { if (e.early || !stole) sysLog(e.early ? '[경고] 너무 일찍 숨었다! 아직 문 앞에 있다…' : `은신 완료. (재사용 대기 ${e.cooldown}초)`, e.early ? 'horror' : 'sys'); sfx.lockerOut(); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
     else if (e.type === 'monMove') {
       if (e.pos === 2) sfx.step(0.3);
       else if (e.pos === 3) doorThreat(S.mon.side);
@@ -582,7 +583,7 @@ function handle(events) {
       if (S.mode === 'trade') renderTrade(true);
     }
     // doorRattle(숨을 순간)은 글·경고음·화면 흔들림으로 알리지 않는다: 사무실 화면(문이 살짝 열림)이나 문구멍(괴물이 숙여 손잡이를 잡음)으로만 보인다
-    else if (e.type === 'monEnter') { sysLog(e.hunting ? '문이 열렸다… 발소리가 곧장 이쪽으로 온다.' : '문이 열렸다… 숨을 죽여라.', 'horror'); sfx.creak(); if (e.hunting) sfx.growl(); if (e.hunting) { timers.step = 0; } }
+    else if (e.type === 'monEnter') { if (e.hunting) sysLog('문이 열렸다… 발소리가 곧장 이쪽으로 온다.', 'horror'); sfx.creak(); if (e.hunting) sfx.growl(); if (e.hunting) { timers.step = 0; } }
     else if (e.type === 'lockerBurst') { // 너무 일찍 숨었다: 사물함 철문이 벌컥
       sfx.lockerBurst(); crtShake(600); document.body.classList.add('shaking');
       const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.75; requestAnimationFrame(() => { f.style.transition = 'opacity .4s'; f.style.opacity = 0; });
@@ -595,12 +596,12 @@ function handle(events) {
     }
     else if (e.type === 'liquidate') { sysLog(`[강제청산] ${e.sym} 포지션이 전액 청산되었습니다.`, 'horror'); crtShake(300); sfx.liquidated(); renderTrade(true); }
     else if (e.type === 'doom') { sysLog('[파산] 전 재산을 잃었다. 문 밖에서 북소리가 멈췄다… 퉁퉁퉁사후르가 온다!', 'horror'); sfx.laugh(); sfx.knock(S.mon.side); office.knockDoor(); crtShake(400); timers.knock = 1.2; }
-    else if (e.type === 'steal') { sysLog(`[강탈] 퉁퉁퉁사후르가 사무실을 뒤지고 현금 ${fe(e.amount)}원을 가져갔다. (현금의 ${(stealRate(S) * 100).toFixed(1)}%, 보유 주식은 무사)`, 'horror'); toast(`…현금 ${fe(e.amount)}원이 사라졌다`); sfx.laugh(); crtShake(250); if (S.mode === 'trade') renderTrade(true); }
+    else if (e.type === 'steal') { sysLog(`[습격] 숨어서 넘겼다. 사무실을 뒤지고 현금 ${fe(e.amount)}원(${(stealRate(S) * 100).toFixed(1)}%)을 가져갔다. 보유 주식은 무사. (은신 재사용 대기 ${hideCooldown(S)}초)`, 'horror'); toast(`…현금 ${fe(e.amount)}원이 사라졌다`); sfx.laugh(); crtShake(250); if (S.mode === 'trade') renderTrade(true); }
     else if (e.type === 'hunt') { sysLog('[!!] 현금 2,000만 원 달성. …복도 끝에서 북소리가 빨라진다. 06:00까지 살아남아라. (사냥 모드: 퉁퉁퉁사후르가 더 자주, 더 빨리 온다)', 'horror'); toast('목표 달성! 이제 06:00까지 버텨라 — 퉁퉁퉁사후르가 사냥을 시작했다'); sfx.laugh(); crtShake(300); }
     else if (e.type === 'fakeKnock') doorThreat(e.side);   // 가짜 노크: 거래 화면에서는 진짜 도착과 똑같다
     else if (e.type === 'lockRepel') { sysLog(`[잠금] ${e.side === 'L' ? '왼쪽' : '오른쪽'} 문 손잡이가 덜컥거리다 멈췄다… 발소리가 멀어진다.`); sfx.rattle(e.side); }
     else if (e.type === 'fakeEnd') sysLog('문 앞의 기척이 사라졌습니다.');
-    else if (e.type === 'monLeave') { if (e.from >= 3) sysLog('문 앞의 기척이 물러갔습니다.'); }
+    else if (e.type === 'monLeave') { if (e.from >= 3 && !stole) sysLog('문 앞의 기척이 물러갔습니다.'); }
     else if (e.type === 'ending') onEnding(e.ending);
   }
 }

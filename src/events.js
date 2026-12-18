@@ -50,7 +50,8 @@ export function buildNews(rnd = Math.random) {
     let mag = between(G.MAG[sym], rnd) * (res === 'down' ? between([0.6, 0.8], rnd) : 1);
     if (kind === 'fake') mag *= 0.6;
     pair++;
-    if (kind !== 'surprise') out.push({ t: Math.round(t), tag: 'hint', text: '[내부자] ' + tpl[dir][0], sym, dir: dir === 'up' ? 1 : -1, pair });
+    // 제보 본문에 종목 이름이 없으면 꼬리표에 붙인다: [내부자 · ORION]
+    if (kind !== 'surprise') out.push({ t: Math.round(t), tag: 'hint', text: (tpl[dir][0].includes(sym) ? '[내부자] ' : `[내부자 · ${sym}] `) + tpl[dir][0], sym, dir: dir === 'up' ? 1 : -1, pair });
     if (kind !== 'rumor') out.push({ t: Math.round(t + lag), tag: 'news', text: tpl[res][1], shock: [sym, res === 'up' ? mag : -mag, 4 + Math.floor(rnd() * 3)], pair });
     t += lag + between(G.GAP, rnd);
   }
@@ -65,6 +66,7 @@ export function createState(rnd = Math.random, stage = 1, perks = {}) {
     perks: { ...perks },    // 초과 수익 보상 (스테이지 사이에 유지)
     hunt: false,            // 사냥 모드: 이번 밤에 현금 목표에 닿은 뒤
     stolen: 0,              // 이번 밤에 괴물이 가져간 현금
+    metDoor: false,         // 이번 밤에 진짜 괴물이 문 앞(3)까지 온 적이 있다: 그 뒤에만 가짜 노크가 나온다
     news: buildNews(rnd),
     mode: 'title',          // title | trade | office | cctv | hide | jumpscare
     paused: false,
@@ -126,6 +128,7 @@ export const fakeActive = (s) => !!s.mon.fakeSide;
 function fakeKnock(s, t, rnd, ev) {
   const m = s.mon;
   if (m.fakeSide) { if (t >= m.fakeUntil) { m.fakeSide = null; ev.push({ type: 'fakeEnd' }); } return true; }
+  if (!s.metDoor) return false;   // 이번 밤에 진짜가 문 앞까지 온 적이 있어야 가짜 노크가 나온다(규칙을 배우기 전에 속이지 않게)
   if (rnd() >= M.FAKE_P) return false;
   m.fakeSide = rnd() < 0.5 ? 'L' : 'R'; m.fakeKnockEnd = t + between(M.FAKE_KNOCK_SEC, rnd); m.fakeUntil = m.fakeKnockEnd + between(M.FAKE_SILENT_SEC, rnd);
   m.cooldownUntil = Math.max(m.cooldownUntil, m.fakeUntil + M.FAKE_GAP);
@@ -158,7 +161,7 @@ function monsterMove(s, t, dt, rnd, ev) {
     const next = Math.min(3, m.pos + (rnd() < M.SKIP_P ? 2 : 1));
     if (next === 3 && lockedSide(s) === m.side) { const side = m.side; monLeave(s, t, ev); ev.push({ type: 'lockRepel', side }); return; } // 잠긴 문: 손잡이만 덜컥이고 물러간다
     m.pos = next; m.moveAt = t + monStep(s, rnd);
-    if (m.pos === 3) arrive(s, t, rnd); else maybeGlitch(s, t, rnd);
+    if (m.pos === 3) { s.metDoor = true; arrive(s, t, rnd); } else maybeGlitch(s, t, rnd);
     ev.push({ type: 'monMove', pos: m.pos, side: m.side });
   } else if (m.pos === 3) {
     if (m.burstAt) { if (t >= m.burstAt && !m.attacked) { m.attacked = true; ev.push({ type: 'monAttack' }); } return; }

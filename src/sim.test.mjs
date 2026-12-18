@@ -187,7 +187,7 @@ console.log('정확성 검사 통과');
     let fake = false;
     while (!s.ending && s.elapsedTime < CFG.GAME_SECONDS) {
       for (const e of advance(s, 0.1, rnd)) {
-        if (e.type === 'fakeKnock') { fakes++; fake = true; assert.equal(s.mon.pos, 0); assert(s.mon.cooldownUntil >= s.mon.fakeUntil + CFG.MON.FAKE_GAP - 1e-9, '가짜 뒤 진짜 대기'); }
+        if (e.type === 'fakeKnock') { fakes++; fake = true; assert(s.metDoor, '가짜 노크는 진짜가 문 앞에 온 뒤에만'); assert.equal(s.mon.pos, 0); assert(s.mon.cooldownUntil >= s.mon.fakeUntil + CFG.MON.FAKE_GAP - 1e-9, '가짜 뒤 진짜 대기'); }
         if (e.type === 'fakeEnd') { ends++; fake = false; }
         if (e.type === 'doorRattle') startHide(s); // 진짜 신호에는 숨는다(재사용 대기 중이면 실패)
       }
