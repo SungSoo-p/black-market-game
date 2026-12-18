@@ -1,8 +1,9 @@
-// Web Audio 합성음 (노크·문 소리·점프 스케어 비명·은신 중 발소리만 내장 mp3). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
+// Web Audio 합성음 (노크·문 소리·점프 스케어 비명·방망이·은신 중 발소리만 내장 mp3). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
 import { KNOCK_B64 } from './knockSample.js';
 import { HANDLE_B64, SLAM_B64, LEAVE_B64 } from './doorSamples.js';
 import { SCREAM_B64 } from './screamSample.js';
 import { STEPS_B64 } from './stepsSample.js';
+import { BAT_B64 } from './batSample.js';
 let A = null, out = null, fxOut = null, musicOut = null, rev = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false, fxVol = 1, musicVol = 1;
 // 음량(0~1)은 귀에 고르게 들리도록 제곱해서 게인에 쓴다. 음소거면 0
 const fxGain = () => muted ? 0 : fxVol * fxVol, musicGain = () => musicMuted ? 0 : musicVol * musicVol;
@@ -10,8 +11,8 @@ const busCache = {};
 const ok = () => !!A;
 
 // 녹음 효과음(mp3, base64 내장): 처음 오디오를 켤 때 한 번 디코드한다. 아직 준비 안 됐거나 실패하면 합성음이 대신 난다.
-const SAMPLE_SRC = { knock: KNOCK_B64, handle: HANDLE_B64, slam: SLAM_B64, leave: LEAVE_B64, scream: SCREAM_B64, steps: STEPS_B64 };
-const SAMPLE_GAIN = { knock: 1.3, handle: 2.8, slam: 0.9, leave: 1.1, scream: 1.6, steps: 2.2 };   // 파일별 음량 배수(너무 크거나 작으면 이 값만 바꾼다)
+const SAMPLE_SRC = { knock: KNOCK_B64, handle: HANDLE_B64, slam: SLAM_B64, leave: LEAVE_B64, scream: SCREAM_B64, steps: STEPS_B64, bat: BAT_B64 };
+const SAMPLE_GAIN = { knock: 1.3, handle: 2.8, slam: 0.9, leave: 1.1, scream: 1.6, steps: 2.2, bat: 1.4 };   // 파일별 음량 배수(너무 크거나 작으면 이 값만 바꾼다)
 const smp = {};
 let samplesTried = false;
 function loadSamples() {
@@ -407,6 +408,12 @@ export const scream = guard(() => {
   }
   O('sine', 110, 1.7, 3, 0.55, { to: 25 }); metal(1.7, 73, 0.5, 4, { wet: 0.6 });
   O('sawtooth', 55, 2.0, 3, 0.08, { lp: 400, a: 0.8 }); O('sawtooth', 58.3, 2.0, 3, 0.08, { lp: 400, a: 0.8 });
+});
+export const batHit = guard((last = false) => {   // 점프 스케어에서 방망이가 내려칠 때(녹음, 정면). 마지막 일격은 더 크고 낮게. 디코드 전이면 합성 '쾅'
+  if (!smp.bat) return lockerBurst();
+  const s = A.createBufferSource(), g = A.createGain();
+  s.buffer = smp.bat; s.playbackRate.value = last ? 0.9 : rnd(0.95, 1.05); g.gain.value = SAMPLE_GAIN.bat * (last ? 1.3 : 1);
+  s.connect(g).connect(sfx(0.25)); s.start(now());
 });
 export const winSound = guard(() => {
   creak(); [261.6, 329.6, 392, 493.9, 587.3].forEach((f, i) => O('sawtooth', f, 1.2 + i * 0.12, 5, 0.035, { a: 1.8, lp: 1400, wet: 0.6 }));

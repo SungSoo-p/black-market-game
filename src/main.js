@@ -711,7 +711,7 @@ function frame(now) {
     const hits = office.jumpHits, last = hits[hits.length - 1];   // 방망이가 내려치는 순간들 (office.js JUMP_HITS)
     const hitNow = hits.findIndex((h) => jumpT <= h && jumpT + dt > h);
     jumpT += dt; office.update(dt, now / 1000); office.render(now);
-    if (hitNow >= 0) { sfx.lockerBurst(); crtShake(hitNow === hits.length - 1 ? 900 : 500); }
+    if (hitNow >= 0) { sfx.batHit(hitNow === hits.length - 1); crtShake(hitNow === hits.length - 1 ? 900 : 500); }
     const f = $('flash'); f.style.transition = 'none';
     const lastHit = hits.filter((h) => jumpT > h).pop();
     if (jumpT > last) { f.style.background = '#000'; f.style.opacity = Math.min(1, 0.55 + (jumpT - last) * 0.5); } // 세 번째에 쓰러지며 서서히 암전
