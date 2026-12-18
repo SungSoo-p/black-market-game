@@ -1,10 +1,22 @@
 // Web Audio 합성음 (외부 파일 없음). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
+import { KNOCK_B64 } from './knockSample.js';
 let A = null, out = null, fxOut = null, musicOut = null, rev = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false, fxVol = 1, musicVol = 1;
 // 음량(0~1)은 귀에 고르게 들리도록 제곱해서 게인에 쓴다. 음소거면 0
 const fxGain = () => muted ? 0 : fxVol * fxVol, musicGain = () => musicMuted ? 0 : musicVol * musicVol;
 const busCache = {};
 const ok = () => !!A;
 
+// 노크 mp3: 처음 오디오를 켤 때 한 번 디코드한다. 아직 준비 안 됐거나 실패하면 아래 합성 노크가 대신 난다.
+const KNOCK_GAIN = 1.3;   // 노크 mp3 음량 배수(너무 크거나 작으면 이 값만 바꾼다)
+let knockBuf = null, knockTried = false;
+function loadKnock() {
+  if (knockTried || !A) return; knockTried = true;
+  try {
+    const bin = atob(KNOCK_B64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const done = (b) => { knockBuf = b; };
+    const p = A.decodeAudioData(u8.buffer, done, () => {}); if (p && p.catch) p.catch(() => {});
+  } catch (e) { /* 합성 노크 사용 */ }
+}
 function ensure() {
   if (A) return A;
   const AC = window.AudioContext || window.webkitAudioContext;
@@ -18,6 +30,7 @@ function ensure() {
   const buf = ir(3.4, 2.4);
   rev = A.createConvolver(); rev.buffer = buf; const rg = A.createGain(); rg.gain.value = 0.6; rev.connect(rg).connect(fxOut);
   mrev = A.createConvolver(); mrev.buffer = buf; const mg = A.createGain(); mg.gain.value = 0.6; mrev.connect(mg).connect(musicOut);
+  loadKnock();
   return A;
 }
 export function initAudio() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); }
@@ -261,7 +274,7 @@ function doorBus(side) {   // 문 위치(좌/우)로 소리를 기울이고, 큰
 }
 // 속 빈 나무 문의 고유 진동(주파수, 길이, 세기): 손마디가 치면 문판 전체가 짧게 '퉁' 울린다
 const DOOR_MODES = [[86, 0.2, 0.85], [138, 0.15, 0.6], [201, 0.11, 0.48], [297, 0.08, 0.34], [452, 0.055, 0.22], [668, 0.035, 0.13], [1010, 0.022, 0.07]];
-export const knock = guard((side) => {   // 진짜 노크(세게, v ×1.8): 손마디 '똑' + 문판 '퉁' 울림 + 문틀 걸쇠 미세한 떨림, 문 쪽 방향에서
+const knockSynth = guard((side) => {   // (대체용 합성 노크) 진짜 노크(세게, v ×1.8): 손마디 '똑' + 문판 '퉁' 울림 + 문틀 걸쇠 미세한 떨림, 문 쪽 방향에서
   const d = doorBus(side), gap = rnd(0.15, 0.2);
   const times = Math.random() < 0.3 ? [0, gap, gap * 2, gap * 3.4] : [0, gap * 0.95, gap * 2];
   times.forEach((t, i) => {
@@ -272,6 +285,11 @@ export const knock = guard((side) => {   // 진짜 노크(세게, v ×1.8): 손�
     N(t + 0.002, 0.05, 0.2 * v, { f: 1500 * p, q: 3, dest: d });                       // 문판 표면 울림
     if (Math.random() < 0.5) N(t + 0.008, 0.035, 0.06 * v, { f: 3200, q: 6, dest: d }); // 문틀 속 걸쇠가 미세하게 떨림
   });
+});
+export const knock = guard((side) => {   // 노크: 내장 mp3(문 쪽 방향으로 기울임). 아직 디코드 전이면 합성 노크
+  if (!knockBuf) return knockSynth(side);
+  const s = A.createBufferSource(), g = A.createGain(); s.buffer = knockBuf; g.gain.value = KNOCK_GAIN;
+  s.connect(g).connect(doorBus(side)); s.start(now());
 });
 export const rattle = guard((side) => {   // 잠긴 문 손잡이(세게 비틂, v ×1.8): 쇠 울림 없이 둔탁한 '철컥'(걸쇠가 잠금에 걸림) + '덜컥'(문짝이 문틀에 부딪힘)
   const d = doorBus(side), n = Math.random() < 0.6 ? 2 : 1;
