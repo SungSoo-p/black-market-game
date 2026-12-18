@@ -145,7 +145,7 @@ export const NEWS_POOL = {
 };
 // 사건 규모(상승 기준, 하락은 0.6~0.8배)와 출현 가중치
 export const NEWS_GEN = {
-  MAG: { ORION: [0.14, 0.24], NEXUS: [0.22, 0.40], HELIX: [0.22, 0.4], TUNG: [0.3, 0.6] },
+  MAG: { ORION: [0.06, 0.10], NEXUS: [0.12, 0.22], HELIX: [0.22, 0.4], TUNG: [0.3, 0.6] },
   WEIGHT: { ORION: 3, NEXUS: 3, HELIX: 2, TUNG: 2.5 },
   UP_P: 0.55,          // 상승 사건 비율
   SURPRISE_P: 0.12,    // 제보 없이 갑자기 터지는 뉴스

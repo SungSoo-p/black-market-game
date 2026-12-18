@@ -261,6 +261,7 @@ function posBadge(m, sym) {
   }
   return '<span class="pos none">포지션 없음</span>';
 }
+const liqNote = new WeakMap(); // 체결 → 레버리지 청산가 안내
 const SIDE_KO = { buy: '매수(롱)', sell: '매도(롱 청산)', short: '공매도(숏)', cover: '환매(숏 청산)' };
 // 주문·체결 목록: 대기 중 지정가(취소 버튼) + 최근 체결. 바뀐 경우에만 다시 그린다.
 function renderOrders() {
@@ -275,7 +276,7 @@ function renderOrders() {
     if (fillSeen.has(f)) continue;
     fillSeen.add(f);
     const sp = document.createElement('span'); sp.className = `s-${f.side}`;
-    sp.innerHTML = `${SIDE_KO[f.side]} ${f.sym} ${fe(f.qty)}주 @ ${fe(f.price)} · 수수료 ${fe(f.fee)}${f.how === 'limit' ? ' <em>지정가</em>' : ''}`;
+    sp.innerHTML = `${SIDE_KO[f.side]} ${f.sym} ${fe(f.qty)}주 @ ${fe(f.price)} · 수수료 ${fe(f.fee)}${f.how === 'limit' ? ' <em>지정가</em>' : ''}${liqNote.get(f) || ''}`;
     feedAdd('order', '', f.t, sp);
   }
 }
@@ -371,7 +372,8 @@ function trade(kind) {
   if (r.ok && (kind === 'buy' || kind === 'short') && (sel === 'HELIX' || sel === 'TUNG')) crtShake(200);
   toast(r.ok ? `[시장가] ${LABEL[kind]}${(kind === 'buy' || kind === 'short') && lev() > 1 ? ' ' + lev() + 'x' : ''} 체결: ${sel} ${fe(r.qty)}주 @ ${fe(r.price)} · 수수료 ${fe(r.fee)}원` + (r.pnl != null ? ` (손익 ${r.pnl >= 0 ? '+' : ''}${fe(r.pnl)})` : '') : r.msg);
   if (r.ok && (kind === 'buy' || kind === 'short') && lev() >= 3) {
-    const d = liqDistance(S.market, sel); sysLog(`[레버리지 ${lev()}x] ${sel} 청산가 ${fe(liqPrice(S.market, sel))} (현재가 대비 ${(d * 100).toFixed(1)}%) — 닿으면 전액 손실`, 'horror');
+    const d = liqDistance(S.market, sel); // 청산가는 따로 경고하지 않고 그 체결 줄에 붙인다
+    liqNote.set(S.market.fills.at(-1), ` · <b class="liq">${lev()}x 청산가 ${fe(liqPrice(S.market, sel))} (${(d * 100).toFixed(1)}%)</b>`);
   }
   renderTrade(true);
 }
