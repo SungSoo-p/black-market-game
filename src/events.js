@@ -119,7 +119,7 @@ const between = (a, rnd) => a[0] + rnd() * (a[1] - a[0]);
 const arrive = (s, t, rnd) => { s.mon.graceLen = between(M.DOOR_GRACE, rnd); s.mon.attackAt = t + s.mon.graceLen; }; // 문 앞 도착: 유예 시간은 매번 다르다
 function maybeGlitch(s, t, rnd) { if (s.mon.pos < 3 && rnd() < glitchP(s)) s.mon.glitchUntil = t + between(M.GLITCH_SEC, rnd); }
 const monStep = (s, rnd) => (M.STEP_MIN + rnd() * (M.STEP_MAX - M.STEP_MIN)) * (1 - M.SPEEDUP * night(s)) * mul(s, 'STEP');
-function monLeave(s, t, ev) { const from = s.mon.pos; s.mon.pos = 0; s.mon.rattled = s.mon.inside = s.mon.heard = s.mon.hunting = s.mon.lockerBurst = false; s.mon.burstAt = s.mon.lockerAt = 0; s.mon.side = null; s.mon.cooldownUntil = t + (from >= 3 ? CFG.STAGE.SEARCH_GAP[stageIdx(s)] : M.MIN_GAP * (s.hunt ? CFG.HUNT_MODE.MIN_GAP : 1)); ev.push({ type: 'monLeave', from }); }
+function monLeave(s, t, ev) { const from = s.mon.pos, side = s.mon.side, inside = s.mon.inside; s.mon.pos = 0; s.mon.rattled = s.mon.inside = s.mon.heard = s.mon.hunting = s.mon.lockerBurst = false; s.mon.burstAt = s.mon.lockerAt = 0; s.mon.side = null; s.mon.cooldownUntil = t + (from >= 3 ? CFG.STAGE.SEARCH_GAP[stageIdx(s)] : M.MIN_GAP * (s.hunt ? CFG.HUNT_MODE.MIN_GAP : 1)); ev.push({ type: 'monLeave', from, side, inside }); }   // inside: 사무실을 뒤지고 나감(문 쾅 소리)
 
 // 매초: 무작위 출현 판정 (밤이 깊을수록 확률 상승)
 // 가짜 노크: 괴물 없이 한쪽 문에서 노크만 들린다(노크 → 조용 → 사라짐). 거래 화면에서는 진짜와 똑같이 보이고, CCTV·문구멍·사무실 화면으로만 가려낸다.

@@ -652,7 +652,7 @@ function handle(events) {
     else if (e.type === 'fakeKnock') { doorThreat(e.side); rec().fakes++; firstKnockTip(); }   // 가짜 노크: 거래 화면에서는 진짜 도착과 똑같다
     else if (e.type === 'lockRepel') { rec().locks++; sysLog(`[잠금] ${e.side === 'L' ? '왼쪽' : '오른쪽'} 문고리가 덜컥거리다 멈췄다… 발소리가 멀어진다.`); sfx.rattle(e.side); }
     else if (e.type === 'fakeEnd') sysLog('문 앞의 기척이 사라졌다.');
-    else if (e.type === 'monLeave') { if (e.from >= 3 && !stole) sysLog('문 앞의 기척이 물러갔다.'); }
+    else if (e.type === 'monLeave') { if (e.from >= 3 && !stole) sysLog('문 앞의 기척이 물러갔다.'); if (e.inside) sfx.doorSlam(e.side); }
     else if (e.type === 'ending') onEnding(e.ending);
   }
 }
@@ -668,7 +668,7 @@ function ambience(dt) {
   if (pos === 2 && (timers.step -= dt) <= 0) { sfx.step(0.3); timers.step = 1.8; }            // 문 근처: 희미한 발소리
   const mn = S.mon;
   if ((pos >= 3 && !mn.rattled && !mn.burstAt || fkKnock) && !S.hiding && (timers.knock -= dt) <= 0) { const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); timers.knock = knockGap(); } // 문 앞: 노크(간격이 들쭉날쭉해 멈춘 건지 쉬는 건지 소리로는 알기 어렵다)
-  if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && S.mode !== 'jumpscare' && (timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(S.mon.side); timers.rattle = 0.55; } // 문고리 덜컥 소리: 숨을 신호. 어느 화면에서든 들린다(2026-12-18 사용자 요청)
+  if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && S.mode !== 'jumpscare') { if (sfx.hasSample('handle')) { if (!timers.handle) { sfx.handleOpen(S.mon.side); timers.handle = true; } } else if ((timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(S.mon.side); timers.rattle = 0.55; } } if (!mn.rattled) timers.handle = false; // 문고리 덜컥 소리: 숨을 신호. 어느 화면에서든 들린다(2026-12-18 사용자 요청)
   if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && (timers.step -= dt) <= 0) { sfx.step(1); timers.step = mn.hunting ? 0.45 : 0.9; }   // 은신 중: 사무실 안 발소리
   if (S.hiding && (mn.inside || mn.hunting) && (timers.heart = (timers.heart ?? 0) - dt) <= 0) { sfx.heart(); timers.heart = 0.55; }   // 심장 박동
   if (S.hiding && mn.inside && (timers.sniff = (timers.sniff ?? 1) - dt) <= 0) { sfx.sniff(); timers.sniff = 2.2; }   // 사물함 앞에서 킁킁

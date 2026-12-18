@@ -10,7 +10,7 @@
 
 - 사용량 절약: 필요한 파일만 읽고, 수정은 해당 파일만 한다. 전체 재작성 금지.
 - 한 번에 한 가지만 구현하고, 끝나면 동작 확인 후 멈춘다. 다음 작업은 요청이 있을 때 진행한다.
-- 외부 API 호출, 외부 에셋(이미지·음원), 물리 엔진, 후처리 패스, 실시간 그림자를 쓰지 않는다. 3D는 Three.js 기본 도형과 코드로 그린 절차적 텍스처만 쓴다.
+- 외부 API 호출, 외부 에셋(이미지·음원; 예외: 사용자가 준 효과음 mp3 노크·문고리·문 닫힘은 base64로 `src/knockSample.js`·`src/doorSamples.js`에 내장), 물리 엔진, 후처리 패스, 실시간 그림자를 쓰지 않는다. 3D는 Three.js 기본 도형과 코드로 그린 절차적 텍스처만 쓴다.
 - 밸런스 수치는 `config.js`에서만 바꾼다. 코드에 숫자를 흩뿌리지 않는다.
 - 주가·시간·괴물·엔딩 로직(`market.js`, `events.js`)은 DOM 없는 순수 함수로 유지하고 node로 테스트한다.
 - 타이머(setInterval 등)를 중복 생성하지 않는다. 게임 루프는 하나만 둔다. 배경음악도 루프가 부르는 `audioTick()`으로 예약한다.
@@ -24,7 +24,7 @@
 - HTML / CSS: 거래 화면, HUD, CCTV, 메뉴
 - Canvas 2D: 캔들스틱과 거래량 차트 (최근 캔들 100개), CRT 노이즈 오버레이
 - Three.js 0.170 (WebGL): 사무실, 복도, 괴물, 점프스케어, 타이틀 배경
-- Web Audio API: 효과음과 배경음악 합성 (오디오 파일 없음)
+- Web Audio API: 효과음과 배경음악 합성. 노크·문고리(문 열림)·문 닫힘만 내장 mp3를 디코드해 쓰고, 디코드 전·실패 시 합성음으로 대체
 - LocalStorage: 이어하기 저장(`blackmarket-v2-save`), 최고 기록(`blackmarket-v2-best`, 단계별 최고 현금 `stageCash`), 첫 노크 안내를 봤는지(`blackmarket-v2-tips`), 소리 설정(`bm_sound`: 음소거 `fx/bg`, 음량 `fxv/bgv` 0~1)
 
 ## 3. 파일 구조와 역할
@@ -44,7 +44,8 @@ src/
   textures.js  절차적 텍스처 (Canvas 2D로 생성)
   mesh-util.js 정적 지오메트리 병합 (Draw Call 절감)
   crt.js       브라운관 노이즈, 왜곡, 화면 흔들림 연출
-  audio.js     Web Audio 합성음 (효과음/배경음악 분리 음소거·음량)
+  audio.js     Web Audio 합성음 + 내장 mp3 효과음(노크 knock, 문고리·문 열림 handleOpen, 문 닫힘 doorSlam) (효과음/배경음악 분리 음소거·음량)
+  knockSample.js / doorSamples.js  내장 mp3(base64): 노크 / 문고리 돌림+문 열림, 문 쾅 닫힘
   style.css    HTS 스타일
   sim.test.mjs 로직 헤드리스 테스트 (거래, 괴물, 엔딩, 수수료, 지정가)
   balance.mjs  시드별 완주 시뮬레이션으로 엔딩 비율 확인

@@ -1,21 +1,31 @@
-// Web Audio 합성음 (외부 파일 없음). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
+// Web Audio 합성음 (노크·문고리·문 닫힘만 내장 mp3). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
 import { KNOCK_B64 } from './knockSample.js';
+import { HANDLE_B64, SLAM_B64 } from './doorSamples.js';
 let A = null, out = null, fxOut = null, musicOut = null, rev = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false, fxVol = 1, musicVol = 1;
 // 음량(0~1)은 귀에 고르게 들리도록 제곱해서 게인에 쓴다. 음소거면 0
 const fxGain = () => muted ? 0 : fxVol * fxVol, musicGain = () => musicMuted ? 0 : musicVol * musicVol;
 const busCache = {};
 const ok = () => !!A;
 
-// 노크 mp3: 처음 오디오를 켤 때 한 번 디코드한다. 아직 준비 안 됐거나 실패하면 아래 합성 노크가 대신 난다.
-const KNOCK_GAIN = 1.3;   // 노크 mp3 음량 배수(너무 크거나 작으면 이 값만 바꾼다)
-let knockBuf = null, knockTried = false;
-function loadKnock() {
-  if (knockTried || !A) return; knockTried = true;
-  try {
-    const bin = atob(KNOCK_B64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    const done = (b) => { knockBuf = b; };
-    const p = A.decodeAudioData(u8.buffer, done, () => {}); if (p && p.catch) p.catch(() => {});
-  } catch (e) { /* 합성 노크 사용 */ }
+// 녹음 효과음(mp3, base64 내장): 처음 오디오를 켤 때 한 번 디코드한다. 아직 준비 안 됐거나 실패하면 합성음이 대신 난다.
+const SAMPLE_SRC = { knock: KNOCK_B64, handle: HANDLE_B64, slam: SLAM_B64 };
+const SAMPLE_GAIN = { knock: 1.3, handle: 2.8, slam: 0.9 };   // 파일별 음량 배수(너무 크거나 작으면 이 값만 바꾼다)
+const smp = {};
+let samplesTried = false;
+function loadSamples() {
+  if (samplesTried || !A) return; samplesTried = true;
+  for (const [k, b64] of Object.entries(SAMPLE_SRC)) {
+    try {
+      const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      const p = A.decodeAudioData(u8.buffer, (b) => { smp[k] = b; }, () => {}); if (p && p.catch) p.catch(() => {});
+    } catch (e) { /* 합성음 사용 */ }
+  }
+}
+export const hasSample = (k) => !!smp[k];
+function playSample(k, side, delay = 0) {   // 문 쪽 방향(doorBus)으로 재생한다. 버퍼가 없으면 null
+  if (!smp[k]) return null;
+  const s = A.createBufferSource(), g = A.createGain(); s.buffer = smp[k]; g.gain.value = SAMPLE_GAIN[k];
+  s.connect(g).connect(doorBus(side)); s.start(now() + delay); return { s, g };
 }
 function ensure() {
   if (A) return A;
@@ -30,7 +40,7 @@ function ensure() {
   const buf = ir(3.4, 2.4);
   rev = A.createConvolver(); rev.buffer = buf; const rg = A.createGain(); rg.gain.value = 0.6; rev.connect(rg).connect(fxOut);
   mrev = A.createConvolver(); mrev.buffer = buf; const mg = A.createGain(); mg.gain.value = 0.6; mrev.connect(mg).connect(musicOut);
-  loadKnock();
+  loadSamples();
   return A;
 }
 export function initAudio() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); }
@@ -286,10 +296,24 @@ const knockSynth = guard((side) => {   // (대체용 합성 노크) 진짜 노�
     if (Math.random() < 0.5) N(t + 0.008, 0.035, 0.06 * v, { f: 3200, q: 6, dest: d }); // 문틀 속 걸쇠가 미세하게 떨림
   });
 });
-export const knock = guard((side) => {   // 노크: 내장 mp3(문 쪽 방향으로 기울임). 아직 디코드 전이면 합성 노크
-  if (!knockBuf) return knockSynth(side);
-  const s = A.createBufferSource(), g = A.createGain(); s.buffer = knockBuf; g.gain.value = KNOCK_GAIN;
-  s.connect(g).connect(doorBus(side)); s.start(now());
+export const knock = guard((side) => {   // 노크: 녹음 mp3(문 쪽 방향으로 기울임). 아직 디코드 전이면 합성 노크
+  if (!playSample('knock', side)) knockSynth(side);
+});
+// 숨을 신호: 노크가 멈추고 문고리가 돌아간 뒤 문이 천천히 삐걱 열린다(녹음 4초, 한 번). 디코드 전이면 합성 덜컥
+let handleNow = null, handleAt = -99;
+export const handleOpen = guard((side) => {
+  const h = playSample('handle', side);
+  if (!h) { rattle(side); return; }
+  handleNow = h; handleAt = now(); h.s.onended = () => { if (handleNow === h) handleNow = null; };
+});
+function stopHandle() {   // 문이 벌컥 열리거나 덮칠 때: 삐걱 소리를 짧게 줄여 끊는다
+  if (!handleNow) return; const { s, g } = handleNow; handleNow = null; const t = now();
+  g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.08); try { s.stop(t + 0.1); } catch (e) { /* 이미 멈춤 */ }
+}
+export const doorSlam = guard((side) => {   // 괴물이 사무실을 뒤지고 나가며 문을 쾅 닫는다(녹음, 0.5초 뒤). 디코드 전이면 합성 '쾅'
+  if (playSample('slam', side, 0.5)) return;
+  const d = doorBus(side);
+  O('sine', 75, 0.5, 0.5, 0.7, { to: 40, dest: d }); N(0.5, 0.12, 0.6, { brown: true, type: 'lowpass', f: 700, dest: d }); N(0.62, 0.02, 0.3, { f: 1800, q: 1, dest: d });
 });
 export const rattle = guard((side) => {   // 잠긴 문 손잡이(세게 비틂, v ×1.8): 쇠 울림 없이 둔탁한 '철컥'(걸쇠가 잠금에 걸림) + '덜컥'(문짝이 문틀에 부딪힘)
   const d = doorBus(side), n = Math.random() < 0.6 ? 2 : 1;
@@ -310,6 +334,7 @@ export const rattle = guard((side) => {   // 잠긴 문 손잡이(세게 비틂,
   }
 });
 export const creak = guard(() => {
+  if (now() - handleAt < 5) return;   // 방금 문고리·문 열림 녹음이 났으면 합성 삐걱은 생략
   const t = now(), o = A.createOscillator(), bp = A.createBiquadFilter(), g = A.createGain(), am = A.createOscillator(), ag = A.createGain();
   o.type = 'sawtooth'; o.frequency.setValueAtTime(110, t); o.frequency.linearRampToValueAtTime(190, t + 2.2);
   bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 9; am.frequency.value = 23; ag.gain.value = 0.3; am.connect(ag).connect(g.gain);
@@ -317,11 +342,13 @@ export const creak = guard(() => {
   o.connect(bp).connect(g).connect(sfx(0.5)); [o, am].forEach((n) => { n.start(t); n.stop(t + 2.4); });
 });
 export const doorBurst = guard(() => {
+  stopHandle();
   O('sine', 70, 0, 1.4, 0.65, { to: 28 }); N(0, 0.5, 0.5, { f: 2500, to: 400, q: 0.5 });
   metal(0, 110, 0.5, 2.2, { wet: 0.5 }); metal(0.02, 157, 0.3, 1.6, { wet: 0.5 });
   for (let i = 0; i < 6; i++) metal(0.25 + i * rnd(0.05, 0.12), rnd(600, 1500), 0.05, 0.25);
 });
 export const lockerBurst = guard(() => {
+  stopHandle();
   N(0, 0.06, 0.9, { type: 'highpass', f: 1500 });
   metal(0, 260, 0.55, 1.8, { wet: 0.35 }); metal(0.01, 389, 0.35, 1.4, { wet: 0.35 }); metal(0.02, 611, 0.2, 1.0);
   O('sine', 90, 0, 0.8, 0.7, { to: 35 }); O('sawtooth', 600, 0.15, 0.9, 0.12, { to: 1400, lp: 4000 });
@@ -349,7 +376,8 @@ export const listing = guard(() => {
 });
 export const staticBurst = guard(() => { N(0, 0.02, 0.3, { type: 'highpass', f: 3000 }); N(0.02, 0.18, 0.12, { f: 6000, q: 0.5 }); O('sine', 1200, 0.2, 0.06, 0.05); });
 export const signalLost = guard(() => { N(0, 1.3, 0.16, { f: 3000, to: 600, q: 0.6 }); O('sine', 1000, 0, 0.9, 0.05, { to: 380 }); });
-export const scream = guard(() => {   // 점프 스케어 + BAD 저음
+export const scream = guard(() => {
+  stopHandle();   // 점프 스케어 + BAD 저음
   O('sine', 120, 0, 1.5, 0.65, { to: 30 }); N(0, 1.6, 0.45, { f: 4000, q: 0.4 });
   voice(0, [['v', 1.3, 'a', 1], ['v', 0.3, 'a', 1.7]], { pitch: 240, vol: 0.55, growl: 8, shake: 0.15 });
   O('sawtooth', 900, 0, 1.4, 0.18, { to: 160 }); O('square', 1400, 0, 1.2, 0.1, { to: 220 }); wood(0, 1, 0.7); metal(0.02, 260, 0.4, 1.5);
