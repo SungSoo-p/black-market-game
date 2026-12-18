@@ -395,7 +395,7 @@ function submit() { trade(action()); }
 function closeMenu() { $('cmenu').classList.add('hidden'); }
 // 문 앞 노크 시작(진짜 도착과 가짜 노크 공통): 글·소리가 같아 거래 화면만으로는 구분할 수 없다
 function doorThreat(side) {
-  sysLog('[경고] 누군가 문을 두드린다! 진짜 퉁퉁퉁사후르라면 손잡이가 돌아가 문이 살짝 열릴 때 사물함(E)에 숨어야 합니다. 사무실 화면(SPACE)·문구멍(문 클릭)·CCTV(C)로 확인하세요. 아무도 없는 노크일 수도 있습니다. 노크 중에 숨으면 소리를 듣고 사물함을 엽니다.', 'horror');
+  sysLog('[경고] 누군가 문을 두드린다! 지금 숨으면 들킨다. 문고리가 돌면 사물함(E). 아무도 없는 노크일 수도 있다.', 'horror');
   sfx.call(); sfx.knock(side); office.knockDoor(side); crtShake(250); timers.knock = knockGap();
 }
 const knockGap = () => CFG.MON.KNOCK_GAP[0] + Math.random() * (CFG.MON.KNOCK_GAP[1] - CFG.MON.KNOCK_GAP[0]);
