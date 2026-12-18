@@ -52,7 +52,7 @@ export function buildNews(rnd = Math.random) {
     pair++;
     // 제보 본문에 종목 이름이 없으면 꼬리표에 붙인다: [내부자 · ORION]
     if (kind !== 'surprise') out.push({ t: Math.round(t), tag: 'hint', text: (tpl[dir][0].includes(sym) ? '[내부자] ' : `[내부자 · ${sym}] `) + tpl[dir][0], sym, dir: dir === 'up' ? 1 : -1, pair });
-    if (kind !== 'rumor') out.push({ t: Math.round(t + lag), tag: 'news', text: tpl[res][1], shock: [sym, res === 'up' ? mag : -mag, 4 + Math.floor(rnd() * 3)], pair });
+    if (kind !== 'rumor') out.push({ t: Math.round(t + lag), tag: 'news', text: kind === 'fake' ? tpl[dir][2] : tpl[res][1], shock: [sym, res === 'up' ? mag : -mag, 4 + Math.floor(rnd() * 3)], pair });
     t += lag + between(G.GAP, rnd);
   }
   return out.sort((a, b) => a.t - b.t);

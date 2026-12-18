@@ -221,3 +221,26 @@ console.log('정확성 검사 통과');
   assert(CFG.LOCK.COOLDOWN > CFG.LOCK.SECONDS, '잠금 대기 > 잠금 시간');
   console.log('문 잠그기 검사 통과');
 }
+
+// ── 뉴스 문구: 가짜 제보 뒤에는 '제보가 빗나갔다'는 문구, 한 밤에 같은 제보는 다시 나오지 않게(종목별 문구가 남아 있는 한)
+{
+  const { buildNews } = await import('./events.js');
+  const { NEWS_POOL } = await import('./config.js');
+  const fakeTxt = new Set(), realTxt = new Set();
+  for (const p of Object.values(NEWS_POOL)) for (const e of p) for (const d of ['up', 'down']) { assert.equal(e[d].length, 3, '문구 3개'); fakeTxt.add(e[d][2]); realTxt.add(e[d][1]); }
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let fakes = 0, dupNights = 0;
+  for (let i = 0; i < 300; i++) {
+    const ns = buildNews(rnd), hint = {}, seen = new Set(); let dup = false;
+    for (const n of ns) {
+      if (n.tag === 'hint') { hint[n.pair] = n; if (seen.has(n.text)) dup = true; seen.add(n.text); }
+      if (n.tag !== 'news' || !n.pair) continue;
+      const h = hint[n.pair], fake = h && Math.sign(n.shock[1]) !== h.dir;
+      if (fake) { fakes++; assert(fakeTxt.has(n.text), '가짜 제보 뒤 뉴스는 빗나감 문구: ' + n.text); }
+      else assert(realTxt.has(n.text), '진짜 뉴스 문구: ' + n.text);
+    }
+    if (dup) dupNights++;
+  }
+  assert(fakes > 100, '가짜 제보 표본');
+  console.log(`뉴스 문구 검사 통과 (300판 가짜 제보 ${fakes}건, 같은 제보가 다시 나온 밤 ${dupNights}판)`);
+}
