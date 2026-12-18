@@ -59,6 +59,7 @@ function setPeep(side) {
   if (side && (S.mode !== 'office' || office.doorAngle(side) > 0.3)) return; // 손잡이 덜컥(약 0.05)은 열림이 아니다
   if (side === peepSide) return;
   peepSide = side; office.setPeep(side); sfx.typeKey(); // 문구멍 덮개 딸깍
+  hoverTip(lastHover); // 이름표를 문구멍 안/밖에 맞게 바로 바꾼다
   $('h-help').textContent = side ? `문구멍 · ${side === 'L' ? '왼쪽' : '오른쪽'} 복도 — 클릭 / ESC: 돌아가기 · F: 이 문 잠그기 · E: 은신` : OFFICE_HELP;
 }
 function setMode(m) {
@@ -314,7 +315,8 @@ function renderHud() {
   $('h-assets').textContent = '현금 ' + fe(m.cash) + '원';
   { // 3D 화면에서도 지금 숨을 수 있는지·잠글 수 있는지 보이게
     const hc = hideCooldownLeft(S), lc = lockCooldownLeft(S), ls = lockedSide(S);
-    $('h-stat').innerHTML = `<span class="${hc > 0 ? 'wait' : 'ok'}">${hc > 0 ? `은신 대기 ${Math.ceil(hc)}s` : '은신 가능 [E]'}</span><span class="${ls || lc > 0 ? 'wait' : 'ok'}">${ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : lc > 0 ? `잠금 대기 ${Math.ceil(lc)}s` : '잠금 가능 [F]'}</span>`;
+    const lockKey = S.mode === 'cctv' || peepSide ? '[F]' : '(CCTV·문구멍에서 F)'; // F는 보고 있는 문만 잠근다
+    $('h-stat').innerHTML = `<span class="${S.hiding || hc > 0 ? 'wait' : 'ok'}">${S.hiding ? '은신 중' : hc > 0 ? `은신 대기 ${Math.ceil(hc)}s` : '은신 가능 [E]'}</span><span class="${ls || lc > 0 ? 'wait' : 'ok'}">${ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : lc > 0 ? `잠금 대기 ${Math.ceil(lc)}s` : `잠금 가능 ${lockKey}`}</span>`;
   }
   $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? `은신 중… ${Math.max(0, S.hiddenUntil - S.elapsedTime).toFixed(1)}s` : '';
   const cd = hideCooldownLeft(S);
@@ -425,6 +427,9 @@ function toggleLook() {
 function pause(v) {
   if (!playing()) return;
   S.paused = v; $('pause').classList.toggle('hidden', !v); sfx.suspendAudio(v);
+  if (v) hoverTip(null); // 사무실 이름표가 일시정지 창 위에 남지 않게
+  // 은신 중에는 저장하지 않으므로(saveGame) 버튼 문구로 알린다: 이전 저장이 있으면 그대로 남는다
+  $('btn-menu').textContent = S.hiding ? '메인 메뉴로 (은신 중 · 저장 안 됨)' : '메인 메뉴로 (진행 상황 저장)';
   if (!v) lastFrame = performance.now();
 }
 function toggleMute(v = !sfx.isMuted()) { sfx.setMuted(v); soundLabels(); saveSound(); }
@@ -487,6 +492,7 @@ function start(loaded, stage = 1, perks = {}) {
   feedAdd('info', 'info', S.elapsedTime, loaded ? `[${clockText(S.elapsedTime)}] STAGE ${S.stage}: 저장된 지점부터 이어서 진행합니다.` : S.stage > 1 ? `[00:00] STAGE ${S.stage}/${CFG.STAGE.COUNT}. 새 밤이 시작됐다. 현금 ${fe(S.market.cash)}원. 오늘 밤은 퉁퉁퉁사후르가 더 자주, 더 빨리 온다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
   const own = perkText(S.perks); if (own) sysLog(`[보상] ${own}`);
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
+  if (loaded) pause(true); // 이어하기는 일시정지로 시작: 괴물이 문 앞에 있어도 화면을 파악하고 ESC로 재개
 }
 // 보상 목록 문자열: "두꺼운 사물함 2 · 비자금 1"
 const PERKS = CFG.REWARD.PERKS;
@@ -939,7 +945,9 @@ office = createOffice($('gl'));
 $('title').addEventListener('mousemove', (e) => office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
 // 사무실: 클릭할 수 있는 물체 위에서는 손가락 커서와 이름표
 const HOVER = { monitor: '거래 화면 [SPACE]', cctv: 'CCTV [C]', locker: '사물함에 숨기 [E]', doorL: '왼쪽 문 · 문구멍으로 보기', doorR: '오른쪽 문 · 문구멍으로 보기' };
+let lastHover = null;
 const hoverTip = (e) => {
+  lastHover = e;
   const tip = $('h-hover'), gl = $('gl');
   const hit = S && !S.paused && S.mode === 'office' && e ? (peepSide ? 'peep' : office.pickAt(e.clientX, e.clientY)) : null;
   const txt = hit === 'peep' ? '클릭: 돌아가기' : HOVER[hit] || '';
