@@ -1,6 +1,7 @@
-// Web Audio 합성음 (노크·문고리·문 닫힘만 내장 mp3). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
+// Web Audio 합성음 (노크·문 소리·점프 스케어 비명만 내장 mp3). 배경음악은 게임 루프가 부르는 audioTick()으로 예약한다(별도 타이머 없음).
 import { KNOCK_B64 } from './knockSample.js';
 import { HANDLE_B64, SLAM_B64, LEAVE_B64 } from './doorSamples.js';
+import { SCREAM_B64 } from './screamSample.js';
 let A = null, out = null, fxOut = null, musicOut = null, rev = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false, fxVol = 1, musicVol = 1;
 // 음량(0~1)은 귀에 고르게 들리도록 제곱해서 게인에 쓴다. 음소거면 0
 const fxGain = () => muted ? 0 : fxVol * fxVol, musicGain = () => musicMuted ? 0 : musicVol * musicVol;
@@ -8,8 +9,8 @@ const busCache = {};
 const ok = () => !!A;
 
 // 녹음 효과음(mp3, base64 내장): 처음 오디오를 켤 때 한 번 디코드한다. 아직 준비 안 됐거나 실패하면 합성음이 대신 난다.
-const SAMPLE_SRC = { knock: KNOCK_B64, handle: HANDLE_B64, slam: SLAM_B64, leave: LEAVE_B64 };
-const SAMPLE_GAIN = { knock: 1.3, handle: 2.8, slam: 0.9, leave: 1.1 };   // 파일별 음량 배수(너무 크거나 작으면 이 값만 바꾼다)
+const SAMPLE_SRC = { knock: KNOCK_B64, handle: HANDLE_B64, slam: SLAM_B64, leave: LEAVE_B64, scream: SCREAM_B64 };
+const SAMPLE_GAIN = { knock: 1.3, handle: 2.8, slam: 0.9, leave: 1.1, scream: 1.6 };   // 파일별 음량 배수(너무 크거나 작으면 이 값만 바꾼다)
 const smp = {};
 let samplesTried = false;
 function loadSamples() {
@@ -381,10 +382,16 @@ export const listing = guard(() => {
 export const staticBurst = guard(() => { N(0, 0.02, 0.3, { type: 'highpass', f: 3000 }); N(0.02, 0.18, 0.12, { f: 6000, q: 0.5 }); O('sine', 1200, 0.2, 0.06, 0.05); });
 export const signalLost = guard(() => { N(0, 1.3, 0.16, { f: 3000, to: 600, q: 0.6 }); O('sine', 1000, 0, 0.9, 0.05, { to: 380 }); });
 export const scream = guard(() => {
-  stopHandle();   // 점프 스케어 + BAD 저음
+  stopHandle();   // 점프 스케어 + BAD 저음. 비명은 녹음 mp3(정면, 4초부터 서서히 줄임), 디코드 전이면 합성 비명
+  const sc = playSample('scream', null);
+  if (sc) {
+    const t = now(); sc.g.gain.setValueAtTime(SAMPLE_GAIN.scream, t + 3.8); sc.g.gain.linearRampToValueAtTime(0, t + 4.8); sc.s.stop(t + 4.9);
+    O('sine', 120, 0, 1.5, 0.65, { to: 30 }); wood(0, 1, 0.7);   // 첫 충격(쿵)
+  } else {
   O('sine', 120, 0, 1.5, 0.65, { to: 30 }); N(0, 1.6, 0.45, { f: 4000, q: 0.4 });
   voice(0, [['v', 1.3, 'a', 1], ['v', 0.3, 'a', 1.7]], { pitch: 240, vol: 0.55, growl: 8, shake: 0.15 });
   O('sawtooth', 900, 0, 1.4, 0.18, { to: 160 }); O('square', 1400, 0, 1.2, 0.1, { to: 220 }); wood(0, 1, 0.7); metal(0.02, 260, 0.4, 1.5);
+  }
   O('sine', 110, 1.7, 3, 0.55, { to: 25 }); metal(1.7, 73, 0.5, 4, { wet: 0.6 });
   O('sawtooth', 55, 2.0, 3, 0.08, { lp: 400, a: 0.8 }); O('sawtooth', 58.3, 2.0, 3, 0.08, { lp: 400, a: 0.8 });
 });
