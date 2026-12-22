@@ -14,6 +14,7 @@ const MON_Z = [0, -17, -10, -4.7];
 const FOG = 0.085, CCTV_FOG = 0.045;             // 안개 밀도. CCTV는 옅게 해 약 17m 떨어진 문 앞 실루엣이 보이게 한다(0.085면 87%, 0.045면 44% 가려짐)
 const CCTV_LAMP_Z = -8.5;                         // CCTV(IR) 조명 위치: 복도 끝(-17)보다 문 앞(-4.7) 쪽. 카메라에 가까운 복도 끝은 조명이 약해도 잘 보인다
 const V = (x, y, z) => new THREE.Vector3(x, y, z);               // 괴물 단계별 복도 위치 (1 복도 끝, 2 문 근처, 3 문 앞)
+const TIP_SPOT = { L: V(DOOR_X.L, 2.38, -3.95), R: V(DOOR_X.R, 2.38, -3.95), cctv: V(-1.62, 1.45, -3.4) }; // 첫 노크 아이콘 자리: 양쪽 문 바로 위(문틈의 얼굴을 가리지 않게), 작은 TV 위
 
 export function createOffice(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'low-power' });
@@ -757,6 +758,11 @@ export function createOffice(canvas) {
       ray.setFromCamera(ndc, camera);
       const hit = ray.intersectObjects([monitor, screen, locker, camMon, camScreen, doors.L.pivot, doors.R.pivot], true)[0];
       return hit ? hit.object.userData.tag || null : null;
+    },
+    // 물체가 화면 어디에 보이는지(0~1). 화면 밖이면 가장자리로 붙인다 (첫 노크 아이콘 위치, main.js placeTips)
+    spot(k) {
+      const p = TIP_SPOT[k].clone().project(camera), c = (v, m) => Math.min(1 - m, Math.max(m, v));
+      return [c((p.x + 1) / 2, 0.04), c((1 - p.y) / 2, 0.08)];
     },
     // 큰 CRT 화면: draw(g, w, h)가 축소판 거래 화면을 그린다(main.js drawMini)
     updateScreen(draw, color = '#00E676') {

@@ -29,8 +29,8 @@
       <div class="cell"><span class="lb">현금 <em>(마감 판정 기준)</em></span><b id="cash">-</b></div>
       <div class="cell goal"><span class="lb">목표 현금 2,000만 <em id="goal-left"></em></span><b id="goalv">0%</b><div class="gauge goalbar"><i id="goalbar"></i></div></div>
       <div class="cell acts">
-        <button id="btn-look" class="look" title="사무실을 둘러봅니다">주변 확인 <kbd>SPACE</kbd></button>
-        <button id="btn-cctv" class="cctvbtn" title="복도 CCTV">CCTV <kbd>C</kbd></button>
+        <button id="btn-look" class="look" title="사무실을 둘러봅니다. 문을 클릭하면 문구멍"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 C6 5.5 18 5.5 22 12 C18 18.5 6 18.5 2 12 Z"/><circle cx="12" cy="12" r="3.2"/></svg>주변 확인 <kbd>SPACE</kbd></button>
+        <button id="btn-cctv" class="cctvbtn" title="복도 CCTV"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5 L19 8.5 L17.5 14.5 L2.5 11 Z"/><path d="M8 12.5 L8 19 L3 19"/><path d="M19 9.5 L22 10.2"/></svg>CCTV <kbd>C</kbd></button>
         <button id="btn-hide" class="hide" title="사물함에 숨기 (문고리가 돌아갈 때!)">은신 <kbd>E</kbd></button>
       </div>
     </header>
@@ -85,6 +85,7 @@
     <div id="flash"></div>
     <div id="vignette"></div>
     <div id="h-hover" style="display:none"></div>
+    <div id="h-tips" class="hidden"><i data-spot="L"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 C6 5.5 18 5.5 22 12 C18 18.5 6 18.5 2 12 Z"/><circle cx="12" cy="12" r="3.2"/></svg></i><i data-spot="R"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12 C6 5.5 18 5.5 22 12 C18 18.5 6 18.5 2 12 Z"/><circle cx="12" cy="12" r="3.2"/></svg></i><i data-spot="cctv"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5 L19 8.5 L17.5 14.5 L2.5 11 Z"/><path d="M8 12.5 L8 19 L3 19"/><path d="M19 9.5 L22 10.2"/></svg></i></div>
     <div id="hud">
       <div class="hrow"><span id="h-clock">00:00</span><span id="h-assets"></span></div>
       <div id="h-stat"></div>

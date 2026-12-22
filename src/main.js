@@ -5,7 +5,7 @@ import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, se
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
 import * as sfx from './audio.js';
-import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as crtShake, titleMode, updateBarrelMap } from './crt.js';
+import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap } from './crt.js';
 
 const $ = (id) => document.getElementById(id);
 const fe = (n) => Math.round(n).toLocaleString('ko-KR');
@@ -24,6 +24,9 @@ let lastUi = 0, lastTick = -1, forceChart = true, lastFrame = performance.now(),
 let timers = { drum: 2, knock: 3, step: 2 };
 let cctvSide = 'L', cctvFrom = 'office', peepSide = null; // peepSide: 문구멍으로 보고 있는 문('L'|'R'|null, 사무실 화면 안의 상태)
 const playing = () => S.mode !== 'title' && !S.ending;
+const doorNear = () => S.mon.pos >= 3 || fakeActive(S); // 문 앞에 누군가 있다(진짜·가짜 노크 공통)
+// 문 앞에 누군가 있는 동안 거래 화면은 흔들지 않는다: 차트 테두리와 소리만 바뀌고 숫자·버튼은 제자리(클릭이 빗나가지 않게)
+const crtShake = (ms) => { if (S.mode === 'trade' && doorNear()) return; shakeScreen(ms); };
 
 // ── 로그 · 토스트
 // 오른쪽 아래 통합 피드: 뉴스·제보·체결·경고를 한 목록에 시간순(새 글이 위)으로. 줄마다 색 꼬리표, 위 버튼으로 종류만 거른다.
@@ -48,7 +51,7 @@ function markFeed(k, alert) { const fk = k === 'news' ? 'hint' : k; if (feedF ==
 const TOAST_SEC = 4; // 안내 줄은 이만큼 뒤에 저절로 지운다
 let toastTimer = 0;
 const toast = (t) => {
-  $('status').textContent = t; $('h-toast').textContent = t;
+  $('status').textContent = S.mode === 'trade' ? t : ''; $('h-toast').textContent = t; // 3D 화면의 안내가 거래 화면까지 따라오지 않게
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('status').textContent = ''; $('h-toast').textContent = ''; }, TOAST_SEC * 1000);
 };
 
@@ -140,12 +143,10 @@ function renderTrade(force) {
   $('timebar').style.width = (S.elapsedTime / CFG.GAME_SECONDS) * 100 + '%';
   $('clock-left').textContent = `· ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} 남음`;
   $('clock-left').classList.toggle('urgent', left < 60);
-  const liqRisk = nearestLiq(), wb = $('warnbar'), atDoor = (S.mon.pos >= 3 || fakeActive(S)) && (!S.hiding || S.mon.doomed); // 가짜 노크도 거래 화면에서는 진짜와 똑같이 보인다
-  wb.style.display = atDoor ? 'block' : 'none';
-  if (atDoor && S.mon.doomed) wb.textContent = '☠ 전 재산을 잃었습니다 — 퉁퉁퉁사후르가 문을 부수고 있습니다!';
-  else if (!atDoor && liqRisk) { wb.style.display = 'block'; wb.textContent = `⚠ 청산 임박: ${liqRisk.sym} — 청산가까지 ${(liqRisk.d * 100).toFixed(1)}% (현재가 ${fe(m.prices[liqRisk.sym])} / 청산가 ${fe(liqPrice(m, liqRisk.sym))})`; }
-  else if (atDoor && S.mon.burstAt) wb.textContent = '☠ 철문이 열렸다!';
-  else if (atDoor) wb.textContent = '⚠ 누군가 문을 두드린다 — 지금 숨으면 들킨다. 노크가 멈추고 문고리가 덜컥거리면 숨어라'; // 숨을 순간은 소리(문고리)와 화면으로만, 글로는 알려 주지 않는다
+  const liqRisk = nearestLiq(), wb = $('warnbar'); // 경고 막대는 파산·청산(돈)만. 노크는 차트 테두리(body.door-near)와 소리로 알린다
+  wb.style.display = S.mon.doomed || liqRisk ? 'block' : 'none';
+  if (S.mon.doomed) wb.textContent = '☠ 전 재산을 잃었습니다 — 퉁퉁퉁사후르가 문을 부수고 있습니다!';
+  else if (liqRisk) wb.textContent = `⚠ 청산 임박: ${liqRisk.sym} — 청산가까지 ${(liqRisk.d * 100).toFixed(1)}% (현재가 ${fe(m.prices[liqRisk.sym])} / 청산가 ${fe(liqPrice(m, liqRisk.sym))})`;
   const cd = hideCooldownLeft(S);
   $('btn-hide').innerHTML = cd > 0 ? `은신 대기 ${Math.ceil(cd)}s` : '은신 <kbd>E</kbd>';
   $('btn-hide').disabled = cd > 0;
@@ -611,12 +612,21 @@ function addMark(it) {
   mk.push({ sym, seq: (S.market.seq && S.market.seq[sym]) || 0, k: it.tag === 'hint' ? 'hint' : 'news', up: it.tag === 'hint' ? it.dir > 0 : it.shock[1] > 0 });
   if (mk.length > 60) mk.shift();
 }
-// 처음 플레이: 첫 노크(진짜·가짜)에 한 번만 문구멍을 알려 준다. 숨을 순간은 알려 주지 않는다
+// 처음 플레이: 첫 노크(진짜·가짜) 동안 한 번만 문구멍·CCTV 아이콘을 밝힌다(body.knock-tip). 문 앞이 비면 꺼지고 다시 켜지지 않는다.
+// 양쪽 문을 똑같이 밝혀 방향·진짜 여부·숨을 순간은 알려 주지 않는다. 저장값 '2' = 아이콘까지 봤음('1'은 글 안내만 있던 때)
 const TIP_KEY = 'blackmarket-v2-tips';
+let knockTip = false;
 function firstKnockTip() {
-  try { if (localStorage.getItem(TIP_KEY)) return; localStorage.setItem(TIP_KEY, '1'); } catch { return; }
-  log('info', '[처음 듣는 노크] 사무실 화면(SPACE)에서 문을 클릭하면 문구멍으로 복도를 볼 수 있다. 정말 그것이 왔는지, 문고리가 언제 도는지는 거기서 보인다.');
-  toast('처음 듣는 노크: 사무실 화면에서 문을 클릭하면 문구멍으로 볼 수 있다');
+  try { if (localStorage.getItem(TIP_KEY) === '2') return; localStorage.setItem(TIP_KEY, '2'); } catch { return; }
+  knockTip = true;
+  log('info', '[처음 듣는 노크] 밝아진 아이콘을 봐라. 사무실 화면(SPACE)에서 문을 클릭하면 문구멍, C는 CCTV. 문고리 소리와 문틈의 얼굴은 두드리는 그 문에서 나온다.');
+  if (S.mode !== 'trade') toast('처음 듣는 노크: 밝아진 문을 클릭하면 문구멍, 작은 모니터는 CCTV');
+}
+// 사무실 화면: 밝힌 아이콘을 양쪽 문과 작은 TV 위에 맞춘다
+function placeTips() {
+  const on = knockTip && S.mode === 'office' && !peepSide;
+  $('h-tips').classList.toggle('hidden', !on);
+  if (on) for (const el of $('h-tips').children) { const [x, y] = office.spot(el.dataset.spot); el.style.left = x * 100 + '%'; el.style.top = y * 100 + '%'; }
 }
 function handle(events) {
   const stole = events.some((e) => e.type === 'steal');   // 은신 성공 → 강탈 → 떠남은 한 줄로 합친다
@@ -691,7 +701,9 @@ function frame(now) {
     handle(advance(S, d)); if (!S.ending) { ambience(d); checkLiq(); }
     if (now - lastSave > 5000) { lastSave = now; saveGame(); }
   }
-  crtRisk(playing() ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && (S.mon.inside || S.mon.hunting || S.mon.lockerBurst) ? 22 : peepSide ? [0, 0, 8, 28][S.mon.pos] : S.mode === 'cctv' ? [0, 0, 15, 30][fakeActive(S) ? 3 : S.mon.pos] : [0, 0, 15, 90][fakeActive(S) ? 3 : S.mon.pos])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게. CCTV는 문 앞(가짜 노크 포함)에서도 노이즈를 덜 얹어 실루엣이 보이게 한다 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가
+  const near = playing() && doorNear(); if (!near) knockTip = false;
+  document.body.classList.toggle('door-near', near); document.body.classList.toggle('knock-tip', knockTip); placeTips();
+  crtRisk(playing() && S.mode !== 'trade' ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && (S.mon.inside || S.mon.hunting || S.mon.lockerBurst) ? 22 : peepSide ? [0, 0, 8, 28][S.mon.pos] : S.mode === 'cctv' ? [0, 0, 15, 30][fakeActive(S) ? 3 : S.mon.pos] : [0, 0, 15, 90][fakeActive(S) ? 3 : S.mon.pos])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게. CCTV는 문 앞(가짜 노크 포함)에서도 노이즈를 덜 얹어 실루엣이 보이게 한다 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가. 거래 화면은 노이즈·떨림 없이 차트 테두리만
   const m = S.mode, ni = (m === 'title' ? 1 : S.stage || 1) - 1;
   office.setNight(CFG.STAGE.FLICKER[ni], CFG.STAGE.DIM[ni]);   // 단계가 오를수록 형광등이 잦게 꺼지고 조금 어둡다
   if (m === 'title') {
