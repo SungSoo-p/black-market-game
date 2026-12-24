@@ -205,6 +205,13 @@
 </div>
 
 <script type="module" src="/src/main.js"></script>
+<style>
+#mango-badge{display:none;position:fixed;right:6vw;bottom:7vh;z-index:90}
+body:not(.off):not(.on):has(#title:not(.hidden) #menu:not(.hidden)) #mango-badge{display:block}
+@media (max-width:760px),(max-height:480px){#mango-badge{right:4vw;bottom:3vh;transform:scale(.7);transform-origin:right bottom}}
+@media (max-width:760px) and (min-height:481px){#mango-badge{bottom:calc(12vh + 72px)}}
+</style>
+<div id="mango-badge">
 <a href="https://www.mangomarket.ai.kr/service/black-market?ref=black-market&utm_source=badge&ref_user=USGHNqOVQbSRKdslk3SXHpiJGxA3&src=badge" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:12px;padding:12px 16px;border-radius:14px;background:linear-gradient(135deg,#0B1120,#111C33);border:1px solid rgba(255,255,255,.14);box-shadow:0 14px 30px rgba(11,17,32,.35);text-decoration:none;font-family:Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Segoe UI',sans-serif">
   <img src="https://www.mangomarket.ai.kr/assets/img/bm/logo-mark-320.png?v=88" alt="" width="34" height="34" style="display:block;border-radius:10px">
   <span style="display:flex;flex-direction:column;line-height:1.25">
@@ -213,5 +220,6 @@
   </span>
   <span style="margin-left:2px;padding-left:12px;border-left:1px solid rgba(255,255,255,.16);font-size:11.5px;font-weight:700;color:#A9B8CE;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">BLACK MARKET: 괴물의 비밀</span>
 </a>
+</div>
 </body>
 </html>
