@@ -5,6 +5,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { makeTextures, radial, beam } from './textures.js';
 import { Merger, M, boxGeo, tint } from './mesh-util.js';
 import { createMonster } from './monster.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { TRACES } from './config.js';
 
 const CAM_HOME = new THREE.Vector3(0, 1.4, 1.4);
 const LOCKER_X = 1.2;
@@ -122,22 +124,28 @@ export function createOffice(canvas) {
   st.add(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 8, 1, true), paperM, M(0.05, 0.835, -3.55)); // 머그컵
   for (const [x, z, r] of [[0.0, -3.15, 0.3], [-0.3, -3.6, -0.2], [0.12, -3.25, 0.9]]) st.add(new THREE.PlaneGeometry(0.21, 0.297), paperM, M(x, 0.787 + r * 0.001, z, -Math.PI / 2, 0, r));
   for (const [x, z, r] of [[-1.3, -2.4, 0.5], [0.4, -2.0, 2.1], [-2.6, -3.2, 1.2], [2.2, -2.7, 0.3], [-0.1, -1.2, 2.8]]) st.add(new THREE.PlaneGeometry(0.21, 0.297), paperM, M(x, 0.004, z, -Math.PI / 2, 0, r));
-  // 사무용 의자 (책상 쪽을 향함)
+  // 사무용 의자 (책상 쪽을 향함). 괴물이 뒤지고 나가면 자리가 바뀌므로 따로 둔다: 재질 하나(정점 색)로 묶어 Draw Call 1
   const chX = -1.55, chZ = -2.3;
-  rbox(0.5, 0.09, 0.48, 0.04, chX, 0.49, chZ, fabricM);                                   // 방석 (두툼하고 둥근 모서리)
-  rbox(0.46, 0.6, 0.08, 0.04, chX, 0.9, chZ + 0.25, fabricM, -0.12);                      // 등받이
-  box(0.06, 0.36, 0.02, chX, 0.6, chZ + 0.3, metalM, 0.5, -0.12);                          // 등받이 지지대
-  box(0.22, 0.05, 0.22, chX, 0.42, chZ, metalM, 0.5);                                      // 틸트 장치
-  st.add(new THREE.CylinderGeometry(0.022, 0.022, 0.3, 8), metalM, M(chX, 0.27, chZ));      // 가스 실린더
-  st.add(new THREE.CylinderGeometry(0.034, 0.04, 0.16, 8), plasticM, M(chX, 0.15, chZ));    // 실린더 덮개
-  for (const s of [-1, 1]) {                                                               // 팔걸이: 기둥 + 패드
-    box(0.03, 0.2, 0.05, chX + s * 0.27, 0.58, chZ + 0.03, plasticM, 0);
-    box(0.06, 0.03, 0.27, chX + s * 0.27, 0.69, chZ + 0.0, plasticM, 0);
-  }
-  for (let i = 0; i < 5; i++) {                                                            // 다섯 발 받침 + 바퀴
-    const a = (i / 5) * Math.PI * 2, ex = chX + Math.cos(a) * 0.3, ez = chZ + Math.sin(a) * 0.3;
-    box(0.3, 0.035, 0.045, chX + Math.cos(a) * 0.15, 0.075, chZ + Math.sin(a) * 0.15, plasticM, 0, 0, -a, Math.sin(a) * 0.08);
-    st.add(new THREE.CylinderGeometry(0.026, 0.026, 0.024, 6), plasticM, M(ex, 0.026, ez, 0, -a, Math.PI / 2));
+  const chair = new THREE.Group(); chair.position.set(chX, 0, chZ); scene.add(chair);
+  {
+    const cm = new Merger(), cM = std({ vertexColors: true, roughness: 0.8, metalness: 0.15, bumpMap: T.concrete.bump, bumpScale: 0.4 });
+    const FAB = 0x14181b, MET = 0x4a5052, PLA = 0x17191b;
+    const cb = (w, h, d, x, y, z, c, rx = 0, ry = 0, rz = 0) => cm.add(tint(boxGeo(w, h, d, 0), c), cM, M(x, y, z, rx, ry, rz));
+    const cy = (r0, r1, h, seg, x, y, z, c, rx = 0, ry = 0, rz = 0) => cm.add(tint(new THREE.CylinderGeometry(r0, r1, h, seg), c), cM, M(x, y, z, rx, ry, rz));
+    const cr = (w, h, d, r, x, y, z, rx = 0) => { const g = new RoundedBoxGeometry(w, h, d, 1, r); cm.add(tint(g.index ? g.toNonIndexed() : g, FAB), cM, M(x, y, z, rx)); };
+    cr(0.5, 0.09, 0.48, 0.04, 0, 0.49, 0);                          // 방석 (두툼하고 둥근 모서리)
+    cr(0.46, 0.6, 0.08, 0.04, 0, 0.9, 0.25, -0.12);                 // 등받이
+    cb(0.06, 0.36, 0.02, 0, 0.6, 0.3, MET, -0.12);                  // 등받이 지지대
+    cb(0.22, 0.05, 0.22, 0, 0.42, 0, MET);                          // 틸트 장치
+    cy(0.022, 0.022, 0.3, 8, 0, 0.27, 0, MET);                      // 가스 실린더
+    cy(0.034, 0.04, 0.16, 8, 0, 0.15, 0, PLA);                      // 실린더 덮개
+    for (const s of [-1, 1]) { cb(0.03, 0.2, 0.05, s * 0.27, 0.58, 0.03, PLA); cb(0.06, 0.03, 0.27, s * 0.27, 0.69, 0, PLA); } // 팔걸이: 기둥 + 패드
+    for (let i = 0; i < 5; i++) {                                    // 다섯 발 받침 + 바퀴
+      const a = (i / 5) * Math.PI * 2;
+      cb(0.3, 0.035, 0.045, Math.cos(a) * 0.15, 0.075, Math.sin(a) * 0.15, PLA, 0, -a, Math.sin(a) * 0.08);
+      cy(0.026, 0.026, 0.024, 6, Math.cos(a) * 0.3, 0.026, Math.sin(a) * 0.3, PLA, 0, -a, Math.PI / 2);
+    }
+    cm.build(chair);
   }
   // 벽시계: 검은 플라스틱 케이스 + 누렇게 바랜 문자판(절차적 텍스처) + 볼록 유리 + 움직이는 바늘 3개 (setClock으로 시각을 맞춘다)
   const CK = [-0.7, 2.35];
@@ -246,7 +254,7 @@ export function createOffice(canvas) {
 
   // ── 가짜 바닥 그림자 (실시간 그림자 대신 반투명 원판)
   const shadowM = new THREE.MeshBasicMaterial({ map: radial('rgba(0,0,0,0.8)', 'rgba(0,0,0,0)'), ...add(false) });
-  for (const [x, z, w, d] of [[-0.9, -3.4, 2.8, 1.4], [chX, chZ, 0.9, 0.9], [LOCKER_X, -3.7, 1.2, 0.9], [2.05, -3.68, 0.9, 0.9], [-3.85, -0.8, 0.5, 1.6]]) st.add(new THREE.PlaneGeometry(w, d), shadowM, M(x, 0.006, z, -Math.PI / 2));
+  for (const [x, z, w, d] of [[-0.9, -3.4, 2.8, 1.4], [LOCKER_X, -3.7, 1.2, 0.9], [2.05, -3.68, 0.9, 0.9], [-3.85, -0.8, 0.5, 1.6]]) st.add(new THREE.PlaneGeometry(w, d), shadowM, M(x, 0.006, z, -Math.PI / 2));
   // 천장 격자 틀(T-bar)은 눈에 거슬려 뺐다(2026-12-16, 사용자 요청). 천장은 석고 흡음 텍스처만 쓴다.
   // 가짜 앰비언트 오클루전: 벽과 바닥·천장이 만나는 곳, 방 모서리를 어둡게 (어두운 쪽 = 판의 +y)
   const aoCv = document.createElement('canvas'); aoCv.width = 4; aoCv.height = 64;
@@ -445,6 +453,101 @@ export function createOffice(canvas) {
     li.build(lockerIn);
   }
 
+  // ── 전임자의 흔적(달력·사원증·벽의 금)과 괴물이 뒤지고 간 자국(발자국·흩어진 서류·열린 서랍·긁힌 사물함)
+  // 그림은 모두 캔버스 한 장(atlas)에 그리고 메시 하나로 합친다: Draw Call 1. 바뀔 때만 다시 만든다.
+  const atCv = document.createElement('canvas'); atCv.width = atCv.height = 1024;
+  const atTex = new THREE.CanvasTexture(atCv); atTex.colorSpace = THREE.SRGBColorSpace; atTex.anisotropy = 4;
+  const decorM = std({ map: atTex, transparent: true, alphaTest: 0.03, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const AT = { cal: [0, 0, 384, 512], badge: [384, 0, 256, 352], tally: [640, 0, 384, 352], foot: [0, 512, 128, 256], paper: [128, 512, 182, 256], metal: [320, 512, 60, 60], dark: [384, 512, 60, 60], claw: [448, 512, 256, 384], shade: [704, 512, 256, 256] }; // [x, y, 폭, 높이]
+  const scratchLine = (g, x0, y0, x1, y1, w, col) => { // 손톱으로 긁은 선: 가늘게 여러 번, 끝이 흐려진다
+    for (let k = 0; k < 3; k++) { g.strokeStyle = col; g.globalAlpha = 0.35 + Math.random() * 0.5; g.lineWidth = w * (0.4 + Math.random() * 0.7); g.beginPath(); g.moveTo(x0 + (Math.random() - 0.5) * w * 1.6, y0 + (Math.random() - 0.5) * 8); g.quadraticCurveTo((x0 + x1) / 2 + (Math.random() - 0.5) * 5, (y0 + y1) / 2, x1 + (Math.random() - 0.5) * w * 1.6, y1 + (Math.random() - 0.5) * 12); g.stroke(); }
+    g.globalAlpha = 1;
+  };
+  function drawAtlas(night) {
+    const g = atCv.getContext('2d'); g.clearRect(0, 0, 1024, 1024); g.lineCap = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    // 달력: 지나간 밤은 붉은 가위표, 오늘은 동그라미, 6일부터는 까맣게 칠해져 있다
+    g.fillStyle = '#b9b097'; g.fillRect(8, 8, 368, 496); g.fillStyle = '#5a1512'; g.fillRect(8, 8, 368, 92);
+    g.fillStyle = '#d8cfb6'; g.font = 'bold 50px Georgia, serif'; g.fillText('야간 근무', 192, 56);
+    for (let d = 1; d <= 30; d++) {
+      const c = (d - 1) % 5, r = Math.floor((d - 1) / 5), x = 14 + c * 72, y = 108 + r * 65;
+      if (d > 5) { g.fillStyle = '#0d0b0a'; g.fillRect(x - 3 + Math.random() * 4, y - 3 + Math.random() * 4, 73, 66); continue; }
+      g.strokeStyle = '#6b624e'; g.lineWidth = 2; g.strokeRect(x, y, 68, 60); g.fillStyle = '#211c15'; g.font = 'bold 34px Georgia, serif'; g.fillText(d, x + 34, y + 32);
+      if (d < night) { scratchLine(g, x + 6, y + 5, x + 62, y + 56, 8, '#8f1410'); scratchLine(g, x + 62, y + 5, x + 6, y + 56, 8, '#8f1410'); }
+      if (d === night) { g.strokeStyle = '#a3130d'; g.lineWidth = 7; g.beginPath(); g.ellipse(x + 34, y + 31, 35, 31, 0.15, 0.3, 6.9); g.stroke(); }
+    }
+    // 사원증: 얼굴이 긁혀 나갔다
+    g.fillStyle = '#c4bda9'; g.fillRect(392, 8, 240, 336); g.fillStyle = '#1f3a3a'; g.fillRect(392, 8, 240, 52); g.fillStyle = '#d5dcd2'; g.font = 'bold 28px sans-serif'; g.fillText('BLACK MARKET', 512, 35, 220);
+    g.fillStyle = '#6f746c'; g.fillRect(432, 76, 160, 180); g.fillStyle = '#23211f'; g.beginPath(); g.ellipse(512, 262, 72, 54, 0, Math.PI, 0); g.fill(); g.fillStyle = '#a58f79'; g.beginPath(); g.ellipse(512, 156, 42, 54, 0, 0, 7); g.fill();
+    for (let i = 0; i < 26; i++) { const a = -0.6 + Math.random() * 0.5, r = 36 + Math.random() * 34, x = 512 + (Math.random() - 0.5) * 26, y = 156 + (Math.random() - 0.5) * 62; scratchLine(g, x - Math.cos(a) * r, y - Math.sin(a) * r, x + Math.cos(a) * r, y + Math.sin(a) * r, 6, i % 4 ? '#e2dccb' : '#17120f'); }
+    g.fillStyle = '#1c1a17'; g.font = 'bold 40px monospace'; g.fillText(night >= 5 ? 'No. 48' : 'No. 47', 512, 306);
+    // 벽의 금: 다섯 개씩 묶어 마흔일곱
+    for (let i = 0; i < 47; i++) {
+      const b = Math.floor(i / 5), k = i % 5, x = 662 + (b % 4) * 88, y = 22 + Math.floor(b / 4) * 112;
+      if (k < 4) scratchLine(g, x + k * 15, y, x + k * 15 + 3, y + 78, 5, '#d8cbb0'); else scratchLine(g, x - 9, y + 66, x + 58, y + 14, 5, '#d8cbb0');
+    }
+    // 발자국: 재가 묻은 나무 발(어두운 마루에서도 보이게 희끄무레한 재 색)
+    g.fillStyle = 'rgba(150,146,132,0.8)'; g.beginPath(); g.ellipse(64, 690, 30, 52, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(64, 610, 42, 44, 0, 0, 7); g.fill();
+    for (const [x, y, a] of [[30, 566, -0.35], [64, 552, 0], [98, 566, 0.35]]) { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.ellipse(0, 0, 10, 26, 0, 0, 7); g.fill(); g.restore(); }
+    for (let i = 0; i < 90; i++) { g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 0.5; g.fillRect(Math.random() * 128, 520 + Math.random() * 240, 2 + Math.random() * 8, 1.5); } g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+    // 서류
+    g.fillStyle = '#b3ac98'; g.fillRect(130, 514, 178, 252); g.fillStyle = '#6a6456'; for (let i = 0; i < 13; i++) g.fillRect(146, 556 + i * 14, 60 + ((i * 37) % 86), 4); g.fillStyle = '#7c1512'; g.font = 'bold 26px sans-serif'; g.fillText('편입', 262, 740);
+    g.fillStyle = '#4b5052'; g.fillRect(318, 510, 64, 64); g.fillStyle = '#0a0b0b'; g.fillRect(382, 510, 64, 64);
+    // 사물함 철문을 긁어내린 자국 네 줄
+    for (let i = 0; i < 4; i++) { scratchLine(g, 480 + i * 52, 540 + i * 10, 496 + i * 48, 850 - i * 26, 11, '#c9cdc8'); scratchLine(g, 484 + i * 52, 545 + i * 10, 499 + i * 48, 842 - i * 26, 5, '#0b0b0b'); }
+    const sh = g.createRadialGradient(832, 640, 4, 832, 640, 124); sh.addColorStop(0, 'rgba(0,0,0,0.75)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh; g.fillRect(704, 512, 256, 256);
+    atTex.needsUpdate = true;
+  }
+  const toAtlas = (geo, k) => { const [x, y, w, h] = AT[k], uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + uv.getX(i) * w) / 1024, 1 - (y + (1 - uv.getY(i)) * h) / 1024); return geo; };
+  const flat = (k, w, h, x, y, z, rx = 0, ry = 0, rz = 0) => toAtlas(new THREE.PlaneGeometry(w, h), k).applyMatrix4(M(x, y, z, rx, ry, rz));
+  const solid = (k, w, h, d, x, y, z) => toAtlas(boxGeo(w, h, d, 0), k).applyMatrix4(M(x, y, z));
+  const onFloor = (k, w, h, x, z, a, i = 0) => flat(k, w, h, x, 0.006 + i * 0.0004, z, -Math.PI / 2, 0, a);
+  const NOTE_AT = { cal: [0.36, 1.78, 0.42, 0.56], badge: [-1.98, 1.86, 0.3, 0.41], tally: [2.02, 1.93, 0.66, 0.6] };   // 벽에 붙은 것: [x, y, 폭, 높이]
+  const notePick = Object.entries(NOTE_AT).map(([k, [x, y, w, h]]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ visible: false })); m.position.set(x, y, -3.96); m.userData.tag = 'note-' + k; scene.add(m); return m; });
+  const decorMesh = new THREE.Mesh(new THREE.BufferGeometry(), decorM); scene.add(decorMesh);
+  // 의자 자리: 처음 → 사물함 쪽으로 돌아앉음 → 사물함 바로 앞에서 마주 봄 [x, z, 회전]
+  const CHAIR_AT = [[chX, chZ, 0], [0.42, -2.25, -0.6], [1.16, -2.5, 0.06]];
+  const PAPERS = [[0.9, -2.2, 0.4], [-0.5, -2.1, 1.9], [1.7, -1.8, 2.6], [0.2, -1.5, 0.9], [-1.4, -1.7, 2.2], [1.2, -1.2, 1.3], [-0.9, -0.9, 0.2], [2.4, -1.9, 1.7], [0.6, -0.8, 2.9]];
+  let messKey = null;
+  // mess: 그 밤에 들어와 뒤지고 나간 문을 차례로 적은 글자열('LRL'). 많을수록 사무실이 어질러진다
+  function setMess(mess = '') {
+    if (mess === messKey) return; messKey = mess;
+    const n = mess.length, parts = [], [x, z, a] = CHAIR_AT[Math.min(n, CHAIR_AT.length - 1)];
+    chair.position.set(x, 0, z); chair.rotation.y = a;
+    parts.push(onFloor('shade', 0.9, 0.9, x, z, 0));
+    for (const [k, [nx, ny, w, h]] of Object.entries(NOTE_AT)) parts.push(flat(k, w, h, nx, ny, -3.985, 0, 0, k === 'cal' ? 0.02 : k === 'badge' ? -0.05 : 0));
+    for (const side of new Set(mess)) { // 문에서 사물함 앞까지 걸어온 발자국, 그리고 사물함 앞에 나란히 멈춰 선 두 발
+      const x0 = DOOR_X[side] * 0.96, z0 = -3.55, x1 = LOCKER_X + Math.sign(DOOR_X[side]) * 0.45, z1 = -2.45, len = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / len, dz = (z1 - z0) / len, N = Math.floor(len / 0.34);
+      for (let i = 0; i <= N; i++) { const s = i % 2 ? 1 : -1, k = i / N; parts.push(onFloor('foot', 0.13, 0.27, x0 + (x1 - x0) * k - dz * 0.1 * s, z0 + (z1 - z0) * k + dx * 0.1 * s, Math.atan2(-dx, -dz), 1)); }
+    }
+    if (n) for (const s of [-1, 1]) parts.push(onFloor('foot', 0.14, 0.29, LOCKER_X + s * 0.12, -3.02, s * -0.08, 2));
+    PAPERS.slice(0, n * 3).forEach(([px, pz, r], i) => parts.push(onFloor('paper', 0.21, 0.297, px, pz, r, 3 + i)));
+    if (n >= 2) { // 캐비닛 맨 위 서랍이 열려 있다
+      const y = 1.08, zf = -3.36, D = 0.3;
+      parts.push(solid('metal', 0.45, 0.39, 0.018, 2.05, y, zf + D), solid('metal', 0.012, 0.3, D, 1.84, y - 0.03, zf + D / 2), solid('metal', 0.012, 0.3, D, 2.26, y - 0.03, zf + D / 2), solid('dark', 0.41, 0.02, D, 2.05, y - 0.1, zf + D / 2));
+      parts.push(flat('paper', 0.21, 0.297, 1.98, y + 0.12, zf + D * 0.55, -0.35, 0.2, 0.15), flat('paper', 0.21, 0.297, 2.13, y + 0.1, zf + D * 0.35, -0.2, -0.1, -0.2));
+    }
+    if (n >= 3) parts.push(flat('claw', 0.42, 0.63, LOCKER_X - 0.12, 0.9, -3.436, 0, 0, 0.06)); // 사물함 철문의 긁힌 자국(눈높이 틈은 비워 둔다)
+    decorMesh.geometry.dispose(); decorMesh.geometry = mergeGeometries(parts);
+  }
+  // 사물함 안쪽에 손톱으로 새긴 글씨와 밤을 센 금 (은신 화면에서만 보인다)
+  const inCv = document.createElement('canvas'); inCv.width = 512; inCv.height = 128;
+  const inTex = new THREE.CanvasTexture(inCv); inTex.colorSpace = THREE.SRGBColorSpace;
+  const inMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.128, 0.032), new THREE.MeshBasicMaterial({ map: inTex, color: 0x77807a, ...add(false) }));
+  inMesh.position.set(LOCKER_X, 1.5715, -3.4585); inMesh.rotation.y = Math.PI; lockerIn.add(inMesh);
+  function setTraces(night = 1) {
+    drawAtlas(night);
+    const g = inCv.getContext('2d'); g.clearRect(0, 0, 512, 128); g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineCap = 'round';
+    g.font = "400 60px 'Malgun Gothic', sans-serif"; const s = TRACES.scratch[night - 1] || '', w = g.measureText(s).width, bar = night * 17 + 22, x0 = (512 - w - bar) / 2;
+    for (let i = 0; i < Math.min(night, 4); i++) scratchLine(g, x0 + i * 17, 34, x0 + i * 17 + 3, 98, 6, '#fff');
+    if (night > 4) scratchLine(g, x0 - 9, 88, x0 + 40, 58, 6, '#fff');   // 다섯 번째 금은 긋다가 끊겼다
+    [...s].reduce((x, ch) => { g.save(); g.translate(x, 66 + (Math.random() - 0.5) * 9); g.rotate((Math.random() - 0.5) * 0.16); g.strokeStyle = '#fff'; g.lineJoin = 'round';
+      for (let k = 0; k < 4; k++) { g.globalAlpha = 0.3 + Math.random() * 0.35; g.lineWidth = 0.8 + Math.random() * 1.6; g.save(); g.rotate((Math.random() - 0.5) * 0.09); g.scale(1, 0.94 + Math.random() * 0.14); g.strokeText(ch, (Math.random() - 0.5) * 5, (Math.random() - 0.5) * 5); g.restore(); }   // 같은 획을 여러 번 덧긁은 자국
+      g.restore(); return x + g.measureText(ch).width; }, x0 + bar);
+    g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 150; i++) { g.globalAlpha = 0.75; g.fillRect(Math.random() * 512, Math.random() * 128, 4 + Math.random() * 22, 1.6); } g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;  // 긁힌 결
+    inTex.needsUpdate = true;
+  }
+  setTraces(1); setMess('');
+
   // ── 조명 (그림자 없음): 하늘/바닥 반사광 + 형광등 1 + 복도/문 앞 1
   const ambient = new THREE.HemisphereLight(0x6d8490, 0x0c0907, 0.2); scene.add(ambient);
   const lamp = new THREE.PointLight(0xd6efe4, 17, 12, 1.6); lamp.position.set(0, 2.75, -1); scene.add(lamp);
@@ -458,20 +561,21 @@ export function createOffice(canvas) {
   //  · 복도 전용(콘크리트·타일·복도 형광관·복도 빛 번짐): 사무실에서 두 문이 닫혀 있으면 벽에 가려 안 보인다
   //  · 사무실 전용(TV·시계·사물함·형광등 빛·먼지·비상구 표지): CCTV·문구멍·작은 TV 화면(복도)에서는 안 보인다
   const hallOnly = [...staticMeshes.filter((m) => m.material === concM || m.material === tileM || m.material === corrTubeM), ...hallFx.L, ...hallFx.R];
-  const roomOnly = [clockFace, clockGlass, lampGlow, lampCone, ...tvMeshes, screen, screenGlow, camScreen, camLabel, locker, lockerFront, dust, ...exitMeshes];
+  const roomOnly = [clockFace, clockGlass, lampGlow, lampCone, ...tvMeshes, screen, screenGlow, camScreen, camLabel, locker, lockerFront, dust, chair, decorMesh, ...exitMeshes];
   const hideWhile = (objs, fn) => { const v = objs.map((o) => o.visible); for (const o of objs) o.visible = false; fn(); objs.forEach((o, i) => { o.visible = v[i]; }); };
 
   // ── 상태
   let titleView = false, stage = 0, hiding = false, jumping = false, jumpT = 0, t = 0;
-  let fakeSide = null, peep = null, peepDark = false, cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0, huntT0 = 0, insideT0 = 0, jumpLocker = false; // cctv: null | 'L' | 'R'
+  let fakeSide = null, peep = null, peepDark = false, cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0, huntT0 = 0, insideT0 = 0, jumpLocker = false, gaze = false; // gaze: 지나가다 사물함 틈을 들여다본다 // cctv: null | 'L' | 'R'
   let yaw = 0, pitch = 0, tyaw = 0, tpitch = 0;
   let fpsCap = 60, lastRender = 0;
   const monsterPos = new THREE.Vector3();
 
   // CCTV에 비치는 문 앞 괴물: 카메라를 올려다본다. 문고리가 돌 때도 자세가 같아 숨을 순간은 알려 주지 않는다
   const cctvPose = (pos) => { if (monPos > 0 && (monPhase === 'wait' || monPhase === 'rattle')) { pos.z = CCTV_Z[monPos]; head.rotation.x = monPos >= 3 ? -0.3 : 0; } };
+  const GAZE_AT = 1.55, GAZE_END = 2.75; let gazing = false;   // 들어온 뒤 눈을 대는 시각·떼는 시각(초). 은신이 끝나기 전(1단계 최소 3.1초)에 보이게
   function placeMonster() {
-    let show = false;
+    let show = false; gazing = false;
     const sx = DOOR_X[monSide] || 0;
     head.rotation.x = 0; head.rotation.y = 0; // 걷거나 고개를 돌릴 때만 아래에서 다시 정한다
     let swing = 0.07, swingPh = t * 1.3;   // 팔 흔들기: 서 있을 때는 축 늘어져 미세하게 흔들린다(진폭 rad, 위상)
@@ -491,7 +595,15 @@ export function createOffice(canvas) {
         const u = t - insideT0, side = Math.sign(sx) || 1, dir = -side;       // dir: 걸어가는 방향(문 반대쪽)
         const ax = LOCKER_X + side * 1.05, bx = LOCKER_X - side * 1.15, z = -2.3, IN = 0.5, PASS = 1.6;
         let walk = 0;
-        if (u < IN) { const e = u / IN; monsterPos.set(THREE.MathUtils.lerp(sx * 0.8, ax, e), 0, THREE.MathUtils.lerp(-3.2, z, e)); monster.rotation.y = Math.PI / 2 * dir + side * 0.5 * (1 - e); walk = 1; }
+        if (gaze && u >= IN) { // 들여다보기: 사물함 앞까지 와서 몸을 돌리고 → 허리를 숙여 틈에 눈을 댄 채 멈춘다 → 다시 일어나 반대편으로 간다
+          const sm = (v) => { v = Math.min(1, Math.max(0, v)); return v * v * (3 - 2 * v); };
+          const come = sm((u - IN) / 0.7), turn = sm((u - 0.9) / 0.4), lean = sm((u - GAZE_AT + 0.45) / 0.45), up = sm((u - GAZE_END) / 0.4), off = sm((u - GAZE_END - 0.35) / 0.9), k = lean * (1 - up);
+          monsterPos.set(off > 0 ? THREE.MathUtils.lerp(LOCKER_X, bx, off) : THREE.MathUtils.lerp(ax, LOCKER_X, come), -0.33 * k, THREE.MathUtils.lerp(THREE.MathUtils.lerp(z, -2.6, come), -2.84, k));
+          monster.rotation.y = Math.PI / 2 * dir * (1 + turn * (1 - sm((u - GAZE_END - 0.2) / 0.4)));
+          head.rotation.x = 0.2 * k; swing = 0.03;
+          if (come < 1 || off > 0 && off < 1) { monsterPos.y += Math.abs(Math.sin(u * 7.5)) * 0.03; swing = 0.4; swingPh = u * 7.5; }
+        }
+        else if (u < IN) { const e = u / IN; monsterPos.set(THREE.MathUtils.lerp(sx * 0.8, ax, e), 0, THREE.MathUtils.lerp(-3.2, z, e)); monster.rotation.y = Math.PI / 2 * dir + side * 0.5 * (1 - e); walk = 1; }
         else if (u < IN + PASS) {
           const k = (u - IN) / PASS;
           monsterPos.set(THREE.MathUtils.lerp(ax, bx, k), 0, z + Math.sin(k * Math.PI) * 0.12);
@@ -504,6 +616,7 @@ export function createOffice(canvas) {
         }
         if (walk) { const ph = u * 7.5; monsterPos.y = Math.abs(Math.sin(ph)) * 0.035 - 0.02; head.rotation.x = 0.06 + Math.sin(ph * 2) * 0.015; swing = 0.5; swingPh = ph; } // 걸음마다 들썩이고 팔을 앞뒤로 흔든다
       }
+      gazing = gaze && !!insideT0 && monPhase === 'inside' && t - insideT0 > GAZE_AT - 0.2 && t - insideT0 < GAZE_END;
       if (!show || monPhase !== 'inside') insideT0 = 0;
     } else if (monPos > 0) { // 복도: 사무실에서는 벽·문에 가려지고, 문이 열리면 틈으로 보인다. CCTV로는 먼저 보인다.
       show = true; monsterPos.set(sx, 0, MON_Z[monPos]);
@@ -745,7 +858,10 @@ export function createOffice(canvas) {
     doorAngle(k) { return doors[k].angle; },
     setMonster(side, pos, phase = 'wait') { monSide = side; monPos = pos; monPhase = phase; },
     setCctv(side) { cctv = side; setIR(!!side); scene.fog.density = side ? CCTV_FOG : FOG; baseFov = side ? 70 : 65; fitFov(); },
-    setHide(v) { hiding = v; },
+    setHide(v) { hiding = v; chair.visible = !v; },   // 은신 화면에서는 의자가 틈 앞을 가리지 않게
+    setGaze(v) { gaze = v; },
+    get gazing() { return gazing; },
+    setMess, setTraces,
     // 문구멍(side: 'L'|'R'|null). 화각을 넓혀 셰이더 어안 렌즈가 복도 전체를 담게 한다. dark: 복도 불 꺼짐(괴물이 안 보인다)
     setPeep(side, dark = false) { if (side !== peep) { peep = side; baseFov = side ? 100 : cctv ? 70 : 65; fitFov(); } peepDark = dark; },
     setTitleView(v) { titleView = v; baseFov = v ? 72 : 65; fitFov(); },
@@ -758,7 +874,7 @@ export function createOffice(canvas) {
       jumping = false; jumpT = 0; hiding = false; peep = null; cctv = null; fakeSide = null; monSide = null; monPos = 0; monPhase = 'wait'; burstT0 = 0; huntT0 = 0; insideT0 = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
       monster.visible = false; monster.scale.set(1, 1, 1); monster.rotation.set(0, 0, 0); setIR(false); scene.fog.density = FOG;
       for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.fast = false; d.pivot.rotation.y = 0; }
-      yaw = pitch = tyaw = tpitch = 0;
+      yaw = pitch = tyaw = tpitch = 0; gaze = false; chair.visible = true; setMess('');
     },
     jumpHits: JUMP_HITS,
     debug() { return { jumping, hiding, monsterVisible: monster.visible, monPos, doors: Object.fromEntries(Object.entries(doors).map(([k, d]) => [k, +d.angle.toFixed(2)])) }; },
@@ -767,7 +883,7 @@ export function createOffice(canvas) {
       const r = canvas.getBoundingClientRect();
       ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
-      const hit = ray.intersectObjects([monitor, screen, locker, camMon, camScreen, doors.L.pivot, doors.R.pivot], true)[0];
+      const hit = ray.intersectObjects([monitor, screen, locker, camMon, camScreen, doors.L.pivot, doors.R.pivot, ...notePick], true)[0];
       return hit ? hit.object.userData.tag || null : null;
     },
     // 물체가 화면 어디에 보이는지(0~1). 화면 밖이면 가장자리로 붙인다 (첫 노크 아이콘 위치, main.js placeTips)

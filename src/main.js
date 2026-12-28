@@ -1,6 +1,6 @@
 import './style.css';
 import './mobile.css';
-import { CFG, STOCKS, SECRETS } from './config.js';
+import { CFG, STOCKS, SECRETS, FX, TRACES } from './config.js';
 import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, hideSeconds, doorCue, fakeActive, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt, handleSec } from './events.js';
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
@@ -89,6 +89,7 @@ function setMode(m) {
   const prev = S.mode;
   if (peepSide) { peepSide = null; office.setPeep(null); }
   if ((prev === 'trade' && m === 'office') || (prev === 'office' && m === 'trade')) { crtBurst(150); sfx.staticBurst(); }
+  if (m !== 'trade') oddClear();
   S.mode = m; document.body.dataset.mode = m;
   if (m !== 'office') hoverTip(null);
   if (m === 'cctv' && prev !== 'cctv') { crtBurst(150); sfx.staticBurst(); }
@@ -516,13 +517,14 @@ function start(loaded, stage = 1, perks = {}) {
     if (!loaded.news) { loaded.news = buildNews(); const i = loaded.news.findIndex((n) => n.t > loaded.elapsedTime); loaded.newsIdx = i < 0 ? loaded.news.length : i; } } // 예전 저장: 남은 뉴스를 새로 만든다
   office.reset();
   S = loaded || createState(Math.random, stage, perks); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 };
-  tickFeed = null; setMtab('order');
+  tickFeed = null; setMtab('order'); oddClear(); office.setTraces(S.stage || 1); office.setMess((S.rec && S.rec.mess) || '');
   $('log').innerHTML = ''; $('log-pend').innerHTML = ''; fillSeen = new WeakSet();
   for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.transition = 'none'; $('flash').style.opacity = 0; document.body.classList.remove('shaking');
   $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
   for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; ordKey = ''; posKey = ''; hoverY = null; closeMenu(); setFeed('all'); setSide('long'); setOtype('market'); $('lprice').value = ''; buildList(); setMode('office');
   feedAdd('info', 'info', S.elapsedTime, loaded ? `[${clockText(S.elapsedTime)}] STAGE ${S.stage}: 저장된 지점부터 이어서 진행합니다.` : S.stage > 1 ? `[00:00] STAGE ${S.stage}/${CFG.STAGE.COUNT}. 새 밤이 시작됐다. 현금 ${fe(S.market.cash)}원. 오늘 밤은 퉁퉁퉁사후르가 더 자주, 더 빨리 온다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
+  if (!loaded || S.elapsedTime < 1) feedAdd('info', 'info', S.elapsedTime, TRACES.log[(S.stage || 1) - 1]);   // 전임자가 남긴 단말기 기록
   const own = perkText(S.perks); if (own) sysLog(`[보상] ${own}`);
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
   if (loaded) pause(true); // 이어하기는 일시정지로 시작: 괴물이 문 앞에 있어도 화면을 파악하고 ESC로 재개
@@ -536,7 +538,7 @@ let nextStage = 1, nextPerks = {}, picksLeft = 0;
 // 2단계 이상이면 그 스테이지의 00:00을 저장해 둔다 (새로고침·메인 메뉴 후 '이어하기'로 계속). 보상을 고를 때마다 다시 저장.
 function saveNextStage() { if (nextStage > 1) try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...createState(Math.random, nextStage, nextPerks), mode: 'trade' })); } catch { /* 무시 */ } }
 function onEnding(kind) {
-  clearSave();
+  clearSave(); oddClear();
   const cur = S.stage || 1;
   nextStage = kind === 'CLEAR' ? cur + 1 : kind === 'GOOD' ? 1 : cur;
   nextPerks = kind === 'GOOD' ? {} : { ...S.perks };
@@ -687,7 +689,7 @@ function handle(events) {
       if (S.mode === 'trade') renderTrade(true);
     }
     // doorRattle(숨을 순간)은 글·경고음·화면 흔들림으로 알리지 않는다: 문고리 덜컥 소리(모든 화면), 사무실 화면(문이 살짝 열림), 문구멍(괴물이 숙여 손잡이를 잡음)
-    else if (e.type === 'monEnter') { if (e.hunting) sysLog('문이 열렸다… 발소리가 곧장 이쪽으로 온다.', 'horror'); sfx.doorEnter(e.side); if (e.hunting) sfx.growl(); if (e.hunting) { timers.step = 0; } }
+    else if (e.type === 'monEnter') { office.setGaze(!e.hunting && Math.random() < FX.GAZE_P); if (e.hunting) sysLog('문이 열렸다… 발소리가 곧장 이쪽으로 온다.', 'horror'); sfx.doorEnter(e.side); if (e.hunting) sfx.growl(); if (e.hunting) { timers.step = 0; } }
     else if (e.type === 'lockerBurst') { // 너무 일찍 숨었다: 사물함 철문이 벌컥
       sfx.lockerBurst(); crtShake(600); document.body.classList.add('shaking');
       const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.75; requestAnimationFrame(() => { f.style.transition = 'opacity .4s'; f.style.opacity = 0; });
@@ -705,7 +707,7 @@ function handle(events) {
     else if (e.type === 'fakeKnock') { doorThreat(e.side); rec().fakes++; firstKnockTip(); }   // 가짜 노크: 거래 화면에서는 진짜 도착과 똑같다
     else if (e.type === 'lockRepel') { rec().locks++; sysLog(`[잠금] ${e.side === 'L' ? '왼쪽' : '오른쪽'} 문고리가 덜컥거리다 멈췄다… 발소리가 멀어진다.`); sfx.rattle(e.side); }
     else if (e.type === 'fakeEnd') sysLog('문 앞의 기척이 사라졌다.');
-    else if (e.type === 'monLeave') { if (e.from >= 3 && !stole) sysLog('문 앞의 기척이 물러갔다.'); if (e.inside) sfx.doorLeave(e.side); }
+    else if (e.type === 'monLeave') { if (e.from >= 3 && !stole) sysLog('문 앞의 기척이 물러갔다.'); if (e.inside) { sfx.doorLeave(e.side); const r = rec(); r.mess = ((r.mess || '') + e.side).slice(0, 6); office.setMess(r.mess); } } // 뒤지고 나간 사무실은 어질러져 있다
     else if (e.type === 'ending') onEnding(e.ending);
   }
 }
@@ -723,10 +725,43 @@ function ambience(dt) {
   if (beforeHush(S, 1.3)) { if (!timers.last && !S.hiding) { timers.last = true; const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); } } else timers.last = false; // 마지막 노크는 늘 정적 바로 앞에: 똑똑똑, 그리고 뚝
   if ((pos >= 3 && !mn.rattled && !mn.burstAt || fkKnock) && !beforeHush(S, 2.2) && !S.hiding && (timers.knock -= dt) <= 0) { const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); timers.knock = knockGap(); } // 문 앞: 노크(간격이 들쭉날쭉해 멈춘 건지 쉬는 건지 소리로는 알기 어렵다)
   if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && S.elapsedTime >= handleAt(S) && S.mode !== 'jumpscare') { if (sfx.hasSample('handle')) { if (!timers.handle) { sfx.handleOpen(S.mon.side); timers.handle = true; } } else if ((timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(S.mon.side); timers.rattle = 0.55; } } if (!mn.rattled) timers.handle = false; // 문고리 덜컥 소리: 숨을 신호. 어느 화면에서든 들린다(2026-12-18 사용자 요청)
-  if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && (timers.step -= dt) <= 0) { sfx.stepInside(1); timers.step = mn.hunting ? 0.45 : 0.9; }   // 은신 중: 사무실 안 발소리
+  if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && !office.gazing && (timers.step -= dt) <= 0) { sfx.stepInside(1); timers.step = mn.hunting ? 0.45 : 0.9; }   // 은신 중: 사무실 안 발소리
   if (S.hiding && (mn.inside || mn.hunting) && (timers.heart = (timers.heart ?? 0) - dt) <= 0) { sfx.heart(); timers.heart = 0.55; }   // 심장 박동
   if (!S.hiding) timers.breath = 4.7; else if (!mn.inside && !mn.hunting && (timers.breath = (timers.breath ?? 4.7) - dt) <= 0) { sfx.breath(); timers.breath = 2.1; }   // 떨리는 숨: hideSound(4.6초)에 이어서. 그것이 들어오면 숨을 참고 심장 소리만 남는다
   if (S.hiding && mn.inside && (timers.sniff = (timers.sniff ?? 1) - dt) <= 0) { sfx.sniff(); timers.sniff = 2.2; }   // 사물함 앞에서 킁킁
+}
+
+// ── 거래 화면 이상 현상: 잠깐 나타났다 저절로 되돌아온다. 숫자·버튼·가격은 절대 건드리지 않고 클릭도 막지 않는다.
+// 문 앞에 누군가 있으면(진짜·가짜 노크 공통) 나오지 않고, 나와 있던 것도 바로 지운다: 노크를 가려낼 단서가 되지 않게.
+let oddUndo = null, oddT = 0, oddTick = null, oddLast = '';
+const oddClear = () => { if (oddUndo) oddUndo(); oddUndo = oddTick = null; };
+const pick = (a) => a[Math.floor(Math.random() * a.length)], span = ([a, b]) => a + Math.random() * (b - a);
+const ODD = {
+  eyes() { $('odd-eyes').classList.add('on'); sfx.whisper(0.3); oddT = 3.2; oddUndo = () => $('odd-eyes').classList.remove('on'); },   // 어두운 화면에 비친 눈
+  type() { // 차트 아래 안내 글(휴대폰은 소식 한 줄)이 저절로 지워지고 다른 글이 쳐진다
+    const el = isPhone() ? $('mticker') : $('chint'), was = el.textContent, s = pick(TRACES.type); let n = 0, w = 0.4;
+    el.textContent = ''; el.classList.add('odd'); oddT = 0.4 + s.length * 0.13 + 1.8;
+    oddTick = (dt) => { if (n < s.length && (w -= dt) <= 0) { el.textContent = s.slice(0, ++n); w = 0.13; sfx.typeKey(); } };
+    oddUndo = () => { el.classList.remove('odd'); if (isPhone()) tick(); else el.textContent = was; };
+  },
+  chat() { // 47번 단말기가 소식 칸에 말을 걸었다가 지운다
+    const s = S.oddChat = ((S.oddChat ?? Math.floor(Math.random() * TRACES.chat.length) - 1) + 1) % TRACES.chat.length, li = document.createElement('li');
+    li.className = 'k-info odd'; li.innerHTML = '<small>--:--</small><b class="tg">47번</b>'; li.append(TRACES.chat[s]); $('log').prepend(li); sfx.typeKey();
+    const el = $('mticker'); if (isPhone() && !tickToast) { el.classList.add('odd'); el.textContent = '[47번] ' + TRACES.chat[s]; }
+    oddT = 4.2; oddUndo = () => { li.remove(); el.classList.remove('odd'); tick(); };
+  },
+  kind() { // 종목 설명 한 줄이 잠깐 바뀐다
+    const els = document.querySelectorAll('#stocks .kd'), el = els[Math.floor(Math.random() * els.length)], was = el.textContent;
+    el.textContent = pick(TRACES.kind); el.classList.add('odd'); oddT = 2.2; oddUndo = () => { el.textContent = was; el.classList.remove('odd'); };
+  },
+};
+function odd(dt) {
+  if (doorNear() || S.mon.doomed) { oddClear(); return; }
+  if (oddUndo) { if (oddTick) oddTick(dt); if ((oddT -= dt) <= 0) oddClear(); return; }
+  if ((timers.odd = (timers.odd ?? span(FX.ODD_FIRST)) - dt) > 0) return;
+  timers.odd = span(FX.ODD_GAP) * FX.ODD_STAGE[(S.stage || 1) - 1];
+  const ks = Object.keys(ODD).filter((k) => k !== oddLast && !(k === 'eyes' && sel === 'TUNG'));   // TUNG 제보에 '차트가 얼굴 모양'이 있어 헷갈리지 않게
+  oddLast = pick(ks); ODD[oddLast]();
 }
 
 // 배경음악: 상황에 맞는 곡 하나만 (교차 페이드는 audio.js)
@@ -755,7 +790,7 @@ function frame(now) {
   if (m === 'title') {
     const d = new Date(); office.setClock(d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60); // 타이틀: 실제 현재 시각
     office.setStage(1, 12); office.setMonster(null, 0, 0); office.update(dt, now / 1000); office.render(now);
-  } else if (m === 'trade') { if (now - lastUi > 250 || forceChart || S.market.tickN !== lastTick) { lastUi = now; renderTrade(false); } }
+  } else if (m === 'trade') { if (!S.paused) odd(dt); if (now - lastUi > 250 || forceChart || S.market.tickN !== lastTick) { lastUi = now; renderTrade(false); } }
   else if (m === 'office' || m === 'hide' || m === 'cctv') {
     if (S.paused) return;
     office.setClock(S.elapsedTime); // 게임 시각 (실제 1초 = 게임 1분): 00:00에 12시, 06:00에 6시
@@ -1041,7 +1076,7 @@ initCrt();
 office = createOffice($('gl'));
 $('title').addEventListener('mousemove', (e) => office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
 // 사무실: 클릭할 수 있는 물체 위에서는 손가락 커서와 이름표
-const HOVER = { monitor: '거래 화면 [SPACE]', cctv: 'CCTV [C]', locker: '사물함에 숨기 [E]', doorL: '왼쪽 문 · 문구멍으로 보기', doorR: '오른쪽 문 · 문구멍으로 보기' };
+const HOVER = { 'note-cal': '달력', 'note-badge': '사원증', 'note-tally': '벽에 그은 금', monitor: '거래 화면 [SPACE]', cctv: 'CCTV [C]', locker: '사물함에 숨기 [E]', doorL: '왼쪽 문 · 문구멍으로 보기', doorR: '오른쪽 문 · 문구멍으로 보기' };
 let lastHover = null;
 const hoverTip = (e) => {
   lastHover = e;
@@ -1068,6 +1103,7 @@ $('gl').addEventListener('click', (e) => {
   if (S.paused || S.mode !== 'office' || dragged) return;
   if (peepSide) { setPeep(null); return; }
   const hit = office.pickAt(e.clientX, e.clientY);
+  if (hit && hit.startsWith('note-')) { toast(TRACES.notes[hit.slice(5)][(S.stage || 1) - 1]); sfx.typeKey(); return; }
   if (hit === 'doorL' || hit === 'doorR') setPeep(hit[4]);
   else if (hit === 'monitor') setMode('trade'); else if (hit === 'locker') tryHide(); else if (hit === 'cctv') toggleCctv();
 });
@@ -1082,4 +1118,4 @@ MENU[1].classList.toggle('dim', !hasSave());
 let recSec = 0;
 setInterval(() => { if (inTitle()) { recSec++; $('rec-time').textContent = [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); } }, 1000);
 requestAnimationFrame(frame);
-window.__bm = { remapPointer, bendSrc, get state() { return S; }, get office() { return office; }, setMode, setPeep, start, step: (n) => handle(advance(S, n)) }; // 디버그용
+window.__bm = { remapPointer, bendSrc, get state() { return S; }, get office() { return office; }, setMode, setPeep, start, odd: (k) => { oddClear(); ODD[k](); }, step: (n) => handle(advance(S, n)) }; // 디버그용

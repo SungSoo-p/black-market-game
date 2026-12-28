@@ -504,3 +504,11 @@ body.knock-tip .ic{opacity:1}
 #h-tips .ic{width:21px;height:21px;margin:0}
 @keyframes tipglow{0%,100%{opacity:.9}50%{opacity:.5}}
 @media (prefers-reduced-motion:reduce){body.door-near #center::after,#h-tips i{animation:none}}
+/* 거래 화면 이상 현상(main.js odd): 클릭을 막지 않고 숫자를 가리지 않게 옅게 */
+#odd-eyes{position:absolute;left:0;right:64px;top:18%;bottom:26%;pointer-events:none;opacity:0;transition:opacity .9s;background:radial-gradient(ellipse 15% 58% at 50% 62%,rgba(0,0,0,.5),transparent)}
+#odd-eyes.on{opacity:.6}
+#odd-eyes i{position:absolute;top:30%;width:84px;height:62px;border-radius:50%;background:radial-gradient(ellipse at 50% 58%,#140000 0 11%,rgba(255,150,90,.95) 14% 25%,rgba(214,24,8,.75) 33%,rgba(150,12,4,.3) 50%,transparent 70%);filter:blur(1.2px)}
+#odd-eyes i:first-child{left:calc(50% - 100px);clip-path:polygon(0 0,100% 42%,100% 100%,0 100%)}#odd-eyes i:last-child{left:calc(50% + 16px);clip-path:polygon(0 42%,100% 0,100% 100%,0 100%)}   /* 찡그린 눈썹 선 */
+.odd,#log li.odd,#chint.odd,#mticker.odd,.stock .kd.odd{color:#d8493c!important}
+#chint.odd,#mticker.odd{font-weight:700;text-shadow:0 0 8px rgba(255,50,30,.7)}
+#log li.odd .tg{color:#d8493c;border-color:#7a2018}
