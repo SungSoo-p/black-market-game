@@ -48,7 +48,7 @@ src/
   textures.js  절차적 텍스처 (Canvas 2D로 생성)
   mesh-util.js 정적 지오메트리 병합 (Draw Call 절감)
   crt.js       브라운관 노이즈, 왜곡, 화면 흔들림 연출
-  audio.js     Web Audio 합성음 + 내장 mp3 효과음(노크 knock, 문고리·문 열림 handleOpen, 들어올 때 문 쾅 doorEnter, 나갈 때 doorLeave, 점프 스케어 비명 scream, 은신 중 발소리 stepInside, 방망이 batHit, 사물함 벌컥 lockerBurst) (효과음/배경음악 분리 음소거·음량)
+  audio.js     Web Audio 합성음 + 내장 mp3 효과음(노크 knock, 문고리·문 열림 handleOpen, 들어올 때 문 쾅 doorEnter, 나갈 때 doorLeave, 점프 스케어 비명 scream, 은신 중 발소리 stepInside(발톱 긁는 합성음 claw를 겹친다), 방망이 batHit, 사물함 벌컥 lockerBurst) (효과음/배경음악 분리 음소거·음량)
   knockSample.js / doorSamples.js / screamSample.js / stepsSample.js / batSample.js / lockerSample.js  내장 mp3(base64): 노크 / 문고리 돌림+문 열림, 문 쾅 닫힘, 나가는 문 열고 닫힘 / 점프 스케어 비명 / 괴물 발걸음 10번 / 방망이 내리침 / 사물함 철문 벌컥
   style.css    HTS 스타일
   sim.test.mjs 로직 헤드리스 테스트 (거래, 괴물, 엔딩, 수수료, 지정가)
@@ -286,6 +286,7 @@ node src/balance.mjs 300   # 밸런스 시뮬레이션 (인자: 판수 [은신 �
     - 화면: 숙이면 시점이 CROUCH_Y로 내려가 철문 아래 환기구(LB·LT·LW)로 다리와 발이 보인다. 은신 중에는 `lockerFront`를 숨긴다(아래 틈을 가린다).
     - 입력: `main.js` crouchHeld. 은신 중 Ctrl 조합 단축키는 막는다(Ctrl+W처럼 브라우저가 내주지 않는 것은 못 막는다). 일시정지 중에 뗀 것(Ctrl·터치)과 은신 중 pointercancel은 무시한다(재개하자마자 들키지 않게). 안내 글(`peekHint`)은 처음 한 번만(`blackmarket-v2-peek`).
   - 어질러진 사무실: `rec().mess`('LRL'처럼 들어온 문을 차례로, 저장됨) → `office.setMess`. 진짜로 들어왔다 나갈 때(`monLeave.inside`)만 바뀐다. 의자는 따로 뗀 그룹(재질 1개), 나머지 자국과 벽의 흔적은 atlas 캔버스 한 장 + 메시 하나(`decorMesh`)라 Draw Call은 전보다 1회만 늘었다.
+  - 발톱 소리 `sfx.claw`(합성음): 사무실 안 발소리(`stepInside`)에는 또렷하게, 복도 발소리(`step`)에는 희미하게 겹친다. 복도의 진짜 접근과 가짜 기척이 모두 `step`을 쓰므로 발톱 소리는 반드시 `step` 안에서만 낸다(진짜 쪽에만 따로 넣으면 소리로 구분된다). 노크·문 앞 대기 중에는 내지 않는다.
   - 발과 발자국은 `monster.js`의 `FOOT_RAYS`(발가락 다섯 + 뒤꿈치 가시, 마디마다 위치·굵기) 하나로 만든다. 모델은 `root()`가, 바닥 자국은 `office.js` 아틀라스(`foot`, 오른발은 뒤집은 `footR`)가 같은 값을 읽으므로 발을 바꾸려면 FOOT_RAYS만 고친다. 발이 커지면 `FOOT`(판 크기)·`FOOT_MID`도 맞춘다. 귀엽지 않게(둥근 발 금지, 사용자 요청). 눈·볼·입속은 앞쪽 절반만(`dome`) 만들어 다리는 뚜껑 없는 관으로 만들어 습격 장면 삼각형을 9,928개로 맞췄다(상한 10,000, 여유 거의 없음).
   - 전임자의 흔적: `office.setTraces(단계)`(달력·사원증·벽의 금·사물함 안쪽 글씨), 클릭 판정 `note-*`, 시작할 때 단말기 기록 한 줄.
   - 거래 화면 이상 현상: `main.js` ODD(eyes·type·chat·kind). **숫자·가격·버튼은 건드리지 않고 클릭도 막지 않는다. doorNear()(진짜·가짜 공통)면 나오지 않고 나와 있던 것도 바로 지운다.** 종목 힌트로 읽힐 문구(대표이사, 차트의 얼굴 등)는 넣지 않는다.

@@ -276,6 +276,16 @@ export const drag = guard(() => {
   s.connect(f).connect(g).connect(sfx(0.4)); s.start(t); s.stop(tt + 0.3);
   wood(0.9, 0.4, 0.7, { wet: 0.4 }); wood(2.0, 0.35, 0.75, { wet: 0.4 });
 });
+// 발톱: 발이 닿을 때 다섯 발톱이 딱딱 부딪히고, 발을 떼며 바닥을 긁는다(걸렸다 미끄러지기를 되풀이하는 거친 잡음 + 가끔 삑 소리).
+// v 세기, wet 울림, at 긁기 시작(초), dur 긁는 길이(초)
+export const claw = guard((v = 1, { wet = 0.2, at = 0.34, dur = 0.34 } = {}) => {
+  let c = 0.03; for (let i = 0; i < 5; i++) { N(c, 0.022, 0.5 * v * rnd(0.5, 1), { f: rnd(2200, 3900), q: 3, wet }); O('triangle', rnd(900, 1500), c, 0.016, 0.1 * v, { wet }); c += rnd(0.009, 0.026); }
+  const L = dur * rnd(0.7, 1.15), t = now() + at + rnd(-0.03, 0.03), s = A.createBufferSource(), env = A.createGain(), p = rnd(0.88, 1.12); s.buffer = white(); s.loop = true;
+  for (const [f, q, g] of [[1450, 5, 1.1], [2700, 9, 1.5], [4300, 8, 0.7]]) { const b = A.createBiquadFilter(), a = A.createGain(); b.type = 'bandpass'; b.Q.value = q; b.frequency.setValueAtTime(f * p, t); b.frequency.linearRampToValueAtTime(f * p * 0.78, t + L); a.gain.value = g; s.connect(b).connect(a).connect(env); }
+  env.gain.setValueAtTime(0.0001, t); for (let x = 0; x < L; x += rnd(0.009, 0.024)) env.gain.setTargetAtTime(v * rnd(0.12, 1) * Math.sin(Math.PI * Math.min(1, 0.12 + x / L * 0.88)), t + x, 0.0025);   // 걸림과 미끄러짐
+  env.gain.setTargetAtTime(0, t + L, 0.012); env.connect(sfx(wet)); s.start(t, Math.random() * 1.5); s.stop(t + L + 0.15);
+  if (Math.random() < 0.35) O('sawtooth', rnd(1150, 1500), at + 0.05, L * 0.7, 0.03 * v, { to: rnd(850, 1050), bp: 1900, q: 7, a: 0.04, wet });   // 가끔 삐익
+});
 export const step = guard((v = 1) => {   // 무거운 발걸음 한 번(세게, ×1.8): 뒤꿈치 쿵 + 굽 딱 → 앞꿈치 → 바닥 쓸림. 멀수록(v 작을수록) 먹먹하고 울림이 큼
   const k = (0.2 + 0.8 * v) * 1.8, w = 0.65 - 0.3 * v, lp = 350 + 1500 * v, p = rnd(0.9, 1.1), t2 = rnd(0.07, 0.11);
   O('sine', 95 * p, 0, 0.13, 0.8 * k, { to: 50, glide: 0.1, wet: w });
@@ -285,18 +295,20 @@ export const step = guard((v = 1) => {   // 무거운 발걸음 한 번(세게, 
   N(t2, 0.06, 0.22 * k, { brown: true, type: 'lowpass', f: lp * 0.5, wet: w });
   N(t2 + 0.02, rnd(0.08, 0.14), 0.07 * k, { f: Math.min(lp * 1.4, 2500), q: 0.8, a: 0.02, wet: w });
   if (Math.random() < 0.2 * v) O('sawtooth', rnd(200, 260), 0.05, 0.25, 0.012 * k, { to: rnd(150, 190), bp: 700, q: 14, wet: w });   // 가끔 바닥 삐걱
+  claw(0.3 * v, { wet: w, at: 0.3, dur: 0.3 });   // 복도의 진짜 발소리와 가짜 기척이 모두 이 함수라서 발톱 소리로는 구분되지 않는다
 });
 // 은신 중 사무실 안 발소리: 녹음 파일(10걸음)에서 한 걸음씩 차례로 잘라 게임의 걸음 박자에 맞춰 낸다. 디코드 전이면 합성 발소리
 const STEP_CUTS = [[0.04, 1], [1.56, 0.83], [2.98, 0.61], [4.56, 0.45], [6.18, 0.66], [7.8, 0.49], [9.22, 0.59], [10.64, 0.36], [12.26, 0.33], [13.62, 0.39]];   // (걸음 시작 초, 상대 세기) 파일 분석값
 const STEP_LEN = 0.85;   // 한 걸음 길이(초). 끝 0.15초는 서서히 줄인다
 let stepIdx = 0;
-export const stepInside = guard((v = 1) => {
+export const stepInside = guard((v = 1, fast = false) => {   // fast: 들켜서 곧장 달려올 때(0.45초 간격). 짧고 세게 긁는다
   if (!smp.steps) return step(v);
   const [st, pk] = STEP_CUTS[stepIdx++ % STEP_CUTS.length];
   const s = A.createBufferSource(), g = A.createGain(), t = now(), vol = SAMPLE_GAIN.steps * v * Math.min(2.5, 1 / pk) * rnd(0.85, 1);
   s.buffer = smp.steps;
   g.gain.setValueAtTime(vol, t); g.gain.setValueAtTime(vol, t + STEP_LEN - 0.15); g.gain.linearRampToValueAtTime(0.0001, t + STEP_LEN);
   s.connect(g).connect(sfx(0.2)); s.start(t, Math.max(0, st - 0.03), STEP_LEN);
+  claw(v * (fast ? 0.7 : 0.55), fast ? { at: 0.16, dur: 0.16 } : undefined);
 });
 let roomIn = null;
 function doorBus(side) {   // 문 위치(좌/우)로 소리를 기울이고, 큰 잔향 대신 작은 방 울림을 섞는다(헤드폰에서 문 쪽에서 들리게)
