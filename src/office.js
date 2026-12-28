@@ -11,6 +11,7 @@ import { TRACES } from './config.js';
 const CAM_HOME = new THREE.Vector3(0, 1.4, 1.4);
 const LOCKER_X = 1.2;
 const CAM_LOCKER = new THREE.Vector3(LOCKER_X, 1.5, -3.6); // 사물함 안쪽 (앞면 z=-3.445)
+const CROUCH_Y = 0.25;                          // 사물함에서 숙였을 때 눈높이(아래 환기구)
 const DOOR_X = { L: -3, R: 3 };                 // 양 옆 문(복도) 중심 x
 const MON_Z = [0, -17, -10, -4.7];
 const FOG = 0.085, CCTV_FOG = 0.045;             // 안개 밀도. CCTV는 옅게 해 약 17m 떨어진 문 앞 실루엣이 보이게 한다(0.085면 87%, 0.045면 44% 가려짐)
@@ -442,9 +443,11 @@ export function createOffice(canvas) {
   const lockerIn = new THREE.Group(); lockerIn.visible = false; scene.add(lockerIn);
   {
     const innerM = std({ map: T.metal.map, bumpMap: T.metal.bump, bumpScale: 1.4, color: 0x6a6f70, roughness: 0.62, metalness: 0.4 });
-    const li = new Merger(), L = LOCKER_X, z = -3.455, VW = 0.064, VB = 1.452, VT = 1.548; // 구멍: 가로 ±VW, 세로 VB~VT (카메라 높이 1.5 가운데)
+    const li = new Merger(), L = LOCKER_X, z = -3.455, VW = 0.064, VB = 1.452, VT = 1.548, LB = 0.16, LT = 0.32, LW = 0.105; // 구멍: 가로 ±VW, 세로 VB~VT (카메라 높이 1.5 가운데)
     const plate = (x0, x1, y0, y1) => li.add(boxGeo(x1 - x0, y1 - y0, 0.003, 0), innerM, M((x0 + x1) / 2, (y0 + y1) / 2, z));
-    plate(L - 0.38, L - VW, 0.04, 1.96); plate(L + VW, L + 0.38, 0.04, 1.96); plate(L - VW, L + VW, VT, 1.96); plate(L - VW, L + VW, 0.04, VB);
+    plate(L - 0.38, L - LW, 0.04, 1.96); plate(L + LW, L + 0.38, 0.04, 1.96); for (const [a, b] of [[L - LW, L - VW], [L + VW, L + LW]]) { plate(a, b, LT, 1.96); plate(a, b, 0.04, LB); } plate(L - VW, L + VW, VT, 1.96); plate(L - VW, L + VW, LT, VB); plate(L - VW, L + VW, 0.04, LB);
+    for (const [x, y, w, h] of [[L, LT + 0.004, LW * 2 + 0.016, 0.008], [L, LB - 0.004, LW * 2 + 0.016, 0.008], [L - LW - 0.004, (LB + LT) / 2, 0.008, LT - LB], [L + LW + 0.004, (LB + LT) / 2, 0.008, LT - LB]]) li.add(boxGeo(w, h, 0.012, 0), innerM, M(x, y, z - 0.006));   // 아래 환기구: 숙였을 때(Ctrl) 발치를 본다
+    for (let i = 0; i < 3; i++) li.add(boxGeo(LW * 2, 0.005, 0.007, 0), innerM, M(L, LB + 0.022 + i * 0.056, z + 0.002, 0.25));
     for (const [x, y, w, h] of [[L, VT + 0.004, VW * 2 + 0.016, 0.008], [L, VB - 0.004, VW * 2 + 0.016, 0.008], [L - VW - 0.004, 1.5, 0.008, VT - VB], [L + VW + 0.004, 1.5, 0.008, VT - VB]])
       li.add(boxGeo(w, h, 0.012, 0), innerM, M(x, y, z - 0.006));                            // 구멍 둘레 접힌 테두리
     for (let i = 0; i < 7; i++) li.add(boxGeo(VW * 2, 0.006, 0.007, 0), innerM, M(L, VB + 0.008 + i * 0.0135, z + 0.002, 0.25)); // 바깥쪽이 아래로 기운 날개
@@ -566,18 +569,18 @@ export function createOffice(canvas) {
 
   // ── 상태
   let titleView = false, stage = 0, hiding = false, jumping = false, jumpT = 0, t = 0;
-  let fakeSide = null, peep = null, peepDark = false, cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0, huntT0 = 0, insideT0 = 0, jumpLocker = false, gaze = false; // gaze: 지나가다 사물함 틈을 들여다본다 // cctv: null | 'L' | 'R'
+  let fakeSide = null, peep = null, peepDark = false, cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0, huntT0 = 0, jumpLocker = false, gaze = null, insideU = 0, crouch = false, crouchK = 0; // gaze: 사물함 틈을 들여다보는 구간 { at, end }(들어온 뒤 초) · insideU: 들어온 뒤 지난 게임 시간 · crouchK: 0 서 있음 ~ 1 숙임 // cctv: null | 'L' | 'R'
   let yaw = 0, pitch = 0, tyaw = 0, tpitch = 0;
   let fpsCap = 60, lastRender = 0;
   const monsterPos = new THREE.Vector3();
 
   // CCTV에 비치는 문 앞 괴물: 카메라를 올려다본다. 문고리가 돌 때도 자세가 같아 숨을 순간은 알려 주지 않는다
   const cctvPose = (pos) => { if (monPos > 0 && (monPhase === 'wait' || monPhase === 'rattle')) { pos.z = CCTV_Z[monPos]; head.rotation.x = monPos >= 3 ? -0.3 : 0; } };
-  const GAZE_AT = 1.55, GAZE_END = 2.75; let gazing = false;   // 들어온 뒤 눈을 대는 시각·떼는 시각(초). 은신이 끝나기 전(1단계 최소 3.1초)에 보이게
+  const headY = head.position.y; let gazing = false;
   function placeMonster() {
     let show = false; gazing = false;
     const sx = DOOR_X[monSide] || 0;
-    head.rotation.x = 0; head.rotation.y = 0; // 걷거나 고개를 돌릴 때만 아래에서 다시 정한다
+    head.rotation.x = 0; head.rotation.y = 0; head.position.y = headY; let gazeK = 0; // 걷거나 고개를 돌릴 때만 아래에서 다시 정한다
     let swing = 0.07, swingPh = t * 1.3;   // 팔 흔들기: 서 있을 때는 축 늘어져 미세하게 흔들린다(진폭 rad, 위상)
     if (jumping) show = true;
     else if (hiding) { // 사물함 안: 문 앞까지 온 괴물이 사무실로 들어와 사물함 바로 앞까지 다가온다 (환기구 틈 너머로만 보인다)
@@ -591,15 +594,17 @@ export function createOffice(canvas) {
       } else if (show) {
         // 못 찾은 채 지나간다: 문으로 들어와(시야 밖) → 사물함 앞을 가로질러 걸어가며 한 번 고개를 이쪽으로 돌린다 → 반대편으로 빠져 시야 밖에서 뒤진다
         // 들어와 있는 시간은 짧다(1단계 약 2초 = 은신 6.5초 - 신호 4.5초). 그래서 0.5초 만에 들어와 1.6초 동안 틈 앞을 지나간다.
-        huntT0 = 0; if (!insideT0) insideT0 = t;
-        const u = t - insideT0, side = Math.sign(sx) || 1, dir = -side;       // dir: 걸어가는 방향(문 반대쪽)
+        const u = insideU, side = Math.sign(sx) || 1, dir = -side;       // dir: 걸어가는 방향(문 반대쪽)
         const ax = LOCKER_X + side * 1.05, bx = LOCKER_X - side * 1.15, z = -2.3, IN = 0.5, PASS = 1.6;
         let walk = 0;
+        huntT0 = gaze && u > 1 ? t - 10 : 0;   // 눈이 마주치면 그 자리에서 문을 연다(문에서부터 다시 걸어오지 않게)
         if (gaze && u >= IN) { // 들여다보기: 사물함 앞까지 와서 몸을 돌리고 → 허리를 숙여 틈에 눈을 댄 채 멈춘다 → 다시 일어나 반대편으로 간다
           const sm = (v) => { v = Math.min(1, Math.max(0, v)); return v * v * (3 - 2 * v); };
-          const come = sm((u - IN) / 0.7), turn = sm((u - 0.9) / 0.4), lean = sm((u - GAZE_AT + 0.45) / 0.45), up = sm((u - GAZE_END) / 0.4), off = sm((u - GAZE_END - 0.35) / 0.9), k = lean * (1 - up);
-          monsterPos.set(off > 0 ? THREE.MathUtils.lerp(LOCKER_X, bx, off) : THREE.MathUtils.lerp(ax, LOCKER_X, come), -0.33 * k, THREE.MathUtils.lerp(THREE.MathUtils.lerp(z, -2.6, come), -2.84, k));
-          monster.rotation.y = Math.PI / 2 * dir * (1 + turn * (1 - sm((u - GAZE_END - 0.2) / 0.4)));
+          const len = gaze.end - gaze.at, p = (u - gaze.at) / len, come = sm((u - IN) / 0.7), turn = sm((u - 0.9) / 0.4), lean = sm((u - gaze.at + 0.45) / 0.45), up = sm((u - gaze.end) / 0.3), off = sm((u - gaze.end - 0.2) / 0.9), k = lean * (1 - up);
+          const back = len > 2.8 && p > 0.4 && p < 0.8 ? Math.sin((p - 0.4) / 0.4 * Math.PI) * 0.16 : 0;   // 오래 볼 때는 반 걸음 물러났다가 다시 붙는다(발은 계속 보인다): 가는 척
+          monsterPos.set(off > 0 ? THREE.MathUtils.lerp(LOCKER_X, bx, off) : THREE.MathUtils.lerp(ax, LOCKER_X, come), 0, THREE.MathUtils.lerp(THREE.MathUtils.lerp(z, -2.6, come), -2.84, k) + back);
+          head.position.y = headY - 0.33 * k; gazeK = Math.max(turn * (1 - off), k);   // 윗몸만 내린다: 아래 틈으로 발이 그대로 보이게
+          monster.rotation.y = Math.PI / 2 * dir * (1 + turn * (1 - sm((u - gaze.end - 0.05) / 0.4)));
           head.rotation.x = 0.2 * k; swing = 0.03;
           if (come < 1 || off > 0 && off < 1) { monsterPos.y += Math.abs(Math.sin(u * 7.5)) * 0.03; swing = 0.4; swingPh = u * 7.5; }
         }
@@ -616,8 +621,7 @@ export function createOffice(canvas) {
         }
         if (walk) { const ph = u * 7.5; monsterPos.y = Math.abs(Math.sin(ph)) * 0.035 - 0.02; head.rotation.x = 0.06 + Math.sin(ph * 2) * 0.015; swing = 0.5; swingPh = ph; } // 걸음마다 들썩이고 팔을 앞뒤로 흔든다
       }
-      gazing = gaze && !!insideT0 && monPhase === 'inside' && t - insideT0 > GAZE_AT - 0.2 && t - insideT0 < GAZE_END;
-      if (!show || monPhase !== 'inside') insideT0 = 0;
+      gazing = !!gaze && show && monPhase === 'inside' && insideU > 1.2 && insideU < gaze.end;
     } else if (monPos > 0) { // 복도: 사무실에서는 벽·문에 가려지고, 문이 열리면 틈으로 보인다. CCTV로는 먼저 보인다.
       show = true; monsterPos.set(sx, 0, MON_Z[monPos]);
       if (monPos >= 3 && monPhase === 'rattle') { if (peep) { monsterPos.y -= 0.45; head.rotation.x = 0.12; } } // 숨을 신호: 문구멍에서는 손잡이를 잡으려 몸을 숙여 얼굴이 렌즈 아래로 내려가고 눈만 치켜뜬다. 사무실 화면의 문틈으로는 괴물이 안 보인다(render의 behindDoor)
@@ -637,7 +641,7 @@ export function createOffice(canvas) {
       monster.rotation.z = Math.sin(t * 1.7) * 0.04;
       head.rotation.z = Math.sin(t * 2.3) * 0.05;
       const sw = Math.sin(swingPh) * swing;
-      setArms(-sw, sw, -0.95 - sw * 0.3);   // 방망이 든 팔과 빈손이 엇갈려 앞뒤로 흔들린다. 방망이는 손끝에서 늘어져 따라 흔들린다
+      setArms(-sw + 0.55 * gazeK, sw, -0.95 - sw * 0.3 + 1.5 * gazeK);   // 방망이 든 팔과 빈손이 엇갈려 앞뒤로 흔들린다. 방망이는 손끝에서 늘어져 따라 흔들린다
     }
     // 문 앞에 온 쪽 문은 시간이 지나면 조금씩 열린다
     // 문: 손잡이 덜컥(흔들림·살짝 열림) → 들어옴(열림) / 철문 벌컥(활짝, 빠르게)
@@ -708,7 +712,8 @@ export function createOffice(canvas) {
     }
     camera.position.copy(hiding ? CAM_LOCKER : CAM_HOME);
     const d = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    if (hiding) { d.set(Math.sin(yaw) * 0.12, Math.sin(t * 1.7) * 0.01, 1).normalize(); camera.position.y += Math.sin(t * 1.7) * 0.002; } // 숨죽인 숨: 아주 미세하게 들썩인다
+    if (hiding) camera.position.y = THREE.MathUtils.lerp(CAM_LOCKER.y, CROUCH_Y, crouchK * crouchK * (3 - 2 * crouchK));   // 숙이면 아래 틈으로 바닥 쪽만 보인다
+    if (hiding) { d.set(Math.sin(yaw) * 0.12, Math.sin(t * 1.7) * 0.01 - 0.07 * crouchK, 1).normalize(); camera.position.y += Math.sin(t * 1.7) * 0.002; } // 숨죽인 숨: 아주 미세하게 들썩인다
     camera.lookAt(camera.position.clone().add(d));
   }
 
@@ -732,7 +737,11 @@ export function createOffice(canvas) {
     else { // 문 앞에 괴물이 서면 그쪽 문 주변이 붉게 깜빡인다
       corridorLamp.color.setHex(0xff3020);
       corridorLamp.position.set(DOOR_X[monSide || fakeSide] || 0, 2.0, -3.0);
-      corridorLamp.intensity = (monPos >= 3 || fakeSide) && !hiding ? 24 + Math.sin(t * 9) * 18 : hiding && monPos >= 3 && monPhase === 'inside' ? 9 + Math.sin(t * 5) * 4 : 0; // 열린 문으로 붉은 빛이 새어 들어온다
+      if (hiding && crouchK > 0.3) { // 숙이면 발치가 보여야 한다: 열린 문에서 바닥을 타고 드는 붉은 빛(들어온 동안), 형광등이 바닥에 비친 약한 빛(그 밖)
+        const inn = monPos >= 3 && monPhase === 'inside';
+        corridorLamp.color.setHex(inn ? 0xff6a48 : 0x9fb8ae); corridorLamp.position.set(LOCKER_X - 0.5, 0.3, -3.36); corridorLamp.intensity = (inn ? 7 + Math.sin(t * 5) * 0.6 : 1.6) * crouchK;
+      }
+      else corridorLamp.intensity = (monPos >= 3 || fakeSide) && !hiding ? 24 + Math.sin(t * 9) * 18 : hiding && monPos >= 3 && monPhase === 'inside' ? 9 + Math.sin(t * 5) * 4 : 0; // 열린 문으로 붉은 빛이 새어 들어온다
     }
     scene.fog.color.setRGB(0.012 + risk / 2500, 0.018, 0.02); scene.background.copy(scene.fog.color);
   }
@@ -856,7 +865,8 @@ export function createOffice(canvas) {
     setStage(s, risk) { stage = s; this._risk = risk; },
     setNight(flick, dim) { nightFlick = flick; nightDim = dim; }, // 스테이지 분위기(형광등 깜빡임·밝기)
     doorAngle(k) { return doors[k].angle; },
-    setMonster(side, pos, phase = 'wait') { monSide = side; monPos = pos; monPhase = phase; },
+    setMonster(side, pos, phase = 'wait', inside = 0) { monSide = side; monPos = pos; monPhase = phase; insideU = inside; },   // inside: 사무실에 들어온 뒤 지난 게임 시간(초)
+    setCrouch(v) { crouch = v; },
     setCctv(side) { cctv = side; setIR(!!side); scene.fog.density = side ? CCTV_FOG : FOG; baseFov = side ? 70 : 65; fitFov(); },
     setHide(v) { hiding = v; chair.visible = !v; },   // 은신 화면에서는 의자가 틈 앞을 가리지 않게
     setGaze(v) { gaze = v; },
@@ -871,10 +881,10 @@ export function createOffice(canvas) {
     setFake(side) { fakeSide = side; },
     // 새 판 시작·메인 메뉴 복귀: 점프 스케어·은신·문·괴물 상태를 처음으로 되돌린다
     reset() {
-      jumping = false; jumpT = 0; hiding = false; peep = null; cctv = null; fakeSide = null; monSide = null; monPos = 0; monPhase = 'wait'; burstT0 = 0; huntT0 = 0; insideT0 = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
+      jumping = false; jumpT = 0; hiding = false; peep = null; cctv = null; fakeSide = null; monSide = null; monPos = 0; monPhase = 'wait'; burstT0 = 0; huntT0 = 0; insideU = 0; crouch = false; crouchK = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
       monster.visible = false; monster.scale.set(1, 1, 1); monster.rotation.set(0, 0, 0); setIR(false); scene.fog.density = FOG;
       for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.fast = false; d.pivot.rotation.y = 0; }
-      yaw = pitch = tyaw = tpitch = 0; gaze = false; chair.visible = true; setMess('');
+      yaw = pitch = tyaw = tpitch = 0; gaze = null; chair.visible = true; setMess('');
     },
     jumpHits: JUMP_HITS,
     debug() { return { jumping, hiding, monsterVisible: monster.visible, monPos, doors: Object.fromEntries(Object.entries(doors).map(([k, d]) => [k, +d.angle.toFixed(2)])) }; },
@@ -905,7 +915,8 @@ export function createOffice(canvas) {
       dust.rotation.y = Math.sin(t * 0.03) * 0.15; dust.position.y = Math.sin(t * 0.11) * 0.08;
       // 사물함 철문: 'locker' 단계에서 벌컥(빠르게) 열린다
       const lockOpen = hiding && monPhase === 'locker' || jumpLocker;
-      lockerDoor.visible = lockOpen; lockerIn.visible = hiding && !lockOpen && !titleView; lockerFront.visible = !lockOpen; lockerAngle = lockOpen ? lockerAngle + (2.1 - lockerAngle) * Math.min(1, dt * 14) : 0;
+      crouchK += ((hiding && crouch && !lockOpen ? 1 : 0) - crouchK) * Math.min(1, dt * 14); if (!hiding) crouchK = 0;
+      lockerDoor.visible = lockOpen; lockerIn.visible = hiding && !lockOpen && !titleView; lockerFront.visible = !lockOpen && !hiding; lockerAngle = lockOpen ? lockerAngle + (2.1 - lockerAngle) * Math.min(1, dt * 14) : 0;
       lockerDoor.rotation.y = -lockerAngle;
       for (const d of Object.values(doors)) {
         d.angle += (d.target - d.angle) * Math.min(1, dt * (d.fast ? 16 : 5));

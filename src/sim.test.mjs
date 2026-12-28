@@ -12,7 +12,7 @@ function run(name, plan) {
   console.log(name.padEnd(22), end, 'cash', Math.round(s.market.cash));
   return { s, end };
 }
-const autoHide = (s) => { if (s.mon.pos >= 3 && s.mon.rattled) startHide(s); }; // 손잡이 신호에 맞춰 숨는다
+const autoHide = (s) => { s.crouch = s.mon.inside; /* 들어와 있는 동안 숙이고 나가면 일어선다 */ if (s.mon.pos >= 3 && s.mon.rattled) startHide(s); }; // 손잡이 신호에 맞춰 숨는다
 run('현금만', () => {});
 run('현금만+자동은신', autoHide);
 run('HELIX 풀매수', (s, t) => { if (t === 1) buy(s.market, 'HELIX', Math.floor(s.market.cash / s.market.prices.HELIX)); });
@@ -146,16 +146,46 @@ console.log('정확성 검사 통과');
   // 신호가 짧아져도 신호 직후 숨으면 산다 (5단계 사냥 모드)
   { const s = createState(rnd, CFG.STAGE.COUNT); s.hunt = true; s.market.cash = 5e6; s.elapsedTime = 100; s.nextTick = s.nextMonTick = 1e9; s.newsIdx = s.news.length;
     s.mon.side = 'L'; s.mon.pos = 3; s.mon.attackAt = 110; let rat = null;
-    for (let i = 0; i < 300 && !s.ending && s.mon.pos; i++) { for (const e of advance(s, 0.1, rnd)) if (e.type === 'doorRattle') { rat = s.elapsedTime; startHide(s); } }
+    for (let i = 0; i < 300 && !s.ending && s.mon.pos; i++) { s.crouch = s.mon.inside; for (const e of advance(s, 0.1, rnd)) if (e.type === 'doorRattle') { rat = s.elapsedTime; startHide(s); } }
     assert(rat && Math.abs(110 - rat - CFG.MON.DOOR_CUE * CFG.STAGE.CUE.at(-1) * CFG.HUNT_MODE.CUE) < 0.2, '짧아진 신호'); assert.equal(s.ending, null, '5단계 사냥에서도 신호 뒤 은신하면 생존'); }
   console.log(`스테이지·사냥 검사 통과 (출현 1단계 ${s1} / 5단계 ${s5} / 5단계 사냥 ${s5h})`);
+}
+
+// 들여다보기: 눈을 대고 있는 동안 숙이고(crouch) 있어야 산다. 발이 사라진 뒤에는 일어서도 된다
+{
+  const PE = CFG.PEEK; assert(PE.WARN >= 1.5, '숙일 여유'); assert(PE.LEAVE < PE.SEC[0]);
+  // plan(u, m): 들어온 뒤 u초에 숙이고 있는지
+  const visit = (plan, { stage = 2, p = 0, visits = 1, perks = {} } = {}) => { const seq = () => p, s = createState(rnd, stage, perks); s.market.cash = 1e7; s.visits = visits; s.elapsedTime = 100; s.nextTick = 1e9; s.nextMonTick = 101; s.newsIdx = s.news.length;
+    Object.assign(s.mon, { side: 'L', pos: 3, attackAt: 110, cooldownUntil: 1e9 }); const ev = []; let peek = null, out = null, gone = null;
+    for (let i = 0; i < 800 && !s.ending; i++) { const m = s.mon, u = m.inside ? s.elapsedTime - m.insideAt : -1; if (m.peekAt) peek = { at: m.peekAt - m.insideAt, end: m.peekEnd - m.insideAt, m0: m.insideAt };
+      s.crouch = s.hiding && plan(u, peek, gone != null);
+      for (const e of advance(s, 0.05, seq)) { ev.push(e.type); if (e.type === 'doorRattle') startHide(s); if (e.type === 'monLeave') gone = s.elapsedTime; if (e.type === 'hideEnd') out = s.elapsedTime; }
+      if (out != null) break; }
+    return { s, ev, peek, out, gone, n: (k) => ev.filter((x) => x === k).length }; };
+  const down = (u) => u >= 0;
+  const ok = visit(down); assert(ok.peek, '들여다본다'); assert.equal(ok.s.ending, null, '숙이고 있으면 산다'); assert.equal(ok.n('steal'), 1); assert.equal(ok.n('hideEnd'), 1); assert(ok.out - ok.gone < 0.11, '나간 뒤 일어서면 바로 사물함에서 나온다');
+  const up = visit(() => false); assert.equal(up.s.ending, 'BAD', '서 있으면 눈이 마주친다'); assert(up.s.mon.spotted); assert.equal(up.n('lockerBurst'), 1);
+  const soon = visit((u, p) => u >= 0 && (!p || u < p.end - 0.8)); assert.equal(soon.s.ending, 'BAD', '가기 전에 일어서면 죽는다');
+  const late = visit((u, p) => u >= 0 && (!p || u < p.at + 0.15)); assert.equal(late.s.ending, 'BAD');
+  const just = visit((u, p) => u >= 0 && (!p || u < p.end + 0.05)); assert.equal(just.s.ending, null, '눈을 뗀 뒤에는 일어서도 산다');
+  const warn = visit((u, p) => u >= PE.WARN + 0.2); assert.equal(warn.s.ending, null, '눈을 댄 직후에 숙여도 산다(SEEN 여유)');
+  const hold = visit(() => true); assert.equal(hold.s.ending, null); assert(Math.abs(hold.out - hold.gone - PE.STAY) < 0.11, '계속 숙이고 있으면 STAY초 뒤 저절로 나온다'); assert.equal(hold.n('hideEnd'), 1); assert.equal(hold.n('steal'), 1);
+  assert(hold.s.mon.cooldownUntil >= hold.out + CFG.HIDE.COOLDOWN, '늦게 나와도 은신 대기보다 먼저 다시 오지 않는다');
+  const none = visit(() => false, { p: 0.99 }); assert.equal(none.peek, null, '늘 들여다보지는 않는다'); assert.equal(none.s.ending, null, '지나가기만 하면 서 있어도 산다');
+  const first = visit(() => false, { stage: 1, visits: 0 }); assert.equal(first.peek, null, '1단계 첫 방문에는 들여다보지 않는다'); assert.equal(first.s.ending, null); assert.equal(first.s.visits, 1);
+  assert(visit(down, { stage: 1, visits: 1 }).peek, '1단계도 두 번째부터는 들여다본다');
+  // 신호에 숨고, 들어와 있는 동안 숙이는 플레이어는 밤새 죽지 않는다(피할 수 없는 죽음이 없다). 숙이지 않으면 들킨다
+  const nightRun = (stage, crouch) => { const s = createState(rnd, stage); s.market.cash = 5e6; s.newsIdx = s.news.length; let peeks = 0, vis = 0; while (!s.ending) { s.crouch = crouch(s); if (s.mon.rattled && !s.hiding && s.elapsedTime >= handleAt(s)) startHide(s); for (const e of advance(s, 0.1, rnd)) if (e.type === 'monEnter') { vis++; if (e.peek) peeks++; } } return [s.ending, peeks, vis]; };
+  let pk = 0, vs = 0, dead = 0, lazy = 0; for (let k = 0; k < 150; k++) { const [e, p, v] = nightRun(1 + (k % 5), (s) => k % 2 ? s.mon.inside : s.hiding); pk += p; vs += v; if (e === 'BAD') dead++; if (nightRun(1 + (k % 5), () => false)[0] === 'BAD') lazy++; }
+  assert.equal(dead, 0, '숙이면 죽지 않는다'); assert(lazy > 30, '숙이지 않으면 위험하다');
+  console.log(`들여다보기 검사 통과 (방문 ${vs}회 중 ${pk}회, 한 번도 안 숙이면 150판 중 ${lazy}판 사망)`);
 }
 
 // 강탈: 신호 뒤 숨어 넘기면 괴물이 사무실을 뒤지고 현금 일부를 가져간다(보유 주식은 그대로)
 {
   const run1 = (stage, perks) => { const s = createState(rnd, stage, perks); s.market.cash = 1e7; buy(s.market, 'ORION', 10); const c0 = s.market.cash, q0 = s.market.holdings.ORION.qty;
     s.elapsedTime = 100; s.nextTick = s.nextMonTick = 1e9; s.newsIdx = s.news.length; s.mon.side = 'L'; s.mon.pos = 3; s.mon.attackAt = 110; let st = null;
-    for (let i = 0; i < 300 && !s.ending && s.mon.pos; i++) for (const e of advance(s, 0.1, rnd)) { if (e.type === 'doorRattle') startHide(s); if (e.type === 'steal') st = e.amount; }
+    for (let i = 0; i < 300 && !s.ending && s.mon.pos; i++, s.crouch = s.mon.inside) for (const e of advance(s, 0.1, rnd)) { if (e.type === 'doorRattle') startHide(s); if (e.type === 'steal') st = e.amount; }
     return { s, c0, st, q0 }; };
   const a = run1(1, {});
   assert.equal(a.s.ending, null); assert.equal(a.st, Math.floor(a.c0 * CFG.STEAL[0])); assert.equal(a.s.market.cash, a.c0 - a.st); assert.equal(a.s.stolen, a.st); assert.equal(a.s.market.holdings.ORION.qty, a.q0, '주식은 무사');
@@ -187,6 +217,7 @@ console.log('정확성 검사 통과');
     const s = createState(rnd, 1 + (k % 5)); s.market.cash = 5e6; s.newsIdx = s.news.length; // 사냥 모드 없이
     let fake = false;
     while (!s.ending && s.elapsedTime < CFG.GAME_SECONDS) {
+      s.crouch = s.mon.inside;
       for (const e of advance(s, 0.1, rnd)) {
         if (e.type === 'fakeKnock') { fakes++; fake = true; assert(s.metDoor, '가짜 노크는 진짜가 문 앞에 온 뒤에만'); assert.equal(s.mon.pos, 0); assert(s.mon.cooldownUntil >= s.mon.fakeUntil + CFG.MON.FAKE_GAP - 1e-9, '가짜 뒤 진짜 대기'); }
         if (e.type === 'fakeEnd') { ends++; fake = false; }
@@ -251,7 +282,7 @@ console.log('정확성 검사 통과');
   for (let n = 0; n < 60; n++) {
     const s = createState(rnd, 1 + (n % 5)); let heardAt = null, was = false;
     while (!s.ending) {
-      if (s.mon.rattled && !s.hiding && s.elapsedTime >= handleAt(s)) startHide(s);   // 문고리 소리를 듣고서야 숨는다
+      s.crouch = s.mon.inside; if (s.mon.rattled && !s.hiding && s.elapsedTime >= handleAt(s)) startHide(s);   // 문고리 소리를 듣고서야 숨는다
       advance(s, 0.05, rnd); const m = s.mon, h = hushed(s);
       assert(!(h && beforeHush(s, 1.3)), '정적과 마지막 노크가 겹치지 않는다');
       if (m.fakeSide) assert.equal(h, s.elapsedTime >= m.fakeKnockEnd);

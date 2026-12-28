@@ -103,7 +103,7 @@ function setMode(m) {
   setBend();
   office.setCctv(m === 'cctv' ? cctvSide : null); setCamLabel();
   $('h-help').textContent = m === 'cctv' ? '1·2 / ←→: 카메라 전환 · F: 보고 있는 쪽 문 잠그기 · C: CCTV 닫기 · SPACE: 거래 화면 · E: 은신'
-    : m === 'hide' ? '' : officeHelp();
+    : m === 'hide' ? 'Ctrl 누르고 있기: 몸 숙이기' : officeHelp();
   touchBar();
   if (showThree) { resize3d(); office.setHide(m === 'hide'); }
   if (m === 'trade') { forceChart = true; renderTrade(true); }
@@ -333,7 +333,7 @@ function lockLabel() {
 // 터치 버튼줄: 지금 화면에서 할 수 있는 것만 보인다 (거래 화면은 위쪽 #top .acts를 아래로 내려 쓴다)
 const TB = (k) => document.querySelector(`[data-tb="${k}"]`);
 function touchBar() {
-  const m = S.mode, peep = !!peepSide, show = { trade: !peep && (m === 'office' || m === 'cctv'), back: peep, lock: peep, cctv: !peep && (m === 'office' || m === 'cctv'), hide: m === 'office' || m === 'cctv', pause: true };
+  const m = S.mode, peep = !!peepSide, show = { trade: !peep && (m === 'office' || m === 'cctv'), back: peep, lock: peep, cctv: !peep && (m === 'office' || m === 'cctv'), hide: m === 'office' || m === 'cctv', crouch: m === 'hide', pause: true };
   document.body.classList.toggle('peep', peep);
   for (const k in show) TB(k).hidden = !show[k];
   TB('cctv').textContent = m === 'cctv' ? 'CCTV 닫기' : 'CCTV';
@@ -350,7 +350,7 @@ function renderHud() {
     const lockKey = S.mode === 'cctv' || peepSide ? tt('[F]') : isTouch() ? '(CCTV·문구멍)' : '(CCTV·문구멍에서 F)'; // F는 보고 있는 문만 잠근다
     $('h-stat').innerHTML = `<span class="${S.hiding || hc > 0 ? 'wait' : 'ok'}">${S.hiding ? '은신 중' : hc > 0 ? `은신 대기 ${Math.ceil(hc)}s` : tt('은신 가능 [E]')}</span><span class="${ls || lc > 0 ? 'wait' : 'ok'}">${ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : lc > 0 ? `잠금 대기 ${Math.ceil(lc)}s` : `잠금 가능 ${lockKey}`}</span>`;
   }
-  $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? '은신 중…' : ''; // 남은 시간은 보여 주지 않는다: 언제 나가는지 모르는 채 숨소리·심장 소리로 견딘다
+  $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? peekHint() || '은신 중…' : ''; // 남은 시간은 보여 주지 않는다: 언제 나가는지 모르는 채 숨소리·심장 소리로 견딘다
   const cd = hideCooldownLeft(S);
   $('cc-time').textContent = clockText(S.elapsedTime);
   office.updateScreen(drawMini, S.mon.pos >= 3 || fakeActive(S) ? '#FF4040' : '#00E676');
@@ -453,6 +453,24 @@ function tryHide() {
   if (fooled) rec().fooled++;
   sfx.hideSound(); setMode('hide'); toast(''); // 숨었으니 "지금 숨어라" 같은 지난 안내를 지운다
 }
+// 숙이기(사물함 안): Ctrl이나 터치 버튼을 누르고 있는 동안. 판정은 events.js(S.crouch)
+let crouchHeld = false, peekSeen = false;   // peekSeen: 이번 은신에서 들여다보기를 겪고 있다
+const PEEK_KEY = 'blackmarket-v2-peek';     // '1' = 들여다보기를 한 번 넘겼다: 큰 안내를 더 띄우지 않는다
+function setCrouch(v) { crouchHeld = v; TB('crouch').classList.toggle('on', v); }
+function peekHint() { // 처음 겪는 들여다보기에서만: 괴물이 멈춰 선 순간부터 숙이라고 알린다
+  const m = S.mon, t = S.elapsedTime; if (!m.peekAt) return '';
+  peekSeen = true; try { if (localStorage.getItem(PEEK_KEY)) return ''; } catch { /* 무시 */ }
+  if (t < m.peekAt - 1.2 || t >= m.peekEnd) return '';
+  return S.crouch ? '아직 떼지 마라. 발이 보인다' : isTouch() ? '숙이기 버튼을 누르고 있어라' : 'Ctrl을 누르고 있어라';
+}
+const isCtrl = (e) => e.code === 'ControlLeft' || e.code === 'ControlRight';
+addEventListener('keydown', (e) => {
+  if (!S || !playing() || S.paused) return;
+  if (isCtrl(e)) { setCrouch(true); if (S.hiding) e.preventDefault(); return; }
+  if (S.hiding && e.ctrlKey) { e.preventDefault(); if (e.code !== 'Escape') e.stopImmediatePropagation(); }   // 숙인 채 다른 키를 눌러도 브라우저 단축키가 열리지 않게
+}, true);
+addEventListener('keyup', (e) => { if (isCtrl(e) && !(S && S.paused)) setCrouch(false); }, true);   // 일시정지 중에 뗀 것은 무시: 다시 시작하자마자 들키지 않게, 다음에 눌렀다 뗄 때까지 숙인 채로 둔다
+addEventListener('wheel', (e) => { if (e.ctrlKey && S && S.hiding) e.preventDefault(); }, { passive: false });   // Ctrl+휠 확대 막기
 function toggleLook() {
   if (!playing() || S.paused) return;
   if (S.mode === 'trade') setMode('office'); else if (S.mode === 'office' || S.mode === 'cctv') setMode('trade');
@@ -576,7 +594,8 @@ function showEnding() {
   let tip = '';
   if (k === 'BAD' && !S.mon.doomed) { // 왜 죽었는지: 노크 중에 숨음 / 은신 대기 중 / 숨지 않음
     const end = ' 장부의 당신 이름 옆에 붉은 글씨가 찍혔다. 「손실 처리」', sec = handleSec(S).toFixed(1);
-    if (S.mon.lockerBurst) { T[3] = '노크가 멈추기 전에 사물함에 들어갔다. 그것은 철문 닫히는 소리를 들었다.' + end; tip = '노크가 들리는 동안에는 숨지 마세요. 노크가 멈추고 문고리가 돌아간 뒤에 숨어야 합니다.'; }
+    if (S.mon.spotted) { T[3] = '사물함 틈으로 그것과 눈이 마주쳤다.' + end; tip = `발소리가 사물함 앞에서 멈추면 ${isTouch() ? '숙이기 버튼' : 'Ctrl'}을 누르고 있으세요. 아래 틈에서 발이 사라진 뒤에 떼야 합니다.`; }
+    else if (S.mon.lockerBurst) { T[3] = '노크가 멈추기 전에 사물함에 들어갔다. 그것은 철문 닫히는 소리를 들었다.' + end; tip = '노크가 들리는 동안에는 숨지 마세요. 노크가 멈추고 문고리가 돌아간 뒤에 숨어야 합니다.'; }
     else if (S.hideCooldownUntil > S.mon.burstAt - CFG.MON.BURST) { T[3] = '사물함에서 나온 지 얼마 되지 않았다. 다시 숨기도 전에 문이 열렸다.' + end; tip = `한 번 숨고 나오면 ${hideCooldown(S)}초 동안 다시 숨을 수 없습니다. 가짜 노크인지 문구멍이나 CCTV로 먼저 확인하세요.`; }
     else { T[3] = '문고리가 돌아갔지만 숨지 못했다. 문이 벌컥 열리고 그것이 달려들었다.' + end; tip = `문고리 소리가 나면 ${sec}초 안에 사물함에 숨으세요.`; }
   }
@@ -677,7 +696,7 @@ function handle(events) {
   const stole = events.some((e) => e.type === 'steal');   // 은신 성공 → 강탈 → 떠남은 한 줄로 합친다
   for (const e of events) {
     if (e.type === 'news') { addMark(e.item); log(e.item.tag, e.item.text); if (quiet) { /* 소리 없음 */ } else if (e.item.fx === 'drum') sfx.drum(1); else if (e.item.list) sfx.listing(); else sfx.news(); if (e.item.list) { buildList(); crtShake(200); } }
-    else if (e.type === 'hideEnd') { if (e.early || !stole) sysLog(e.early ? '[경고] 너무 일찍 숨었다! 아직 문 앞에 있다…' : `은신 완료. (재사용 대기 ${e.cooldown}초)`, e.early ? 'horror' : 'sys'); sfx.lockerOut(); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
+    else if (e.type === 'hideEnd') { if (peekSeen) { peekSeen = false; try { localStorage.setItem(PEEK_KEY, '1'); } catch { /* 무시 */ } } if (isTouch()) setCrouch(false); if (e.early || !stole) sysLog(e.early ? '[경고] 너무 일찍 숨었다! 아직 문 앞에 있다…' : `은신 완료. (재사용 대기 ${e.cooldown}초)`, e.early ? 'horror' : 'sys'); sfx.lockerOut(); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
     else if (e.type === 'monMove') {
       if (e.pos === 2) sfx.step(0.3);
       else if (e.pos === 3) { doorThreat(S.mon.side); rec().door++; firstKnockTip(); }
@@ -689,9 +708,9 @@ function handle(events) {
       if (S.mode === 'trade') renderTrade(true);
     }
     // doorRattle(숨을 순간)은 글·경고음·화면 흔들림으로 알리지 않는다: 문고리 덜컥 소리(모든 화면), 사무실 화면(문이 살짝 열림), 문구멍(괴물이 숙여 손잡이를 잡음)
-    else if (e.type === 'monEnter') { office.setGaze(!e.hunting && Math.random() < FX.GAZE_P); if (e.hunting) sysLog('문이 열렸다… 발소리가 곧장 이쪽으로 온다.', 'horror'); sfx.doorEnter(e.side); if (e.hunting) sfx.growl(); if (e.hunting) { timers.step = 0; } }
-    else if (e.type === 'lockerBurst') { // 너무 일찍 숨었다: 사물함 철문이 벌컥
-      sfx.lockerBurst(); crtShake(600); document.body.classList.add('shaking');
+    else if (e.type === 'monEnter') { timers.peek = 0; if (e.hunting) sysLog('문이 열렸다… 발소리가 곧장 이쪽으로 온다.', 'horror'); sfx.doorEnter(e.side); if (e.hunting) sfx.growl(); if (e.hunting) { timers.step = 0; } }
+    else if (e.type === 'lockerBurst') { // 너무 일찍 숨었거나(소리) 틈으로 눈이 마주쳤다: 사물함 철문이 벌컥
+      if (e.spotted) sfx.growl(); sfx.lockerBurst(); crtShake(600); document.body.classList.add('shaking');
       const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.75; requestAnimationFrame(() => { f.style.transition = 'opacity .4s'; f.style.opacity = 0; });
       sysLog('쾅! 사물함 철문이 벌컥 열렸다. …찾았다.', 'horror'); $('h-hide').textContent = '';
     }
@@ -713,6 +732,11 @@ function handle(events) {
 }
 function ambience(dt) {
   const pos = S.mon.pos;
+  if (S.hiding && S.mon.peekAt) { // 들여다보기: 발소리가 사물함 앞에서 멎고 → 나무가 삐걱이며 허리를 숙인다 → (오래 볼 때) 반 걸음 물러나는 척
+    const k = S.elapsedTime - S.mon.peekAt, len = S.mon.peekEnd - S.mon.peekAt;
+    if (timers.peek === 0 && k > -0.75) { timers.peek = 1; sfx.lean(); }
+    if (timers.peek === 1 && len > 2.8 && k > len * 0.42) { timers.peek = 2; sfx.stepInside(0.8); }
+  }
   const hour = Math.floor(S.elapsedTime / (CFG.GAME_SECONDS / 6));                          // 정각(01:00~05:00)마다 벽시계 종
   if (timers.hour === undefined) timers.hour = hour; else if (hour > timers.hour) { timers.hour = hour; if (hour < 6 && !hushed(S)) sfx.chime(); }
   const blind = S.mode === 'cctv' && pos < 3 && S.elapsedTime < S.mon.glitchUntil;            // CCTV 신호 끊김
@@ -779,6 +803,7 @@ function frame(now) {
   music();
   if (playing() && !S.paused) {
     const d = dt * CFG.TIME_SCALE;
+    S.crouch = S.hiding && crouchHeld;
     handle(advance(S, d)); if (!S.ending) { ambience(d); checkLiq(); }
     if (now - lastSave > 5000) { lastSave = now; saveGame(); }
   }
@@ -798,7 +823,7 @@ function frame(now) {
     office.setStage(dpos, dpos * 30); const blind = S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil; // CCTV 신호 끊김: 괴물이 화면에 안 잡힌다
     if (peepSide) { office.setPeep(peepSide, blind); if (office.doorAngle(peepSide) > 0.3) setPeep(null); } // 문구멍도 복도 불이 꺼지면(신호 끊김) 괴물이 안 보인다. 문이 열리면 빠진다
     office.setFake(fakeActive(S) && !S.mon.pos ? S.mon.fakeSide : null); // 가짜 노크: 사무실 화면도 붉은 빛·노크는 같고, 문이 열리지 않는다. 문구멍·CCTV로는 빈 복도
-    const mn = S.mon; office.setMonster(blind ? null : mn.side, blind ? 0 : mn.pos, mn.lockerBurst ? 'locker' : mn.burstAt ? 'burst' : mn.hunting ? 'hunt' : mn.inside ? 'inside' : mn.rattled && S.elapsedTime >= handleAt(S) ? 'rattle' : 'wait'); /* 문틈·숙인 자세는 문고리 소리와 함께: 정적 중에는 화면으로도 진짜인지 알 수 없다 */ office.update(dt, now / 1000); office.render(now);
+    const mn = S.mon; office.setMonster(blind ? null : mn.side, blind ? 0 : mn.pos, mn.lockerBurst ? 'locker' : mn.burstAt ? 'burst' : mn.hunting ? 'hunt' : mn.inside ? 'inside' : mn.rattled && S.elapsedTime >= handleAt(S) ? 'rattle' : 'wait', mn.inside ? S.elapsedTime - mn.insideAt : 0); office.setGaze(mn.peekAt ? { at: mn.peekAt - mn.insideAt, end: mn.peekEnd - mn.insideAt } : null); office.setCrouch(!!S.crouch); /* 문틈·숙인 자세는 문고리 소리와 함께: 정적 중에는 화면으로도 진짜인지 알 수 없다 */ office.update(dt, now / 1000); office.render(now);
     if (now - lastUi > 250) { lastUi = now; renderHud(); }
   } else if (m === 'jumpscare') {
     const hits = office.jumpHits, last = hits[hits.length - 1];   // 방망이가 내려치는 순간들 (office.js JUMP_HITS)
@@ -868,7 +893,12 @@ $('btn-cctv').onclick = toggleCctv; $('cc-close').onclick = toggleCctv; $('cc-lo
 document.querySelectorAll('#cctv [data-cam]').forEach((b) => { b.onclick = () => setCam(b.dataset.cam); });
 $('btn-hide').onclick = tryHide;
 $('btn-pause').onclick = () => pause(true);
-$('touchbar').addEventListener('click', (e) => { const b = e.target.closest('[data-tb]'); if (b) ({ trade: toggleLook, back: () => setPeep(null), lock: tryLock, cctv: toggleCctv, hide: tryHide, pause: () => pause(true) })[b.dataset.tb](); });
+{ const b = TB('crouch'); // 누르고 있는 동안만 숙인다
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* 무시 */ } setCrouch(true); });
+  b.addEventListener('pointerup', () => { if (!(S && S.paused)) setCrouch(false); });       // 일시정지(눕힘·앱 전환) 중에 뗀 것은 무시(Ctrl과 같다)
+  b.addEventListener('pointercancel', () => { if (!(S && S.hiding)) setCrouch(false); });   // 전화·알림이 터치를 끊은 것은 손을 뗀 것이 아니다. 은신이 끝나면 풀린다
+  b.addEventListener('contextmenu', (e) => e.preventDefault()); }
+$('touchbar').addEventListener('click', (e) => { const b = e.target.closest('[data-tb]'); if (b) ({ trade: toggleLook, back: () => setPeep(null), lock: tryLock, cctv: toggleCctv, hide: tryHide, crouch: () => {}, pause: () => pause(true) })[b.dataset.tb](); });
 $('mtabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mt]'); if (b) setMtab(b.dataset.mt); });
 $('mticker').onclick = () => setMtab('feed');
 $('look-l').onclick = () => office.look(-0.85, 0); $('look-r').onclick = () => office.look(0.85, 0); // 세로 화면은 좁아 양쪽 문이 화면 밖에 있다

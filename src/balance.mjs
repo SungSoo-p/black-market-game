@@ -6,7 +6,7 @@ import { CFG } from './config.js';
 const N = Number(process.argv[2] || 300);
 const REACT = Number(process.argv[3] || 1); // 문 앞 도착 후 매초 은신을 알아채는 확률 (1=완벽, 0.25≈평균 4초 지연)
 const STAGE = Number(process.argv[4] || 1); // 스테이지(1~5): 괴물 난이도 배수. CLEAR(다음 스테이지)는 GOOD으로 센다
-const react =(s, rnd) => { if (s.mon.pos >= 3 && s.mon.rattled && !s.hiding && rnd() < REACT) startHide(s); }; // 손잡이가 돌아가는 신호 뒤에 숨는다
+const react =(s, rnd) => { s.crouch = s.mon.inside; /* 들어와 있는 동안 숙인다 */ if (s.mon.pos >= 3 && s.mon.rattled && !s.hiding && rnd() < REACT) startHide(s); }; // 손잡이가 돌아가는 신호 뒤에 숨는다
 const mkRnd = (seed) => { let x = seed % 2147483647 || 1; return () => (x = (x * 16807) % 2147483647) / 2147483647; };
 
 // 판마다 뉴스가 다르므로, 그 판의 제보 → 뉴스 짝으로 일정표를 만든다: {open:제보 시각, close:뉴스 시각+지속(헛소문이면 15초 뒤), sym, dir:제보가 암시한 방향}

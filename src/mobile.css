@@ -187,3 +187,7 @@ body.m[data-mode="hide"] #h-help,body.touch[data-mode="hide"] #h-help,body.m[dat
   body.m #st-list{gap:6px}
   body.m .st{padding:8px 12px;font-size:15px}
 }
+#touchbar [data-tb="crouch"]{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#touchbar [data-tb="crouch"].on{background:#5a3a08;color:#fff}
+body[data-mode="hide"] #touchbar{grid-auto-columns:auto;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}
+body[data-mode="hide"] #touchbar button{min-height:58px}

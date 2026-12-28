@@ -392,6 +392,7 @@ export const hideSound = guard(() => {   // 사물함에 들어감 + 떨리는 �
   for (let i = 0; i < 2; i++) { const t0 = 0.6 + i * 2.1; N(t0, 0.95, 0.25, { f: 1150, q: 0.8, a: 0.7, wet: 0.1 }); N(t0 + 1.0, 1.0, 0.18, { f: 700, q: 0.9, a: 0.08, wet: 0.1 }); }
 });
 export const breath = guard(() => { N(0, 0.95, 0.2, { f: 1150, q: 0.8, a: 0.7, wet: 0.1 }); N(1.0, 1.0, 0.15, { f: 700, q: 0.9, a: 0.08, wet: 0.1 }); }); // 은신 중 숨: 들이쉬고 내쉬기 한 번
+export const lean = guard(() => { O('sawtooth', 78, 0, 0.75, 0.05, { to: 52 }); O('triangle', 132, 0.05, 0.6, 0.14, { to: 84 }); for (const [t, v] of [[0.02, 0.3], [0.19, 0.2], [0.31, 0.34], [0.52, 0.24]]) N(t, 0.035, v, { f: rnd(900, 1700), q: 2.5, wet: 0.12 }); }); // 들여다보기 예고: 사물함 앞에서 나무 몸통이 우두둑 굽는다
 export const doorLock = guard(() => { metal(0, 1300, 0.22, 0.1); metal(0.05, 820, 0.28, 0.16); N(0.04, 0.05, 0.25, { type: 'highpass', f: 2200 }); }); // 문 잠금: 걸쇠가 '찰칵' 걸린다
 export const lockerOut = guard(() => { metal(0, 460, 0.35, 0.3); O('sawtooth', 220, 0.08, 0.4, 0.05, { to: 320, bp: 900, q: 8 }); });
 export const heart = guard(() => { O('sine', 62, 0, 0.16, 0.7, { to: 40 }); O('sine', 55, 0.18, 0.2, 0.45, { to: 38 }); });

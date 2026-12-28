@@ -2,7 +2,7 @@
 import { CFG, STORY, NEWS_POOL, NEWS_GEN } from './config.js';
 import { createMarket, tickPrices, addShock, listStock, liquidate, totalAssets, checkLimits } from './market.js';
 
-const H = CFG.HIDE, M = CFG.MON;
+const H = CFG.HIDE, M = CFG.MON, PE = CFG.PEEK;
 const night = (s) => Math.min(1, s.elapsedTime / CFG.GAME_SECONDS); // 0(00:00)~1(06:00)
 // 난이도 배수: 스테이지 배수 × (사냥 모드면) 사냥 배수
 const stageIdx = (s) => Math.min(CFG.STAGE.COUNT, Math.max(1, s.stage || 1)) - 1;
@@ -21,7 +21,7 @@ export const rewardPicks = (cash) => Math.max(0, Math.min(RW.MAX, Math.floor((ca
 export const canPick = (perks, k) => !!PK[k] && ((perks && perks[k]) || 0) < PK[k].max;
 export function addPerk(perks, k) { if (!canPick(perks, k)) return false; perks[k] = (perks[k] || 0) + 1; return true; }
 
-export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0, rattled: false, inside: false, burstAt: 0, heard: false, hunting: false, lockerAt: 0, lockerBurst: false, fakeSide: null, fakeKnockEnd: 0, fakeUntil: 0 }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
+export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0, rattled: false, inside: false, burstAt: 0, heard: false, hunting: false, lockerAt: 0, lockerBurst: false, insideAt: 0, peekAt: 0, peekEnd: 0, seen: 0, spotted: false, fakeSide: null, fakeKnockEnd: 0, fakeUntil: 0 }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
 
 // 판마다 다른 뉴스 일정: 고정 줄거리(STORY) 사이에 종목·시각·방향·규모·문구가 무작위인 시장 사건을 끼워 넣는다.
 // 사건 = 제보(hint) → 몇 초 뒤 뉴스(news, 가격 충격). 일부는 가짜 제보(뉴스가 반대로), 제보 없는 기습 뉴스, 뉴스 없는 헛소문.
@@ -72,7 +72,7 @@ export function createState(rnd = Math.random, stage = 1, perks = {}) {
     paused: false,
     elapsedTime: 0,
     market,
-    hiding: false, hiddenUntil: 0, hideCooldownUntil: 0, lockSide: null, lockUntil: 0, lockCooldownUntil: 0,
+    hiding: false, crouch: false, visits: 0, visited: false, hiddenUntil: 0,   // crouch: 사물함에서 숙이고 있다(입력, main.js) · visits: 이번 밤에 뒤지고 나간 횟수 · visited: 이번 은신 중에 들어왔다 나갔다 hideCooldownUntil: 0, lockSide: null, lockUntil: 0, lockCooldownUntil: 0,
     mon: newMon(), nextMonTick: 1,
     nextTick: 1, newsIdx: 0,
     ending: null,           // CLEAR(다음 스테이지) | GOOD(최종 스테이지 클리어) | NORMAL | BAD
@@ -100,7 +100,7 @@ export function startHide(s) {
   if (s.hiding) return { ok: false, msg: '이미 은신 중입니다.' };
   const cd = hideCooldownLeft(s);
   if (cd > 0) return { ok: false, msg: `은신 재사용 대기 ${Math.ceil(cd)}초` };
-  s.hiding = true; s.hiddenUntil = s.elapsedTime + hideSeconds(s);
+  s.hiding = true; s.visited = false; s.hiddenUntil = s.elapsedTime + hideSeconds(s);
   const m = s.mon; // 노크 중(손잡이 신호 전)에 사물함에 들어가면 소리를 듣는다 → 곧장 들어와 사물함 철문을 연다
   if (m.pos === 3 && !m.rattled && !m.burstAt) { m.heard = true; m.attackAt = Math.min(m.attackAt, s.elapsedTime + M.HEARD_OPEN); }
   return { ok: true };
@@ -120,7 +120,7 @@ const between = (a, rnd) => a[0] + rnd() * (a[1] - a[0]);
 const arrive = (s, t, rnd) => { s.mon.graceLen = between(M.DOOR_GRACE, rnd); s.mon.attackAt = t + s.mon.graceLen; }; // 문 앞 도착: 유예 시간은 매번 다르다
 function maybeGlitch(s, t, rnd) { if (s.mon.pos < 3 && rnd() < glitchP(s)) s.mon.glitchUntil = t + between(M.GLITCH_SEC, rnd); }
 const monStep = (s, rnd) => (M.STEP_MIN + rnd() * (M.STEP_MAX - M.STEP_MIN)) * (1 - M.SPEEDUP * night(s)) * mul(s, 'STEP');
-function monLeave(s, t, ev) { const from = s.mon.pos, side = s.mon.side, inside = s.mon.inside; s.mon.pos = 0; s.mon.rattled = s.mon.inside = s.mon.heard = s.mon.hunting = s.mon.lockerBurst = false; s.mon.burstAt = s.mon.lockerAt = 0; s.mon.side = null; s.mon.cooldownUntil = t + (from >= 3 ? CFG.STAGE.SEARCH_GAP[stageIdx(s)] : M.MIN_GAP * (s.hunt ? CFG.HUNT_MODE.MIN_GAP : 1)); ev.push({ type: 'monLeave', from, side, inside }); }   // inside: 사무실을 뒤지고 나감(문 열고 닫는 소리)
+function monLeave(s, t, ev) { const from = s.mon.pos, side = s.mon.side, inside = s.mon.inside; s.mon.pos = 0; s.mon.rattled = s.mon.inside = s.mon.heard = s.mon.hunting = s.mon.lockerBurst = s.mon.spotted = false; s.mon.burstAt = s.mon.lockerAt = s.mon.insideAt = s.mon.peekAt = s.mon.peekEnd = s.mon.seen = 0; s.mon.side = null; s.mon.cooldownUntil = t + (from >= 3 ? CFG.STAGE.SEARCH_GAP[stageIdx(s)] : M.MIN_GAP * (s.hunt ? CFG.HUNT_MODE.MIN_GAP : 1)); ev.push({ type: 'monLeave', from, side, inside }); }   // inside: 사무실을 뒤지고 나감(문 열고 닫는 소리)
 
 // 매초: 무작위 출현 판정 (밤이 깊을수록 확률 상승)
 // 가짜 노크: 괴물 없이 한쪽 문에서 노크만 들린다(노크 → 조용 → 사라짐). 거래 화면에서는 진짜와 똑같이 보이고, CCTV·문구멍·사무실 화면으로만 가려낸다.
@@ -172,11 +172,18 @@ function monsterMove(s, t, dt, rnd, ev) {
   } else if (m.pos === 3) {
     if (m.burstAt) { if (t >= m.burstAt && !m.attacked) { m.attacked = true; ev.push({ type: 'monAttack' }); } return; }
     if (m.hunting) { if (t >= m.lockerAt) { m.lockerBurst = true; m.burstAt = t + M.LOCKER_BURST; ev.push({ type: 'lockerBurst' }); } return; }
-    if (m.inside) return;
+    if (m.inside) { // 들여다보는 중에 서 있으면 눈이 마주친다: 곧바로 사물함을 벌컥 연다
+      if (m.peekAt && t >= m.peekAt && t < m.peekEnd && !s.crouch && (m.seen += dt) >= PE.SEEN) { m.spotted = m.heard = m.lockerBurst = true; m.burstAt = t + M.LOCKER_BURST; ev.push({ type: 'lockerBurst', spotted: true }); }
+      return;
+    }
     if (!m.rattled && !m.heard && !m.doomed && t >= m.attackAt - doorCue(s)) { m.rattled = true; ev.push({ type: 'doorRattle', side: m.side }); }
     if (t >= m.attackAt) {
       if (s.hiding && m.heard && !m.doomed) { m.hunting = true; m.lockerAt = t + M.HUNT; ev.push({ type: 'monEnter', side: m.side, hunting: true }); }
-      else if (s.hiding && !m.doomed) { m.inside = true; ev.push({ type: 'monEnter', side: m.side }); }
+      else if (s.hiding && !m.doomed) {
+        m.inside = true; m.insideAt = t;
+        if ((s.visits > 0 || (s.stage || 1) > 1) && rnd() < PE.P) { m.peekAt = t + PE.WARN; m.peekEnd = m.peekAt + between(PE.SEC, rnd); s.hiddenUntil = m.peekEnd + PE.LEAVE; }
+        ev.push({ type: 'monEnter', side: m.side, peek: !!m.peekAt });
+      }
       else { m.burstAt = t + M.BURST; ev.push({ type: 'doorBurst', side: m.side }); }
     }
   }
@@ -202,11 +209,15 @@ export function advance(s, dt, rnd = Math.random) {
 
 
   if (s.hiding && t >= s.hiddenUntil && !s.mon.heard) { // 들킨 경우에는 사물함 안에 갇힌 채로 끝까지
-    s.hiding = false;
+    const m = s.mon, found = m.inside, stay = s.crouch && (found || s.visited) && t < s.hiddenUntil + PE.STAY; // 숙이고 있으면 괴물이 나간 뒤에도 일어설 때까지 사물함에 머문다
+    if (!stay) {
+    s.hiding = s.crouch = false;
     s.hideCooldownUntil = t + hideCooldown(s);
-    const m = s.mon, found = m.inside;
+    if (s.visited) m.cooldownUntil = Math.max(m.cooldownUntil, t + CFG.STAGE.SEARCH_GAP[stageIdx(s)]); // 늦게 나와도 은신 대기보다 먼저 다시 오지 않게
+    s.visited = false;
     ev.push({ type: 'hideEnd', early: m.pos >= 3 && !m.inside && !m.burstAt, cooldown: hideCooldown(s) }); // early: 문을 열기 전에 은신이 끝났다(너무 일찍 숨음)
-    if (found) { // 사무실을 뒤지던 괴물은 아무도 못 찾고, 현금 일부를 챙겨 떠난다
+    }
+    if (found) { s.visits = (s.visits || 0) + 1; s.visited = s.hiding; // 사무실을 뒤지던 괴물은 아무도 못 찾고, 현금 일부를 챙겨 떠난다
       const amount = Math.floor(s.market.cash * stealRate(s));
       if (amount > 0) { s.market.cash -= amount; s.stolen = (s.stolen || 0) + amount; ev.push({ type: 'steal', amount }); }
       monLeave(s, t, ev);
