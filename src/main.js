@@ -1,4 +1,5 @@
 import './style.css';
+import './mobile.css';
 import { CFG, STOCKS, SECRETS } from './config.js';
 import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, hideSeconds, doorCue, fakeActive, lockDoor, lockedSide, lockCooldownLeft } from './events.js';
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
@@ -6,6 +7,7 @@ import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
 import * as sfx from './audio.js';
 import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap } from './crt.js';
+import { initMobile, isPhone, isTouch, tt } from './mobile.js';
 
 const $ = (id) => document.getElementById(id);
 const fe = (n) => Math.round(n).toLocaleString('ko-KR');
@@ -17,6 +19,8 @@ const TEXT_BEND = 0.13; // 타이틀 글자 휨 정도 (배경 3D는 office.js�
 const SCREEN_BEND = 0.05; // 거래 화면·공지·계약서 휨 정도 (SVG 필터 #crt-bend). 클수록 작은 글씨가 픽셀 단위로 끊긴다
 
 let S = createState();
+// 휴대폰·터치(mobile.js): 화면을 눕히거나 다른 앱으로 가면 일시정지
+initMobile({ onLayout: () => { bendMaps(); setBend(); resize3d(); forceChart = true; }, onLeave: () => { if (!S.paused) pause(true); } });
 let office = null;
 let sel = 'ORION', side = 'long', act = 'open', feedF = 'all', fillSeen = new WeakSet();
 let quality = { scale: 1, fps: 60 };
@@ -35,10 +39,22 @@ function feedAdd(k, cls, t, content) {
   const ul = $('log'), li = document.createElement('li');
   li.className = `k-${k} ${cls} fresh`; li.dataset.k = k;
   li.innerHTML = `<small>${clockText(t)}</small><b class="tg">${FEED_TAG[k]}</b>`;
-  li.append(content);
+  li.append(typeof content === 'string' ? tt(content) : content);
   ul.prepend(li);
+  tickFeed = { k, text: li.textContent.slice(li.firstChild.textContent.length + FEED_TAG[k].length) }; tick();
+  if (mtab !== 'feed' && k !== 'info' && k !== 'order') { const b = document.querySelector('#mtabs [data-mt="feed"]'); b.classList.add('new'); if (cls === 'horror') b.classList.add('alert'); }
   while (ul.children.length > 80) ul.lastChild.remove();
   markFeed(k, cls === 'horror');
+}
+// 휴대폰 배치: 소식 칸이 접혀 있어도 최근 한 줄은 보이게 하고(안내가 뜨면 잠시 그것을), 아래 칸은 탭으로 바꾼다
+let mtab = 'order', tickFeed = null, tickToast = '';
+function tick() {
+  const el = $('mticker'); el.className = tickToast ? 'k-toast' : tickFeed ? 'k-' + tickFeed.k : '';
+  el.textContent = tickToast || (tickFeed ? `[${FEED_TAG[tickFeed.k]}] ${tickFeed.text}` : '');
+}
+function setMtab(t) {
+  mtab = t; document.body.dataset.mt = t;
+  document.querySelectorAll('#mtabs button').forEach((b) => { const on = b.dataset.mt === t; b.classList.toggle('on', on); if (on) b.classList.remove('new', 'alert'); });
 }
 function log(tag, text) { feedAdd(tag === 'hint' ? 'hint' : tag === 'info' ? 'info' : tag === 'news' || tag === 'horror' ? 'news' : 'sys', tag, S.elapsedTime, text); }
 const sysLog = (text, cls = 'sys') => feedAdd('sys', cls, S.elapsedTime, text);
@@ -51,25 +67,29 @@ function markFeed(k, alert) { const fk = k === 'news' ? 'hint' : k; if (feedF ==
 const TOAST_SEC = 4; // 안내 줄은 이만큼 뒤에 저절로 지운다
 let toastTimer = 0;
 const toast = (t) => {
+  t = tt(t); tickToast = S.mode === 'trade' ? t : ''; tick();
   $('status').textContent = S.mode === 'trade' ? t : ''; $('h-toast').textContent = t; // 3D 화면의 안내가 거래 화면까지 따라오지 않게
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('status').textContent = ''; $('h-toast').textContent = ''; }, TOAST_SEC * 1000);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('status').textContent = ''; $('h-toast').textContent = ''; tickToast = ''; tick(); }, TOAST_SEC * 1000);
 };
 
 // ── 모드 전환 (2D 거래 ↔ 3D 사무실 ↔ 은신)
 // 문구멍: 사무실에서 문을 클릭하면 렌즈 너머로 그쪽 복도를 본다. 클릭·ESC·SPACE·E·C로 나온다. 문이 열리면 저절로 빠진다.
 const OFFICE_HELP = '모니터 클릭 / SPACE: 거래 · 작은 모니터 클릭 / C: CCTV · 사물함 클릭 / E: 은신 · 문 클릭: 문구멍 · 마우스: 주변 보기';
+const TOUCH_HELP = '화면을 밀어 둘러보기 · 문 터치: 문구멍 · 사물함 터치: 은신';
+const officeHelp = () => (isTouch() ? TOUCH_HELP : OFFICE_HELP);
 function setPeep(side) {
   if (side && (S.mode !== 'office' || office.doorAngle(side) > 0.3)) return; // 손잡이 덜컥(약 0.05)은 열림이 아니다
   if (side === peepSide) return;
   peepSide = side; office.setPeep(side); sfx.typeKey(); // 문구멍 덮개 딸깍
   hoverTip(lastHover); // 이름표를 문구멍 안/밖에 맞게 바로 바꾼다
-  $('h-help').textContent = side ? `문구멍 · ${side === 'L' ? '왼쪽' : '오른쪽'} 복도 — 클릭 / ESC: 돌아가기 · F: 이 문 잠그기 · E: 은신` : OFFICE_HELP;
+  $('h-help').textContent = side ? `문구멍 · ${side === 'L' ? '왼쪽' : '오른쪽'} 복도${isTouch() ? '' : ' — 클릭 / ESC: 돌아가기 · F: 이 문 잠그기 · E: 은신'}` : officeHelp();
+  touchBar();
 }
 function setMode(m) {
   const prev = S.mode;
   if (peepSide) { peepSide = null; office.setPeep(null); }
   if ((prev === 'trade' && m === 'office') || (prev === 'office' && m === 'trade')) { crtBurst(150); sfx.staticBurst(); }
-  S.mode = m;
+  S.mode = m; document.body.dataset.mode = m;
   if (m !== 'office') hoverTip(null);
   if (m === 'cctv' && prev !== 'cctv') { crtBurst(150); sfx.staticBurst(); }
   const is3d = m === 'office' || m === 'hide' || m === 'jumpscare' || m === 'cctv';
@@ -82,7 +102,8 @@ function setMode(m) {
   setBend();
   office.setCctv(m === 'cctv' ? cctvSide : null); setCamLabel();
   $('h-help').textContent = m === 'cctv' ? '1·2 / ←→: 카메라 전환 · F: 보고 있는 쪽 문 잠그기 · C: CCTV 닫기 · SPACE: 거래 화면 · E: 은신'
-    : OFFICE_HELP;
+    : officeHelp();
+  touchBar();
   if (showThree) { resize3d(); office.setHide(m === 'hide'); }
   if (m === 'trade') { forceChart = true; renderTrade(true); }
 }
@@ -138,7 +159,7 @@ function renderTrade(force) {
   $('cash').textContent = fe(m.cash) + '원';
   const gc = (m.cash / CFG.GOAL_CASH) * 100;   // 마감 판정은 현금 기준
   $('goalbar').style.width = Math.min(100, gc) + '%'; $('goalv').textContent = gc.toFixed(1) + '%';
-  $('goal-left').textContent = m.cash >= CFG.GOAL_CASH ? '· 달성! 현금 유지' : `· 부족 ${fe(Math.ceil((CFG.GOAL_CASH - m.cash) / 1e4))}만 원`;   // 칸이 좁아 만 원 단위로 줄인다
+  $('goal-left').textContent = m.cash >= CFG.GOAL_CASH ? '· 달성! 현금 유지' : `${isPhone() ? '목표까지' : '· 부족'} ${fe(Math.ceil((CFG.GOAL_CASH - m.cash) / 1e4))}만 원`;   // 칸이 좁아 만 원 단위로 줄인다
   const left = Math.max(0, CFG.GAME_SECONDS - S.elapsedTime);
   $('timebar').style.width = (S.elapsedTime / CFG.GAME_SECONDS) * 100 + '%';
   $('clock-left').textContent = `· ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} 남음`;
@@ -206,6 +227,7 @@ function renderTicket() {
   const held = side === 'long' ? h.qty : h.sq;
   $('act-open').textContent = side === 'long' ? '매수 (진입)' : '공매도 (진입)';
   $('act-close').textContent = `${side === 'long' ? '매도' : '환매'} (청산${held ? ` · 보유 ${fe(held)}주` : ''})`;
+  if (isPhone()) { $('act-open').textContent = side === 'long' ? '매수 진입' : '공매도 진입'; $('act-close').textContent = (side === 'long' ? '매도 ' : '환매 ') + (held ? `${fe(held)}주` : '청산'); }
   $('act-close').classList.toggle('has', held > 0);
   const sb = $('btn-submit');
   sb.className = 'submit ' + (a === 'buy' || a === 'cover' ? 'buy' : 'sell');
@@ -227,6 +249,7 @@ function renderPositions() {
   });
   const html = rows.join('') || '<div class="empty">보유 포지션이 없습니다</div>';
   if (html !== posKey) { posKey = html; $('positions').innerHTML = html; }
+  $('mt-pos').className = tot >= 0 ? 'up' : 'dn'; $('mt-pos').textContent = rows.length ? `${tot >= 0 ? '+' : ''}${fe(tot)}` : '';
   $('pos-total').innerHTML = rows.length ? `<span class="${tot >= 0 ? 'up' : 'dn'}">${tot >= 0 ? '+' : ''}${fe(tot)}</span>` : '';
 }
 function closePos(sym) {
@@ -290,31 +313,41 @@ function chartOverlay(m, sym) {
   return { avg: h.qty ? avgPrice(m, sym) : h.sq ? avgShortPrice(m, sym) : 0, posSide: h.qty ? 'long' : 'short', liq: liqPrice(m, sym),
     orders: (m.orders || []).filter((o) => o.sym === sym), marks: (S.marks || []).filter((k) => k.sym === sym), fills: (m.fills || []).filter((f) => f.sym === sym), seq: (m.seq && m.seq[sym]) || 0, hoverY };
 }
-function redrawChart() { const st = STOCKS.find((x) => x.sym === sel); drawChart($('chart'), S.market.candles[sel], S.market.cur[sel], !!st.special, chartOverlay(S.market, sel)); }
+function redrawChart() { const st = STOCKS.find((x) => x.sym === sel); drawChart($('chart'), S.market.candles[sel], S.market.cur[sel], !!st.special, { ...chartOverlay(S.market, sel), touch: isTouch() }); }
 // 문 잠그기(F): CCTV·문구멍으로 보고 있는 쪽 문만 잠글 수 있다. 성공 여부(괴물이 그쪽인지)는 알려 주지 않는다
 function tryLock() {
   if (!playing() || S.paused || S.mode === 'hide') return;
   const side = peepSide || (S.mode === 'cctv' ? cctvSide : null);
-  if (!side) { toast('CCTV나 문구멍으로 잠글 문 쪽을 보고 있을 때 F'); return; }
+  if (!side) { toast(isTouch() ? 'CCTV나 문구멍으로 잠글 문 쪽을 먼저 보세요' : 'CCTV나 문구멍으로 잠글 문 쪽을 보고 있을 때 F'); return; }
   const r = lockDoor(S, side);
   if (!r.ok) { if (r.msg) toast(r.msg); sfx.blip('err'); return; }
   sfx.doorLock(); toast(`${side === 'L' ? '왼쪽' : '오른쪽'} 문을 잠갔다 (${CFG.LOCK.SECONDS}초)`); lockLabel();
 }
 function lockLabel() {
   const ls = lockedSide(S), cd = lockCooldownLeft(S), b = $('cc-lock');
-  b.textContent = ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : cd > 0 ? `잠금 대기 ${Math.ceil(cd)}s` : '이쪽 문 잠그기 [F]';
+  b.textContent = ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : cd > 0 ? `잠금 대기 ${Math.ceil(cd)}s` : tt('이쪽 문 잠그기 [F]');
   b.disabled = cd > 0;
+  const tb = TB('lock'); tb.textContent = b.textContent; tb.disabled = b.disabled;
+}
+// 터치 버튼줄: 지금 화면에서 할 수 있는 것만 보인다 (거래 화면은 위쪽 #top .acts를 아래로 내려 쓴다)
+const TB = (k) => document.querySelector(`[data-tb="${k}"]`);
+function touchBar() {
+  const m = S.mode, peep = !!peepSide, show = { trade: !peep && (m === 'office' || m === 'cctv'), back: peep, lock: peep, cctv: !peep && (m === 'office' || m === 'cctv'), hide: m === 'office' || m === 'cctv', pause: true };
+  document.body.classList.toggle('peep', peep);
+  for (const k in show) TB(k).hidden = !show[k];
+  TB('cctv').textContent = m === 'cctv' ? 'CCTV 닫기' : 'CCTV';
 }
 function renderHud() {
   lockLabel();
+  { const c = hideCooldownLeft(S), b = TB('hide'); b.textContent = c > 0 ? `은신 ${Math.ceil(c)}s` : '은신'; b.disabled = c > 0; }
   const m = S.market;
   const left = Math.max(0, CFG.GAME_SECONDS - S.elapsedTime);
   $('h-clock').textContent = `S${S.stage || 1} ` + clockText(S.elapsedTime) + ` · ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')} 남음`;
   $('h-assets').textContent = '현금 ' + fe(m.cash) + '원';
   { // 3D 화면에서도 지금 숨을 수 있는지·잠글 수 있는지 보이게
     const hc = hideCooldownLeft(S), lc = lockCooldownLeft(S), ls = lockedSide(S);
-    const lockKey = S.mode === 'cctv' || peepSide ? '[F]' : '(CCTV·문구멍에서 F)'; // F는 보고 있는 문만 잠근다
-    $('h-stat').innerHTML = `<span class="${S.hiding || hc > 0 ? 'wait' : 'ok'}">${S.hiding ? '은신 중' : hc > 0 ? `은신 대기 ${Math.ceil(hc)}s` : '은신 가능 [E]'}</span><span class="${ls || lc > 0 ? 'wait' : 'ok'}">${ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : lc > 0 ? `잠금 대기 ${Math.ceil(lc)}s` : `잠금 가능 ${lockKey}`}</span>`;
+    const lockKey = S.mode === 'cctv' || peepSide ? tt('[F]') : isTouch() ? '(CCTV·문구멍)' : '(CCTV·문구멍에서 F)'; // F는 보고 있는 문만 잠근다
+    $('h-stat').innerHTML = `<span class="${S.hiding || hc > 0 ? 'wait' : 'ok'}">${S.hiding ? '은신 중' : hc > 0 ? `은신 대기 ${Math.ceil(hc)}s` : tt('은신 가능 [E]')}</span><span class="${ls || lc > 0 ? 'wait' : 'ok'}">${ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : lc > 0 ? `잠금 대기 ${Math.ceil(lc)}s` : `잠금 가능 ${lockKey}`}</span>`;
   }
   $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? `은신 중… ${Math.max(0, S.hiddenUntil - S.elapsedTime).toFixed(1)}s` : '';
   const cd = hideCooldownLeft(S);
@@ -401,7 +434,7 @@ function placeOrder(kind, price) {
 function setOtype(t) {
   otype = t; $('ot-mkt').classList.toggle('on', t === 'market'); $('ot-lmt').classList.toggle('on', t === 'limit');
   $('lprice').disabled = t !== 'limit'; document.querySelectorAll('[data-step="lprice"],#lp-now').forEach((b) => { b.disabled = t !== 'limit'; });
-  if (t === 'limit') { $('lprice').value = S.market.prices[sel]; $('lprice').focus(); $('lprice').select(); }
+  if (t === 'limit') { $('lprice').value = S.market.prices[sel]; if (!isTouch()) { $('lprice').focus(); $('lprice').select(); } } // 터치에서는 자판이 저절로 올라오지 않게
   renderTicket();
 }
 function submit() { trade(action()); }
@@ -435,7 +468,7 @@ function toggleMute(v = !sfx.isMuted()) { sfx.setMuted(v); soundLabels(); saveSo
 function toggleMusic(v = !sfx.isMusicMuted()) { sfx.setMusicMuted(v); soundLabels(); saveSound(); }
 function soundLabels() {
   const fx = sfx.isMuted() ? '효과음 켜기 [M]' : '효과음 끄기 [M]', bg = sfx.isMusicMuted() ? '배경음악 켜기 [B]' : '배경음악 끄기 [B]';
-  $('btn-mute').textContent = $('btn-mute-t').textContent = fx; $('btn-music').textContent = $('btn-music-t').textContent = bg;
+  $('btn-mute').textContent = $('btn-mute-t').textContent = tt(fx); $('btn-music').textContent = $('btn-music-t').textContent = tt(bg);
 }
 // 소리 설정은 다음 접속에도 유지
 function saveSound() { try { localStorage.setItem('bm_sound', JSON.stringify({ fx: sfx.isMuted(), bg: sfx.isMusicMuted(), fxv: sfx.fxVolume(), bgv: sfx.musicVolume() })); } catch { /* 저장 불가 환경 무시 */ } }
@@ -483,6 +516,7 @@ function start(loaded, stage = 1, perks = {}) {
     if (!loaded.news) { loaded.news = buildNews(); const i = loaded.news.findIndex((n) => n.t > loaded.elapsedTime); loaded.newsIdx = i < 0 ? loaded.news.length : i; } } // 예전 저장: 남은 뉴스를 새로 만든다
   office.reset();
   S = loaded || createState(Math.random, stage, perks); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 };
+  tickFeed = null; setMtab('order');
   $('log').innerHTML = ''; $('log-pend').innerHTML = ''; fillSeen = new WeakSet();
   for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.transition = 'none'; $('flash').style.opacity = 0; document.body.classList.remove('shaking');
@@ -753,7 +787,7 @@ document.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('clic
   const stepv = b.dataset.step === 'lprice' ? Math.max(1, Math.round(S.market.prices[sel] * 0.002)) : 1;   // 가격은 0.2% 단위
   el.value = Math.max(1, v + d * stepv); renderTicket();
 }));
-for (const id of ['qty', 'lprice']) { $(id).addEventListener('input', renderTicket); $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } }); }
+for (const id of ['qty', 'lprice']) { $(id).addEventListener('input', renderTicket); $(id).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (isTouch()) e.target.blur(); else submit(); } }); } // 휴대폰 자판의 '완료'가 주문을 넣지 않게
 document.querySelectorAll('.ftabs button').forEach((b) => { b.onclick = () => setFeed(b.dataset.f); });
 $('positions').addEventListener('pointerdown', (e) => {   // 1초마다 다시 그려지므로 click 대신 누르는 순간 처리
   const c = e.target.closest('[data-close]'); if (c) { closePos(c.dataset.close); return; }
@@ -777,6 +811,7 @@ chartEl.addEventListener('click', (e) => {
     '<button data-side="" class="cm-x">닫기</button>';
   menu.dataset.price = price; menu.classList.remove('hidden');
   const box = $('center').getBoundingClientRect(), cr = chartEl.getBoundingClientRect();
+  if (isPhone()) { menu.style.left = Math.max(4, Math.min(e.offsetX, box.width - menu.offsetWidth - 6)) + 'px'; menu.style.top = Math.min(cr.top - box.top + e.offsetY + 8, box.height - menu.offsetHeight - 4) + 'px'; return; }
   menu.style.left = Math.min(cr.left - box.left + e.offsetX + 8, box.width - 210) + 'px'; menu.style.top = Math.min(cr.top - box.top + e.offsetY + 8, box.height - 230) + 'px';
 });
 $('cmenu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const side = b.dataset.side, price = Number($('cmenu').dataset.price); closeMenu(); if (side) placeOrder(side, price); });
@@ -785,6 +820,11 @@ $('btn-look').onclick = toggleLook;
 $('btn-cctv').onclick = toggleCctv; $('cc-close').onclick = toggleCctv; $('cc-lock').onclick = tryLock;
 document.querySelectorAll('#cctv [data-cam]').forEach((b) => { b.onclick = () => setCam(b.dataset.cam); });
 $('btn-hide').onclick = tryHide;
+$('btn-pause').onclick = () => pause(true);
+$('touchbar').addEventListener('click', (e) => { const b = e.target.closest('[data-tb]'); if (b) ({ trade: toggleLook, back: () => setPeep(null), lock: tryLock, cctv: toggleCctv, hide: tryHide, pause: () => pause(true) })[b.dataset.tb](); });
+$('mtabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mt]'); if (b) setMtab(b.dataset.mt); });
+$('mticker').onclick = () => setMtab('feed');
+$('look-l').onclick = () => office.look(-0.85, 0); $('look-r').onclick = () => office.look(0.85, 0); // 세로 화면은 좁아 양쪽 문이 화면 밖에 있다
 $('btn-restart').onclick = () => start(null, nextStage, nextPerks);
 // 메인 메뉴로: 진행 중이면 저장해 두고(타이틀의 '이어하기'로 복귀) 타이틀 화면으로 돌아간다
 function goTitle() {
@@ -910,7 +950,7 @@ addEventListener('pointerdown', () => sfx.initAudio(), { once: true });
 // SVG 필터는 최근접 샘플링이라 글자가 1픽셀씩 끊기므로 필터 끝에 0.4px 번짐을 넣어 메운다.
 // 필터는 그림만 옮기고 클릭 판정은 원래 자리에 남으므로, 보이는 위치의 마우스 입력을 원래 요소 위치로 옮겨 다시 보낸다.
 function setBend() {
-  const b = document.body.classList, on = !b.contains('lowfx');
+  const b = document.body.classList, on = !b.contains('lowfx') && !isPhone();   // 휴대폰 배치는 휘지 않는다(작은 글씨·손가락 위치가 어긋난다)
   b.toggle('bent-trade', on && S.mode === 'trade'); b.toggle('bent-cctv', on && S.mode === 'cctv');
 }
 const bendK = () => (document.body.classList.contains('bent-trade') ? SCREEN_BEND : 0);
@@ -981,7 +1021,8 @@ addEventListener('keydown', (e) => {
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit1' || e.code === 'ArrowLeft')) setCam('L');
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit2' || e.code === 'ArrowRight')) setCam('R');
 });
-addEventListener('resize', () => { updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map'); if (S.mode === 'office' || S.mode === 'hide' || S.mode === 'cctv' || S.mode === 'title') resize3d(); forceChart = true; });
+function bendMaps() { if (isPhone()) return; updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map'); }
+addEventListener('resize', () => { bendMaps(); if (S.mode === 'office' || S.mode === 'hide' || S.mode === 'cctv' || S.mode === 'title') resize3d(); forceChart = true; });
 
 initCrt();
 office = createOffice($('gl'));
@@ -998,10 +1039,20 @@ const hoverTip = (e) => {
   tip.textContent = txt; tip.style.display = txt ? '' : 'none';
   if (txt) { tip.style.left = e.clientX + 16 + 'px'; tip.style.top = e.clientY + 14 + 'px'; }
 };
-$('gl').addEventListener('mousemove', (e) => { office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); hoverTip(e); });
+// 터치: 화면을 밀면 고개를 돌리고, 짧게 누르면 아래 click이 받는다. 터치 뒤에 브라우저가 흉내 내는 mousemove는 무시한다
+let touching = false, drag = null, dragged = false;
+$('gl').addEventListener('pointerdown', (e) => { touching = e.pointerType !== 'mouse'; dragged = false; drag = touching ? { id: e.pointerId, x: e.clientX, y: e.clientY, sum: 0 } : null; });
+$('gl').addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; drag.sum += Math.abs(dx) + Math.abs(dy);
+  if (drag.sum > 10) dragged = true;
+  if (dragged && !peepSide && (S.mode === 'office' || S.mode === 'hide')) office.lookBy(-dx / innerWidth, -dy / innerHeight);
+});
+for (const t of ['pointerup', 'pointercancel']) $('gl').addEventListener(t, () => { drag = null; });
+$('gl').addEventListener('mousemove', (e) => { if (touching) return; office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1); hoverTip(e); });
 $('gl').addEventListener('mouseleave', () => hoverTip(null));
 $('gl').addEventListener('click', (e) => {
-  if (S.paused || S.mode !== 'office') return;
+  if (S.paused || S.mode !== 'office' || dragged) return;
   if (peepSide) { setPeep(null); return; }
   const hit = office.pickAt(e.clientX, e.clientY);
   if (hit === 'doorL' || hit === 'doorR') setPeep(hit[4]);
@@ -1012,7 +1063,7 @@ buildList(); renderTrade(true); showBest();
 office.setFpsCap(30);
 office.updateScreen(drawMini);
 setMode('title');
-updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map');
+bendMaps(); setMtab('order');
 MENU[1].classList.toggle('dim', !hasSave());
 // 사이트에 들어오면 꺼진 TV(body.off.boot) 시작 화면: 클릭 또는 Enter로 켜지는 소리와 함께 켜지고 계약서가 나온다
 let recSec = 0;

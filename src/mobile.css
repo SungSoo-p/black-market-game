@@ -1,0 +1,189 @@
+/* 휴대폰 배치(body.m)와 터치 조작(body.touch). PC 화면은 style.css 그대로다. 기준 폭 360px. */
+#mtabs,#mticker,#touchbar,#look-l,#look-r,#btn-pause,#rotate{display:none}
+
+/* Netlify 배지(오른쪽 아래 197×64, 맨 위에 뜨는 iframe)가 있으면 그 높이만큼 아래를 비운다. 배지가 없으면 0 */
+body{--nb:0px}
+body:has(iframe[title^="Powered by Netlify"]){--nb:64px}
+body.m{--dim:#7d8c97}
+
+body.touch{-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+body.touch button,body.touch .stock,body.touch #chart{touch-action:manipulation}
+body.touch #gl{touch-action:none}
+body.touch kbd,body.touch .keys,body.touch #h-hover,body.touch #cc-close{display:none!important}
+body.touch #log:empty::before{content:"아직 소식이 없습니다."}
+
+body.m #app{height:100dvh}
+body.m .tv-ui{filter:none}
+body.m .tv-frame{top:4px;right:4px;bottom:4px;left:4px;border-radius:26px;box-shadow:0 0 0 100vmax #050606,inset 0 0 0 1px rgba(120,160,140,.25),inset 0 0 60px 8px rgba(0,0,0,.6)}
+body.m .crt-vig{opacity:.45}
+
+/* ── 타이틀·계약서·스테이지 선택 ── */
+body.m .tv-left{width:100%;padding:26px 24px calc(18px + var(--nb))}
+body.m .vcr{font-size:13px;margin-bottom:14px}
+body.m .t-main{font-size:clamp(40px,14.5vw,72px)}
+body.m .t-sub{margin:8px 0 16px}
+body.m .mi{min-height:44px;font-size:20px}
+body.m .tv-soft .notice{display:none}   /* 같은 내용이 계약서에 있다. 좁은 화면에서는 로고와 겹친다 */
+body.m #t-set{max-width:none}
+body.m #t-set .mi2{min-height:42px}
+body.m #t-story{left:10px;right:10px;top:10px;bottom:calc(10px + var(--nb));width:auto;max-height:none;transform:none;padding:16px 16px 0;gap:9px}
+body.m #t-story .sy-l{margin-left:18px}
+body.m #t-story .st,body.m #t-story #btn-sy-back{position:sticky;bottom:0;flex:0 0 auto;min-height:50px;margin-bottom:12px;background:#0a1a10}
+body.m #t-story.forced .sy-sign{margin-top:auto}
+body.m #t-stage{top:calc(50% - var(--nb) / 2);width:min(380px,90vw);max-height:calc(100% - var(--nb) - 16px);overflow-y:auto}
+body.m #t-stage .mi2{min-height:44px}
+
+/* ── 창: 일시정지·엔딩·비밀 문서 ── */
+body.m #pause,body.m #end,body.m #secret{padding:8px 0 calc(8px + var(--nb))}
+body.m .card,body.m .sc-card{width:94vw;max-height:100%!important;overflow-y:auto;padding:18px 16px}
+body.m .card.small{width:min(380px,94vw);gap:10px}
+body.m .card button{min-height:42px}
+body.m #end .card h1{font-size:30px}
+body.m #end-stats{margin:4px 0 12px;font-size:13px}
+body.m #end-stats td{padding:4px 2px;word-break:keep-all}
+body.m #end-stats td:first-child{white-space:nowrap;padding-right:10px}
+body.m .reward{margin:0 0 12px}
+body.m .reward .rw-g{grid-template-columns:1fr 1fr}
+body.m #sc-title{font-size:23px;letter-spacing:.06em}
+body.m .vn,body.m select,body.m .stepper input{font-size:16px}   /* 16px 미만이면 아이폰이 입력칸을 확대한다 */
+
+/* ── 거래 화면: 위에서부터 상태 · 종목 · 차트 · 새 소식 한 줄 · [주문|포지션|소식] · 이동 버튼 ── */
+body.m #trade{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto minmax(110px,1fr) auto auto minmax(0,auto) auto;
+  grid-template-areas:"clock goal" "assets cash" "stocks stocks" "center center" "ticker ticker" "tabs tabs" "panel panel" "acts acts";gap:1px;padding-bottom:var(--nb);animation:none;filter:none}
+body.m #trade::after{opacity:.18;animation:none}
+body.m #top,body.m #list,body.m #side{display:contents}
+body.m #list h3{display:none}
+body.m #top .cell{background:#0a0d10;padding:3px 10px;border:0;min-width:0}
+body.m #top .cell:not(.acts){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px}
+body.m #top .cell b{font-size:14px}
+body.m #top .lb{font-size:10.5px}
+body.m #top .gauge{grid-column:1/3;height:3px;margin:2px 0 0}
+body.m #top .clockcell{grid-area:clock}
+body.m #top .goal{grid-area:goal;gap:0 6px!important}
+body.m #top .cell:nth-child(2){grid-area:assets}
+body.m #top .cell:nth-child(3){grid-area:cash}
+body.m #top .cell:nth-child(3) em,body.m .goal .lb .gw{display:none}
+body.m #stocks{grid-area:stocks;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#141a1f}
+body.m .stock{padding:5px 6px;border:0;border-bottom:2px solid transparent;background:#0a0d10;min-height:46px}
+body.m .stock.sel{border-bottom-color:var(--warn);background:#141c23}
+body.m .stock .kd,body.m .stock .tag{display:none}
+body.m .stock .nm{font-size:11.5px;white-space:nowrap;overflow:hidden}
+body.m .stock .nm span{overflow:hidden;text-overflow:ellipsis}
+body.m .stock .ptag{position:absolute;right:3px;top:3px;margin:0;font-size:9px;background:#0a0d10}
+body.m .stock{position:relative}
+body.m .stock .pr{font-size:11px;flex-direction:column;line-height:1.3}
+body.m #center{grid-area:center;padding:4px 8px 2px}
+body.m #phead{flex-wrap:wrap;gap:0 10px;padding-bottom:2px}
+body.m #phead .name{font-size:14px}
+body.m #phead .price{font-size:20px}
+body.m #phead .pos{flex:0 0 100%;margin:0;padding:1px 6px;font-size:11px;overflow:hidden;text-overflow:ellipsis}
+body.m #phead .pos.none,body.m #chint{display:none}
+body.m #warnbar{grid-area:center;left:0;right:0;top:0;padding:5px 8px;font-size:12px;word-break:keep-all}
+body.m #cmenu{width:250px;display:grid;grid-template-columns:1fr 1fr}
+body.m #cmenu.hidden{display:none}
+body.m #cmenu .cm-h,body.m #cmenu .cm-x{grid-column:1/3}
+body.m #cmenu button{min-height:38px;font-size:13px}
+
+body.m #mticker{grid-area:ticker;display:block;height:35px;padding:3px 10px;overflow:hidden;background:#080b0d;font-size:11.5px;line-height:14.5px;color:#9aa7b0;word-break:keep-all;text-align:left;border:0}
+body.m #mticker.k-hint{color:#e2c27a}body.m #mticker.k-news{color:#cfd8de}body.m #mticker.k-order{color:#5fe39a}body.m #mticker.k-sys{color:#ff9a6a}
+body.m #mticker.k-toast{color:#fff3cf;background:#16222c}
+body.m #mtabs{grid-area:tabs;display:grid;grid-template-columns:repeat(3,1fr);background:#060809}
+body.m #mtabs button{position:relative;padding:0 4px;min-height:32px;font-size:12.5px;white-space:nowrap;overflow:hidden;border-width:0 0 2px;border-color:transparent;background:#060809;color:#7d8b95}
+body.m #mtabs button.on{color:#fff;border-bottom-color:var(--warn);background:#10161b}
+body.m #mtabs small{font:11px ui-monospace,Consolas,monospace}
+body.m #mtabs button.new::after{content:"";position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:50%;background:#4fd1ff}
+body.m #mtabs button.alert::after{background:#ff4040;box-shadow:0 0 6px #ff4040}
+
+/* 세 칸이 같은 자리를 쓴다. 높이는 늘 주문 칸이 정해서, 탭을 바꿔도 차트와 버튼이 움직이지 않는다 */
+body.m #side #ticket,body.m #positions,body.m #side #feed{grid-area:panel;visibility:hidden;min-height:0;background:#080a0c}
+body.m #positions,body.m #side #feed{height:0;min-height:100%;overflow:auto}
+body.m[data-mt="order"] #side #ticket,body.m[data-mt="pos"] #positions,body.m[data-mt="feed"] #side #feed{visibility:visible;z-index:1}
+body.m #side #ticket{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px 4px;padding:6px 8px;align-content:start;overflow-y:auto}
+body.m #ticket>*{margin:0}
+body.m #ticket .tabs,body.m #ticket .r-type,body.m #ticket .r-qty{grid-column:1/7}
+body.m #ticket .acts,body.m #ticket #lev-row,body.m #ticket .pcts{grid-column:7/13;margin:0}
+body.m #ticket .tabs,body.m #ticket .acts{order:1}
+body.m #ticket .r-type,body.m #ticket #lev-row{order:2}
+body.m #ticket .r-price{order:3;grid-column:1/13}
+body.m #ticket .r-qty,body.m #ticket .pcts{order:4}
+body.m #ticket #preview{order:5;grid-column:1/13}
+body.m #ticket .panic{order:6;grid-column:1/4;padding:2px;font-size:11px;line-height:1.25;word-break:keep-all}
+body.m #ticket .submit{order:7;grid-column:4/13;min-height:44px;padding:4px;font-size:14px;word-break:keep-all}
+body.m #ticket .panic,body.m #ticket .submit{position:sticky;bottom:0}   /* 낮은 화면에서 주문 칸이 스크롤돼도 주문 버튼은 보인다 */
+body.m #t-what,body.m #ticket #status,body.m #ticket .row>.lb,body.m #ticket .r-qty .unit{display:none}
+body.m #ticket .r-price:has(#lprice:disabled){display:none}
+body.m .tab{padding:3px 2px;font-size:13.5px;line-height:1.2;min-height:38px}
+body.m .tab small{display:block;margin:0;font-size:10px}
+body.m .act{padding:3px 2px;font-size:12px;word-break:keep-all}
+body.m .segs .seg,body.m .stepper button,body.m .mini,body.m .pcts button{min-height:34px;padding:2px 0}
+body.m .stepper button{flex:0 0 38px;font-size:18px}
+body.m .stepper input{padding:2px 6px}
+body.m #ticket .pcts{gap:3px}
+body.m .pcts button{font-size:11.5px}
+body.m #preview{grid-template-columns:auto 1fr auto 1fr;gap:0 6px;min-height:55px;align-content:center;padding:4px 7px;font-size:10.5px;line-height:15px}
+body.m #preview dt,body.m #preview dd{white-space:nowrap}
+body.m #preview dd:nth-of-type(odd):last-child{grid-column:2/5}
+body.m #preview .err{white-space:normal}
+body.m .posrow{padding:7px 10px}
+body.m .posrow button{min-height:34px;padding:2px 16px}
+body.m .ftabs button{min-height:32px}
+body.m #side ul{flex:1 1 auto}
+
+body.m #top .acts,body.touch #touchbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px}
+body.m #top .acts{grid-area:acts;padding:5px 8px}
+body.m #top .acts #btn-pause,body.touch #btn-pause{display:block}
+body.m #top .acts button,#touchbar button{min-height:42px;padding:2px;font-size:13px;white-space:nowrap}
+body.m #top .acts kbd{display:none}
+body.m #btn-hide,#touchbar .hide{font-weight:700}
+
+/* ── 사무실·CCTV·문구멍·사물함: 아래 터치 버튼 + 화면 밀어서 둘러보기 ── */
+body.m #touchbar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px}
+#touchbar{position:absolute;left:8px;right:8px;bottom:calc(8px + var(--nb));z-index:6}
+body.touch:not(.m) #touchbar{left:50%;right:auto;width:560px;transform:translateX(-50%);bottom:12px}
+#touchbar button{background:#0a1410e0}
+#touchbar button[hidden]{display:none}
+body[data-mode="title"] #touchbar,body[data-mode="jumpscare"] #touchbar{display:none!important}
+/* 문을 가리지 않게 바닥 쪽에 둔다 */
+#look-l,#look-r{position:absolute;bottom:calc(84px + var(--nb));z-index:6;min-height:40px;padding:2px 14px;font-size:13px;color:#cfe8d8;background:#0a1410b0;border-color:#2c6b44}
+#look-l{left:8px}#look-r{right:8px}
+body.m[data-mode="office"]:not(.peep) #look-l,body.m[data-mode="office"]:not(.peep) #look-r{display:block}
+body.knock-tip #look-l,body.knock-tip #look-r{border-color:#ffcf6a;color:#fff3cf}
+body.m #hud,body.m.bent-cctv #hud{padding:12px 14px}
+body.m .hrow{gap:8px;justify-content:space-between;font-size:13px;white-space:nowrap}
+body.m #h-stat{font-size:12px;gap:12px}
+body.m #h-toast{font-size:13.5px;word-break:keep-all}
+body.m #h-help{bottom:calc(58px + var(--nb));font-size:12px;padding:0 12px;word-break:keep-all}
+body.m #h-hide{bottom:calc(96px + var(--nb));font-size:19px;letter-spacing:.08em;padding:0 12px;word-break:keep-all}
+body.touch:not(.m) #h-help{bottom:66px}
+body.m #cctv .cc-top{top:64px;left:14px;right:14px;font-size:14px}
+body[data-mode="cctv"].m #h-toast{margin-top:42px}
+#cctv .cc-btns{z-index:7}
+body.m #cctv .cc-btns{left:8px;right:8px;bottom:calc(58px + var(--nb));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+body.touch:not(.m) #cctv .cc-btns{bottom:66px}
+body.m #cctv .cc-btns button{padding:2px;min-height:44px;font-size:12.5px;word-break:keep-all}
+body.m #cctv #cc-close{display:none}
+body.m[data-mode="hide"] #h-help,body.touch[data-mode="hide"] #h-help,body.m[data-mode="cctv"] #h-help,body.touch[data-mode="cctv"] #h-help{display:none}
+
+/* 휴대폰을 눕히면 안내만 (게임은 일시정지된다) */
+@media (pointer:coarse) and (orientation:landscape) and (min-width:501px) and (max-height:500px){
+  #rotate{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;text-align:center;background:#050606;color:#c8f5d6;font-size:18px;line-height:1.8}
+}
+/* 낮은 화면(주소창이 보이는 휴대폰): 차트 자리를 먼저 지키고 주문 칸을 촘촘하게. 넘치면 주문 칸만 스크롤된다 */
+@media (max-height:700px){
+  body.m #trade{grid-template-rows:auto auto auto minmax(142px,1fr) auto auto minmax(0,auto) auto}
+  body.m #mticker{height:20px;white-space:nowrap;text-overflow:ellipsis}
+  body.m .stock{min-height:40px;padding:3px 6px}
+  body.m #mtabs button{min-height:28px}
+  body.m .tab{min-height:34px}
+  body.m #side #ticket{gap:4px;padding:4px 8px}
+  body.m #preview{padding:2px 7px;min-height:49px}
+  body.m #ticket .submit{min-height:38px}
+  body.m .segs .seg,body.m .stepper button,body.m .mini,body.m .pcts button{min-height:30px}
+}
+@media (max-height:620px){
+  body.m .mi{min-height:38px;font-size:18px;padding:4px 0}
+  body.m .t-main{font-size:40px}
+  body.m #t-stage{padding:10px 12px;gap:6px}
+  body.m #st-list{gap:6px}
+  body.m .st{padding:8px 12px;font-size:15px}
+}

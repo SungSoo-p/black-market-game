@@ -663,10 +663,10 @@ export function createOffice(canvas) {
         vec2 uv = c * (1.0 + mix(0.035, 0.08, cctv) * r2) * 0.5 + 0.5;            // 렌즈 왜곡 (CCTV 볼록 브라운관 0.08)
         float pd = 0.0;
         if (peep > 0.5) { // 문구멍: 화면 가운데 둥근 어안 렌즈. 밖은 문 안쪽의 어둠
-          float asp = px.y / px.x; vec2 q = c * vec2(asp, 1.0) / 1.08; pd = length(q); // 렌즈 반지름 = 화면 높이의 0.54배(위아래가 살짝 잘린다)
+          float asp = px.y / px.x; vec2 sq = asp >= 1.0 ? vec2(asp, 1.0) : vec2(1.0, 1.0 / asp), q = c * sq / 1.08; pd = length(q); // 렌즈 반지름 = 화면 짧은 변의 0.54배(살짝 잘린다)
           if (pd > 1.0) { float rim = smoothstep(1.12, 1.0, pd) * 0.05; gl_FragColor = vec4(vec3(rim * 0.8, rim * 0.7, rim * 0.5), 1.0); return; }
           vec2 s = q * (1.0 + 0.6 * pd * pd) * 0.42;                               // 가운데는 크게, 가장자리는 오므라든다
-          uv = vec2(0.5 + s.x / asp, 0.5 + s.y); r2 = pd * pd * 2.0;
+          uv = 0.5 + s / sq; r2 = pd * pd * 2.0;
         }
         float line = floor(gl_FragCoord.y / 2.0), fr = floor(time * 24.0);
         uv.x += cctv * ((hash(vec2(line, fr)) - 0.5) * 0.0025 + step(0.985, hash(vec2(floor(gl_FragCoord.y / 18.0), fr))) * 0.012); // 영상 흔들림·찢김
@@ -715,6 +715,12 @@ export function createOffice(canvas) {
     setIR(false); camScreen.visible = camLabel.visible = true; scene.fog.density = FOG;
     corridorLamp.color.setHex(lc); corridorLamp.position.copy(lp); corridorLamp.intensity = li; ambient.intensity = amb;
   }
+  // 세로 화면: 가로 화각이 45도보다 좁아지지 않게 세로 화각을 넓힌다. 문구멍은 렌즈 지름을 화면 폭에 맞추므로 가로로 같은 각도를 담는다
+  let baseFov = 65;
+  function fitFov() {
+    const a = camera.aspect, rad = Math.PI / 180, v = (half) => (2 * Math.atan(Math.tan(half * rad) / a)) / rad;
+    camera.fov = a >= 1 ? baseFov : peep ? v(baseFov / 2) : Math.max(baseFov, v(22.5)); camera.updateProjectionMatrix();
+  }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
   try { renderer.compile(scene, camera); } catch (e) {}
@@ -724,7 +730,7 @@ export function createOffice(canvas) {
       gradeMat.uniforms.px.value.set(1 / Math.round(w * scale), 1 / Math.round(h * scale));
       renderer.setSize(Math.round(w * scale), Math.round(h * scale), false);
       rt.setSize(Math.round(w * scale), Math.round(h * scale));
-      camera.aspect = w / h; camera.updateProjectionMatrix();
+      camera.aspect = w / h; fitFov();
     },
     get stats() { const r = renderer.info.render; return { calls: r.calls, triangles: r.triangles }; }, // 디버그: 마지막 프레임 Draw Call·삼각형
     setFpsCap(f) { fpsCap = f; },
@@ -734,12 +740,13 @@ export function createOffice(canvas) {
     setNight(flick, dim) { nightFlick = flick; nightDim = dim; }, // 스테이지 분위기(형광등 깜빡임·밝기)
     doorAngle(k) { return doors[k].angle; },
     setMonster(side, pos, phase = 'wait') { monSide = side; monPos = pos; monPhase = phase; },
-    setCctv(side) { cctv = side; setIR(!!side); scene.fog.density = side ? CCTV_FOG : FOG; camera.fov = side ? 70 : 65; camera.updateProjectionMatrix(); },
+    setCctv(side) { cctv = side; setIR(!!side); scene.fog.density = side ? CCTV_FOG : FOG; baseFov = side ? 70 : 65; fitFov(); },
     setHide(v) { hiding = v; },
     // 문구멍(side: 'L'|'R'|null). 화각을 넓혀 셰이더 어안 렌즈가 복도 전체를 담게 한다. dark: 복도 불 꺼짐(괴물이 안 보인다)
-    setPeep(side, dark = false) { if (side !== peep) { peep = side; camera.fov = side ? 100 : cctv ? 70 : 65; camera.updateProjectionMatrix(); } peepDark = dark; },
-    setTitleView(v) { titleView = v; camera.fov = v ? 72 : 65; camera.updateProjectionMatrix(); },
+    setPeep(side, dark = false) { if (side !== peep) { peep = side; baseFov = side ? 100 : cctv ? 70 : 65; fitFov(); } peepDark = dark; },
+    setTitleView(v) { titleView = v; baseFov = v ? 72 : 65; fitFov(); },
     look(nx, ny) { tyaw = nx * 0.6; tpitch = -ny * 0.22; },
+    lookBy(dx, dy) { tyaw = Math.min(0.7, Math.max(-0.7, tyaw + dx * 1.1)); tpitch = Math.min(0.25, Math.max(-0.25, tpitch - dy * 0.6)); }, // 터치로 밀기: 화면 폭만큼 밀면 1.1rad
     knockDoor(side = monSide) { if (doors[side]) doors[side].shake = 0.5; },
     setFake(side) { fakeSide = side; },
     // 새 판 시작·메인 메뉴 복귀: 점프 스케어·은신·문·괴물 상태를 처음으로 되돌린다

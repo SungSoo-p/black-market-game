@@ -8,6 +8,7 @@ const fmt = (v) => Math.round(v).toLocaleString('ko-KR');
 // ov(선택): { avg, posSide:'long'|'short', liq, orders:[{side,limit,qty}], fills:[{side,price,seq}], seq, hoverY }
 // 그린 뒤 canvas._map 에 y↔가격 변환 정보를 남긴다 (차트 클릭 주문용).
 export function drawChart(canvas, candles, cur, special, ov = {}) {
+  const N = canvas.clientWidth < 480 ? 60 : 100;   // 휴대폰 폭에서는 캔들이 뭉개지지 않게 60개만
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
@@ -18,7 +19,7 @@ export function drawChart(canvas, candles, cur, special, ov = {}) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, w, h);
 
-  const list = (cur && cur.n > 0 ? candles.concat([cur]) : candles.slice()).slice(-100);
+  const list = (cur && cur.n > 0 ? candles.concat([cur]) : candles.slice()).slice(-N);
   const AXIS = 64, TOP = 10, volH = Math.round(h * 0.2), plotH = h - TOP - volH - 12, plotW = w - AXIS;
   if (!list.length) { g.fillStyle = DIM; g.font = '13px system-ui'; g.fillText('상장 대기 중…', 20, 30); return; }
 
@@ -36,7 +37,7 @@ export function drawChart(canvas, candles, cur, special, ov = {}) {
     g.fillStyle = DIM; g.fillText(Math.round(v).toLocaleString('ko-KR'), plotW + 6, yy);
   }
 
-  const slot = plotW / 100, bw = Math.max(2, slot * 0.68), x0 = plotW - list.length * slot;
+  const slot = plotW / N, bw = Math.max(2, slot * 0.68), x0 = plotW - list.length * slot;
   list.forEach((c, i) => {
     const x = x0 + i * slot + slot / 2, up = c.c >= c.o;
     const col = special && up ? SP : up ? UP : DOWN;
@@ -99,7 +100,7 @@ export function drawChart(canvas, candles, cur, special, ov = {}) {
     g.fillStyle = '#dfe7ec'; g.fillRect(plotW + 1, hy - 9, AXIS - 2, 18);
     g.fillStyle = '#050708'; g.fillText(fmt(hp), plotW + 5, hy);
     g.font = '11px system-ui'; g.fillStyle = 'rgba(220,230,235,.75)';
-    const tip = `클릭: ${fmt(hp)}원에 ${hp < last ? '매수·환매' : hp > last ? '매도·공매도' : '주문'} 지정가`;
+    const tip = `${ov.touch ? '' : '클릭: '}${fmt(hp)}원에 ${hp < last ? '매수·환매' : hp > last ? '매도·공매도' : '주문'} 지정가`;
     g.fillText(tip, Math.max(6, plotW - g.measureText(tip).width - 8), hy - 10);
   }
   canvas._map = { top: TOP, plotH, plotW, toPrice, last };
