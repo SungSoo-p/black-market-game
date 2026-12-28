@@ -8,11 +8,21 @@ import { radial } from './textures.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const HIP = 0.98; // 상체(head 그룹)의 회전 중심 높이
 
+// 발의 뼈대: 발가락 넷과 뒤꿈치 가시. 발목 기준 [바깥쪽 x, 높이 y, 앞쪽 z, 굵기 r]이고 마지막 점은 발톱 끝이다.
+// 모델(아래 '다리 + 발')과 바닥의 발자국(office.js)이 같은 값을 써서 모양이 늘 같다
+export const FOOT_RAYS = (() => {
+  const toe = [[-0.01, 0.086, 0.031], [0.05, 0.068, 0.021], [0.098, 0.07, 0.025], [0.134, 0.05, 0.0135], [0.168, 0.058, 0.0195], [0.194, 0.036, 0.0125], [0.252, 0.002, 0]];   // [앞으로, 높이, 굵기]: 굵은 점이 불거진 마디
+  const rays = [[-0.4, 0.88, [0, 0, 0.004, -0.004, -0.008, -0.004, 0.006]], [-0.1, 1.07, [0, 0, -0.004, 0.004, 0.01, 0.007, -0.006]], [0.17, 1, [0, 0, 0.005, 0, -0.008, -0.005, 0.004]], [0.52, 0.8, [0, 0, 0.004, 0.01, 0.014, 0.006, -0.01]]]   // [벌어진 각도, 길이, 마디마다 비틀린 정도]: 안쪽 → 바깥쪽
+    .map(([a, k, w], i) => toe.map(([d, y, r], j) => [Math.sin(a) * d * k + Math.cos(a) * w[j] + (i - 1.5) * 0.012, y, Math.cos(a) * d * k, r * (0.86 + k * 0.14)]));
+  rays.push([[0, 0.092, 0.012, 0.036], [0.002, 0.05, -0.038, 0.031], [-0.003, 0.026, -0.07, 0.017], [0.004, 0.003, -0.118, 0]]);   // 뒤꿈치 가시
+  return rays;
+})();
+
 export function createMonster(T) {
   const std = (o) => new THREE.MeshStandardMaterial(o);
   // 그을린 나무: 색·요철·거칠기 지도를 따로 쓴다(숯 조각은 은빛 광택, 균열 속은 깊고 거칠다)
   const bodyM = std({ map: T.skin.map, bumpMap: T.skin.bump, bumpScale: 3, roughnessMap: T.skin.rough, roughness: 1, emissive: 0x1e0803 });
-  const limbM = std({ map: T.bark.map, bumpMap: T.bark.bump, bumpScale: 2.5, roughnessMap: T.bark.rough, roughness: 1, emissive: 0x160502 });
+  const limbM = std({ map: T.bark.map, bumpMap: T.bark.bump, bumpScale: 2.5, roughnessMap: T.bark.rough, roughness: 1, emissive: 0x160502, vertexColors: true });   // 정점 색은 발톱만 밝게 할 때 쓴다(나머지는 흰색 = 그대로)
   // 눈·눈동자·하이라이트·입속(빛을 받지 않는 색)은 정점 색 재질 하나, 입술·혀·이빨(젖은 광택)도 하나로 합쳐 Draw Call을 줄인다
   const glowM = new THREE.MeshBasicMaterial({ vertexColors: true });
   const wetM = std({ vertexColors: true, bumpMap: T.bark.bump, bumpScale: 1.2, roughness: 0.4, emissive: 0x0d0201 });
@@ -24,12 +34,27 @@ export function createMonster(T) {
   const up = new Merger(), low = new Merger();
   const h = (x, y, z, rx, ry, rz, sx, sy, sz) => M(x, y - HIP, z, rx, ry, rz, sx, sy, sz); // 상체 좌표(월드 높이 기준으로 적고 HIP만큼 내림)
   const sphere = (r, ws = 12, hs = 8) => new THREE.SphereGeometry(r, ws, hs);
+  // 앞쪽 절반만 있는 공: 뒤가 몸통에 파묻혀 안 보이는 눈·볼·입속용(보이는 면은 sphere와 같다). 그만큼 발가락에 쓴다
+  const dome = (r, ws, hs) => { const g = new THREE.SphereGeometry(r, ws / 2, hs, 0, Math.PI), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) / 2); return g; };
   const along = (m, geo, mat, a, b) => { // a→b 방향으로 세운 도형(원기둥·원뿔은 +y가 b쪽)
     const { len, matrix } = limbMatrix(a, b);
     if (m === up) matrix.premultiply(M(0, -HIP, 0));
     m.add(geo(len), mat, matrix);
   };
   const limb = (m, a, b, r, seg = 6, cap = 2) => along(m, (len) => new THREE.CapsuleGeometry(r, len, cap, seg), limbM, a, b);
+  // 마디마다 굵기가 다른 관(발가락): 점마다 고리를 두르고 끝은 발톱으로 뾰족하게 모은다
+  const root = (m, pts, sides = 5) => {
+    const pos = [], uv = [], col = [], idx = [], n = pts.length, W = sides + 1; let len = 0;
+    pts.forEach(([x, y, z, r], i) => {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], t = V(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), sd = V(0, 1, 0).cross(t).normalize(), upv = t.clone().cross(sd);
+      if (i) len += Math.hypot(x - pts[i - 1][0], y - pts[i - 1][1], z - pts[i - 1][2]);
+      const claw = i === n - 1 ? [2.6, 2.2, 1.6] : i === n - 2 ? [1.5, 1.3, 1.05] : [1, 1, 1];
+      for (let j = 0; j < W; j++) { const q = j / sides * Math.PI * 2 - Math.PI / 2, c = Math.cos(q) * r, s = Math.sin(q) * r; pos.push(x + sd.x * c + upv.x * s, y + sd.y * c + upv.y * s, z + sd.z * c + upv.z * s); uv.push(j / sides, len * 4); col.push(...claw); }
+      if (i) for (let j = 0; j < sides; j++) { const c = i * W + j, p = c - W; idx.push(p, p + 1, c); if (i < n - 1) idx.push(p + 1, c + 1, c); }
+    });
+    const g = new THREE.BufferGeometry(); for (const [k, v, d] of [['position', pos, 3], ['uv', uv, 2], ['color', col, 3]]) g.setAttribute(k, new THREE.Float32BufferAttribute(v, d));
+    g.setIndex(idx); g.computeVertexNormals(); m.add(g, limbM);
+  };
   // 부러진 잔가지·나무 가시: 끝이 뾰족한 가는 원뿔
   const twig = (m, a, b, r) => along(m, (len) => new THREE.ConeGeometry(r, len, 5, 1), limbM, a, b);
   // 통나무가 매끈한 상자처럼 보이지 않게 꼭짓점을 위치 기준으로 살짝 울퉁불퉁하게(같은 위치는 같은 양만큼 움직여 틈이 안 생긴다)
@@ -50,8 +75,8 @@ export function createMonster(T) {
   for (const [x, z, ht, lean] of [[-0.17, 0.05, 0.1, -0.3], [-0.07, -0.08, 0.16, 0.1], [0.04, 0.07, 0.09, 0.2], [0.13, -0.05, 0.13, 0.35], [0.2, 0.09, 0.07, 0.5], [-0.02, -0.15, 0.08, -0.15]]) {
     const a = V(x, 2.1, z); twig(up, a, a.clone().add(V(Math.sin(lean) * ht * 0.8, ht * 0.8, Math.sin(lean * 0.7) * ht * 0.3)), 0.03);
   }
-  up.add(sphere(0.085, 8, 6), limbM, h(-0.16, 1.62, 0.17, 0, 0, 0, 1, 1, 0.6));   // 광대
-  up.add(sphere(0.085, 8, 6), limbM, h(0.16, 1.62, 0.17, 0, 0, 0, 1, 1, 0.6));
+  up.add(dome(0.085, 8, 6), limbM, h(-0.16, 1.62, 0.17, 0, 0, 0, 1, 1, 0.6));   // 광대
+  up.add(dome(0.085, 8, 6), limbM, h(0.16, 1.62, 0.17, 0, 0, 0, 1, 1, 0.6));
 
   // 찡그린 눈썹 (안쪽이 내려간 V자)
   up.add(new THREE.BoxGeometry(0.19, 0.065, 0.08), limbM, h(-0.1, 1.955, 0.215, -0.25, 0, -0.5));
@@ -60,10 +85,10 @@ export function createMonster(T) {
   // 튀어나온 눈 + 붉은 눈가 + 작은 눈동자 + 반사광
   for (const s of [-1, 1]) {
     const x = s * 0.105;
-    up.add(C(sphere(0.066, 10, 6), 0xff1408), eyeM, h(x, 1.855, 0.19, 0, 0, 0, 1, 0.85, 0.78));
+    up.add(C(dome(0.066, 10, 6), 0xff1408), eyeM, h(x, 1.855, 0.19, 0, 0, 0, 1, 0.85, 0.78));
     up.add(C(new THREE.TorusGeometry(0.07, 0.02, 4, 12), 0x1c0202), mouthM, h(x, 1.855, 0.21, 0, 0, 0, 1, 0.85, 1));
-    up.add(C(sphere(0.026, 8, 6), 0x050302), pupilM, h(x - s * 0.004, 1.85, 0.245, 0, 0, 0, 0.55, 1.3, 0.5));
-    up.add(C(sphere(0.007, 6, 4), 0xff8a70), hiM, h(x - s * 0.004 + 0.012, 1.864, 0.255));
+    up.add(C(dome(0.026, 8, 6), 0x050302), pupilM, h(x - s * 0.004, 1.85, 0.245, 0, 0, 0, 0.55, 1.3, 0.5));
+    up.add(C(dome(0.007, 6, 4), 0xff8a70), hiM, h(x - s * 0.004 + 0.012, 1.864, 0.255));
   }
 
   // 코
@@ -71,8 +96,8 @@ export function createMonster(T) {
   up.add(sphere(0.046, 8, 6), limbM, h(0, 1.668, 0.24, 0, 0, 0, 1.2, 0.9, 0.9));
 
   // 비명 지르는 입: 어두운 입속 + 혀 + 입술 + 위·아래 이빨
-  up.add(C(sphere(0.1, 10, 6), 0x1c0202), mouthM, h(0, 1.5, 0.2, 0, 0, 0, 1.15, 1.05, 0.45));
-  up.add(C(sphere(0.05, 8, 5), 0x3a0707), tongueM, h(0, 1.43, 0.215, 0, 0, 0, 1.3, 0.45, 0.8));
+  up.add(C(dome(0.1, 10, 6), 0x1c0202), mouthM, h(0, 1.5, 0.2, 0, 0, 0, 1.15, 1.05, 0.45));
+  up.add(C(dome(0.05, 8, 5), 0x3a0707), tongueM, h(0, 1.43, 0.215, 0, 0, 0, 1.3, 0.45, 0.8));
   up.add(C(new THREE.TorusGeometry(0.105, 0.024, 5, 14), 0x1a0605), lipM, h(0, 1.5, 0.222, 0, 0, 0, 1.15, 1.05, 1));
   // 이빨: 길이·기울기가 제각각인 쪼개진 나무 조각
   const tw = [0.9, 1.25, 0.8, 1.1, 1.35, 0.85], tr = [0.15, -0.1, 0.22, -0.18, 0.08, -0.25];
@@ -88,7 +113,7 @@ export function createMonster(T) {
     const am = new Merger(), A = (geo, mat, m) => am.add(geo, mat, m);
     const cap = (a, b, r, seg = 6, c = 2) => { const { len, matrix } = limbMatrix(a, b); A(new THREE.CapsuleGeometry(r, len, c, seg), limbM, matrix); };
     const sh = V(0, 0, 0), el = V(s * 0.04, -0.32, 0.02), wr = V(s * 0.03, -0.6, 0.07);
-    cap(sh, el, 0.04, 6, 1); cap(el, wr, 0.035, 6, 1); A(sphere(0.045, 7, 5), limbM, M(el.x, el.y, el.z));
+    cap(sh, el, 0.04, 6, 1); cap(el, wr, 0.035, 6, 1); A(sphere(0.046, 6, 4), limbM, M(el.x, el.y, el.z));
     const mid = sh.clone().lerp(el, 0.55), tw = limbMatrix(mid, mid.clone().add(V(s * 0.06, -0.02, -0.05)));
     A(new THREE.ConeGeometry(0.014, tw.len, 5, 1), limbM, tw.matrix);                        // 팔에 부러진 잔가지
     if (s === 1) { // 방망이 쥔 주먹
@@ -149,9 +174,10 @@ export function createMonster(T) {
   for (const s of [-1, 1]) {
     const hip = V(s * 0.12, 1.0, 0), knee = V(s * 0.15, 0.55, 0.07), ank = V(s * 0.13, 0.09, 0);
     limb(low, hip, knee, 0.05, 5, 1); limb(low, knee, ank, 0.042, 5, 1);
-    low.add(sphere(0.05, 7, 5), limbM, M(knee.x, knee.y, knee.z));
+    low.add(sphere(0.051, 6, 4), limbM, M(knee.x, knee.y, knee.z));
     const mid = knee.clone().lerp(ank, 0.4); twig(low, mid, mid.clone().add(V(s * 0.07, 0.03, 0.02)), 0.016); // 정강이 잔가지
-    low.add(sphere(0.07, 8, 5), limbM, M(s * 0.13, 0.045, 0.07, 0, 0, 0, 0.9, 0.5, 1.6));
+    low.add(sphere(0.046, 6, 4), limbM, M(s * 0.132, 0.088, 0.004, 0.3, 0.5, 0, 1.08, 0.95, 1.15));   // 불거진 복사뼈
+    for (const ray of FOOT_RAYS) root(low, ray.map(([x, y, z, r]) => [s * (0.13 + x), y, z, r]));   // 뿌리처럼 갈라진 발가락이 마디에서 솟았다가 발톱으로 바닥을 찍는다
   }
 
   up.build(head); low.build(group);

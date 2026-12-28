@@ -4,12 +4,13 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { makeTextures, radial, beam } from './textures.js';
 import { Merger, M, boxGeo, tint } from './mesh-util.js';
-import { createMonster } from './monster.js';
+import { createMonster, FOOT_RAYS } from './monster.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TRACES } from './config.js';
 
 const CAM_HOME = new THREE.Vector3(0, 1.4, 1.4);
 const LOCKER_X = 1.2;
+const FOOT = [0.22, 0.44], FOOT_MID = 0.075;   // 발자국 판 크기(여백 포함)와 발목에서 판 가운데까지. 두 발 간격 ±0.13과 사물함 앞 자리도 괴물이 들여다볼 때 선 발과 같다
 const CAM_LOCKER = new THREE.Vector3(LOCKER_X, 1.5, -3.6); // 사물함 안쪽 (앞면 z=-3.445)
 const CROUCH_Y = 0.25;                          // 사물함에서 숙였을 때 눈높이(아래 환기구)
 const DOOR_X = { L: -3, R: 3 };                 // 양 옆 문(복도) 중심 x
@@ -461,7 +462,7 @@ export function createOffice(canvas) {
   const atCv = document.createElement('canvas'); atCv.width = atCv.height = 1024;
   const atTex = new THREE.CanvasTexture(atCv); atTex.colorSpace = THREE.SRGBColorSpace; atTex.anisotropy = 4;
   const decorM = std({ map: atTex, transparent: true, alphaTest: 0.03, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
-  const AT = { cal: [0, 0, 384, 512], badge: [384, 0, 256, 352], tally: [640, 0, 384, 352], foot: [0, 512, 128, 256], paper: [128, 512, 182, 256], metal: [320, 512, 60, 60], dark: [384, 512, 60, 60], claw: [448, 512, 256, 384], shade: [704, 512, 256, 256] }; // [x, y, 폭, 높이]
+  const AT = { cal: [0, 0, 384, 512], badge: [384, 0, 256, 352], tally: [640, 0, 384, 352], foot: [0, 512, 128, 256], footR: [128, 512, -128, 256], paper: [128, 512, 182, 256], metal: [320, 512, 60, 60], dark: [384, 512, 60, 60], claw: [448, 512, 256, 384], shade: [704, 512, 256, 256] }; // [x, y, 폭, 높이]
   const scratchLine = (g, x0, y0, x1, y1, w, col) => { // 손톱으로 긁은 선: 가늘게 여러 번, 끝이 흐려진다
     for (let k = 0; k < 3; k++) { g.strokeStyle = col; g.globalAlpha = 0.35 + Math.random() * 0.5; g.lineWidth = w * (0.4 + Math.random() * 0.7); g.beginPath(); g.moveTo(x0 + (Math.random() - 0.5) * w * 1.6, y0 + (Math.random() - 0.5) * 8); g.quadraticCurveTo((x0 + x1) / 2 + (Math.random() - 0.5) * 5, (y0 + y1) / 2, x1 + (Math.random() - 0.5) * w * 1.6, y1 + (Math.random() - 0.5) * 12); g.stroke(); }
     g.globalAlpha = 1;
@@ -488,13 +489,17 @@ export function createOffice(canvas) {
       const b = Math.floor(i / 5), k = i % 5, x = 662 + (b % 4) * 88, y = 22 + Math.floor(b / 4) * 112;
       if (k < 4) scratchLine(g, x + k * 15, y, x + k * 15 + 3, y + 78, 5, '#d8cbb0'); else scratchLine(g, x - 9, y + 66, x + 58, y + 14, 5, '#d8cbb0');
     }
-    // 발자국: monster.js의 발(발가락 없는 둥근 나무토막, 위에서 보면 12×21cm)과 같은 모양·크기. 재가 묻어 어두운 마루에서도 희끄무레하게 보인다
-    { const sole = (k) => { g.beginPath(); for (let i = 0; i <= 40; i++) { const a = i * Math.PI / 20, r = k * (1 + 0.025 * Math.sin(a * 3 + 1) + 0.02 * Math.sin(a * 7)); g.lineTo(64 + Math.cos(a) * 53 * r, 640 + Math.sin(a) * 94 * r); } g.closePath(); };
-      g.fillStyle = '#8a8474'; for (let i = 0; i < 8; i++) { g.globalAlpha = 0.12; sole(1 - i * 0.03); g.fill(); }   // 겹쳐 칠해 가장자리가 번진다
-      g.globalCompositeOperation = 'destination-out'; g.lineCap = 'round';
-      for (let i = 0; i < 46; i++) { const a = Math.random() * 7, r = Math.sqrt(Math.random()), x = 64 + Math.cos(a) * 52 * r, y = 640 + Math.sin(a) * 92 * r, w = 5 + Math.random() * 15, b = g.createRadialGradient(x, y, 0, x, y, w); b.addColorStop(0, 'rgba(0,0,0,0.5)'); b.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = 1; g.fillStyle = b; g.fillRect(x - w, y - w, w * 2, w * 2); }   // 재가 덜 묻은 얼룩
-      for (let i = 0; i < 9; i++) { const x = 22 + i * 10.5; g.globalAlpha = 0.35 + Math.random() * 0.4; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); for (let y = 545 + Math.random() * 50; y < 700 + Math.random() * 30; y += 9) g.lineTo(x + Math.sin(y * 0.045 + i) * 3 + Math.random() * 3, y); g.stroke(); }   // 발바닥 나무껍질의 세로 결
-      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.lineCap = 'butt'; }
+    // 발자국(왼발. 오른발은 UV를 뒤집어 쓴다): monster.js의 발 뼈대(FOOT_RAYS)를 그대로 바닥에 눕혀 그린다. 위가 발끝
+    { const S = 128 / FOOT[0], P = ([x, , z]) => [64 - x * S, 640 - (z - FOOT_MID) * S];
+      const press = (a, b, k) => { const [x0, y0] = P(a), [x1, y1] = P(b), r0 = a[3] * S * k, r1 = Math.max(0.6, b[3] * S * k), n = 14; for (let i = 0; i <= n; i++) { const t = i / n; g.beginPath(); g.arc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r0 + (r1 - r0) * t, 0, 7); g.fill(); } };
+      g.fillStyle = '#8a8474';
+      for (const ray of FOOT_RAYS) for (let j = 1; j < ray.length; j++) { g.globalAlpha = 0.09; press(ray[j - 1], ray[j], 1.2); g.globalAlpha = 0.3; press(ray[j - 1], ray[j], 0.8); }
+      g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 0.68; g.fillRect(0, 512, 128, 256); g.globalCompositeOperation = 'source-over';   // 발등이 떠 있던 곳은 흐리게
+      for (const ray of FOOT_RAYS) { g.globalAlpha = 0.09; press(ray[ray.length - 2], ray[ray.length - 1], 0.9); }   // 발톱이 찍힌 끝은 진하다
+      for (const ray of FOOT_RAYS) for (const p of ray.slice(1, -1)) if (p[3] > 0.018) { const [x, y] = P(p); for (let i = 0; i < 5; i++) { g.globalAlpha = 0.1; g.beginPath(); g.arc(x, y, p[3] * S * (1.2 - i * 0.12), 0, 7); g.fill(); } }   // 체중이 실린 마디
+      g.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 70; i++) { const x = Math.random() * 128, y = 525 + Math.random() * 230, w = 3 + Math.random() * 10, b = g.createRadialGradient(x, y, 0, x, y, w); b.addColorStop(0, 'rgba(0,0,0,0.5)'); b.addColorStop(1, 'rgba(0,0,0,0)'); g.globalAlpha = 1; g.fillStyle = b; g.fillRect(x - w, y - w, w * 2, w * 2); }   // 재가 덜 묻은 얼룩
+      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
     for (let i = 0; i < 90; i++) { g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 0.5; g.fillRect(Math.random() * 128, 520 + Math.random() * 240, 2 + Math.random() * 8, 1.5); } g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     // 서류
     g.fillStyle = '#b3ac98'; g.fillRect(130, 514, 178, 252); g.fillStyle = '#6a6456'; for (let i = 0; i < 13; i++) g.fillRect(146, 556 + i * 14, 60 + ((i * 37) % 86), 4); g.fillStyle = '#7c1512'; g.font = 'bold 26px sans-serif'; g.fillText('편입', 262, 740);
@@ -514,7 +519,6 @@ export function createOffice(canvas) {
   // 의자 자리: 처음 → 사물함 쪽으로 돌아앉음 → 사물함 바로 앞에서 마주 봄 [x, z, 회전]
   const CHAIR_AT = [[chX, chZ, 0], [0.42, -2.25, -0.6], [1.16, -2.5, 0.06]];
   const PAPERS = [[0.9, -2.2, 0.4], [-0.5, -2.1, 1.9], [1.7, -1.8, 2.6], [0.2, -1.5, 0.9], [-1.4, -1.7, 2.2], [1.2, -1.2, 1.3], [-0.9, -0.9, 0.2], [2.4, -1.9, 1.7], [0.6, -0.8, 2.9]];
-  const FOOT = [0.14, 0.28];   // 발자국 판 크기(여백 포함). 두 발 간격 ±0.13과 사물함 앞 자리(-2.91)도 괴물이 들여다볼 때 선 발과 같다
   let messKey = null;
   // mess: 그 밤에 들어와 뒤지고 나간 문을 차례로 적은 글자열('LRL'). 많을수록 사무실이 어질러진다
   function setMess(mess = '') {
@@ -525,9 +529,9 @@ export function createOffice(canvas) {
     for (const [k, [nx, ny, w, h]] of Object.entries(NOTE_AT)) parts.push(flat(k, w, h, nx, ny, -3.985, 0, 0, k === 'cal' ? 0.02 : k === 'badge' ? -0.05 : 0));
     for (const side of new Set(mess)) { // 문에서 사물함 앞까지 걸어온 발자국, 그리고 사물함 앞에 나란히 멈춰 선 두 발
       const x0 = DOOR_X[side] * 0.96, z0 = -3.55, x1 = LOCKER_X + Math.sign(DOOR_X[side]) * 0.45, z1 = -2.45, len = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / len, dz = (z1 - z0) / len, N = Math.floor(len / 0.34);
-      for (let i = 0; i <= N; i++) { const s = i % 2 ? 1 : -1, k = i / N; parts.push(onFloor('foot', ...FOOT, x0 + (x1 - x0) * k - dz * 0.13 * s, z0 + (z1 - z0) * k + dx * 0.13 * s, Math.atan2(-dx, -dz), 1)); }
+      for (let i = 0; i <= N; i++) { const s = i % 2 ? 1 : -1, k = i / N; parts.push(onFloor(s > 0 ? 'footR' : 'foot', ...FOOT, x0 + (x1 - x0) * k - dz * 0.13 * s, z0 + (z1 - z0) * k + dx * 0.13 * s, Math.atan2(-dx, -dz), 1)); }
     }
-    if (n) for (const s of [-1, 1]) parts.push(onFloor('foot', ...FOOT, LOCKER_X + s * 0.13, -2.91, 0, 2));
+    if (n) for (const s of [-1, 1]) parts.push(onFloor(s > 0 ? 'footR' : 'foot', ...FOOT, LOCKER_X + s * 0.13, -2.84 - FOOT_MID, 0, 2));
     PAPERS.slice(0, n * 3).forEach(([px, pz, r], i) => parts.push(onFloor('paper', 0.21, 0.297, px, pz, r, 3 + i)));
     if (n >= 2) { // 캐비닛 맨 위 서랍이 열려 있다
       const y = 1.08, zf = -3.36, D = 0.3;
