@@ -10,7 +10,7 @@ import { TRACES } from './config.js';
 
 const CAM_HOME = new THREE.Vector3(0, 1.4, 1.4);
 const LOCKER_X = 1.2;
-const FOOT = [0.22, 0.44], FOOT_MID = 0.075;   // 발자국 판 크기(여백 포함)와 발목에서 판 가운데까지. 두 발 간격 ±0.13과 사물함 앞 자리도 괴물이 들여다볼 때 선 발과 같다
+const FOOT = [0.3, 0.6], FOOT_MID = 0.075;   // 발자국 판 크기(여백 포함)와 발목에서 판 가운데까지. 두 발 간격 ±0.13과 사물함 앞 자리도 괴물이 들여다볼 때 선 발과 같다
 const CAM_LOCKER = new THREE.Vector3(LOCKER_X, 1.5, -3.6); // 사물함 안쪽 (앞면 z=-3.445)
 const CROUCH_Y = 0.25;                          // 사물함에서 숙였을 때 눈높이(아래 환기구)
 const DOOR_X = { L: -3, R: 3 };                 // 양 옆 문(복도) 중심 x
