@@ -21,13 +21,13 @@ function grain(g, w, h, n, a, size = 2) {
     g.fillRect(R(0, w), R(0, h), R(0.5, size), R(0.5, size));
   }
 }
-// 물 얼룩·곰팡이: 테두리가 진한 원형 번짐
+// 물 얼룩·곰팡이: 테두리가 진한 울퉁불퉁한 번짐. 동그란 원판이면 벽에 붙인 스티커처럼 보인다
 function stains(g, w, h, n, rgb, a, rMin, rMax) {
   for (let i = 0; i < n; i++) {
-    const x = R(0, w), y = R(0, h), r = R(rMin, rMax);
-    const gr = g.createRadialGradient(x, y, r * 0.2, x, y, r);
-    gr.addColorStop(0, `rgba(${rgb},${a * 0.4})`); gr.addColorStop(0.8, `rgba(${rgb},${a})`); gr.addColorStop(1, `rgba(${rgb},0)`);
-    g.fillStyle = gr; g.beginPath(); g.ellipse(x, y, r, r * R(0.6, 1.2), R(0, 3), 0, Math.PI * 2); g.fill();
+    const x = R(0, w), y = R(0, h), r = R(rMin, rMax), sq = R(0.6, 1.2), rot = R(0, 3);
+    const edge = (k) => { g.beginPath(); for (let j = 0; j < 40; j++) { const q = j / 40 * Math.PI * 2, s = r * k * (0.86 + 0.13 * Math.sin(q * 2 + x) + 0.08 * Math.sin(q * 5 + y) + 0.045 * Math.sin(q * 11 + x + y)), u = Math.cos(q) * s, v = Math.sin(q) * s * sq; g.lineTo(x + u * Math.cos(rot) - v * Math.sin(rot), y + u * Math.sin(rot) + v * Math.cos(rot)); } g.closePath(); };
+    g.fillStyle = `rgba(${rgb},${a * 0.1})`; for (let k = 0; k < 6; k++) { edge(1 - k * 0.05); g.fill(); }
+    g.strokeStyle = `rgba(${rgb},${a * 0.14})`; for (let k = 0; k < 3; k++) { g.lineWidth = r * (0.02 + k * 0.03); edge(0.9); g.stroke(); }
   }
 }
 // 위에서 아래로 흘러내린 자국
@@ -124,7 +124,7 @@ function parquet() {
     const x = R(0, S), y = R(0, S), rr = R(40, 110);
     for (const [k, col] of [[g, 'rgba(120,95,70,0.12)'], [r, gray(220, 0.6)]]) { const gr = k.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); k.fillStyle = gr; k.beginPath(); k.arc(x, y, rr, 0, 7); k.fill(); }
   }
-  stains(g, S, S, 6, '10,8,6', 0.35, 30, 110); stains(r, S, S, 4, '235,235,235', 0.5, 30, 90);
+  stains(g, S, S, 5, '10,8,6', 0.16, 40, 120); stains(r, S, S, 4, '235,235,235', 0.5, 30, 90);
   for (let i = 0; i < 60; i++) {   // 긁힘
     const x = R(0, S), y = R(0, S), dx = R(-60, 60), dy = R(-20, 20);
     g.strokeStyle = `rgba(200,180,150,${R(0.03, 0.09)})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx, y + dy); g.stroke();
@@ -185,7 +185,7 @@ function wetConcrete() {
   for (let i = 0; i < 9; i++) { // 웅덩이
     const x = R(0, S), y = R(0, S), r = R(30, 110);
     const gr = rg.createRadialGradient(x, y, r * 0.3, x, y, r);
-    gr.addColorStop(0, 'rgba(15,15,15,1)'); gr.addColorStop(1, 'rgba(15,15,15,0)');
+    gr.addColorStop(0, 'rgba(70,70,70,1)'); gr.addColorStop(1, 'rgba(70,70,70,0)');   // 너무 매끈하면 등이 점으로만 비쳐 고리 모양 무늬가 생긴다
     rg.fillStyle = gr; rg.beginPath(); rg.ellipse(x, y, r * 1.4, r, R(0, 3), 0, Math.PI * 2); rg.fill();
     g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(x, y, r, r * 0.7, R(0, 3), 0, Math.PI * 2); g.fill();
   }
@@ -223,7 +223,7 @@ function door() {
     g.strokeStyle = 'rgba(160,120,80,0.2)'; g.lineWidth = 2; g.strokeRect(x + 6, y + 6, w - 12, h - 12);
   }
   grain(g, W, H, 3000, 0.08);
-  stains(g, W, H, 3, '0,0,0', 0.3, 20, 60);
+  stains(g, W, H, 3, '0,0,0', 0.2, 20, 60);
   const t = tex(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   const b = tex(c, false); b.wrapS = b.wrapT = THREE.ClampToEdgeWrapping;
   return { map: t, bump: b };
@@ -309,17 +309,22 @@ export function radial(inner, outer, size = 128) {
   g.fillStyle = gr; g.fillRect(0, 0, size, size);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-// 빛 기둥(원뿔) 세로 그라데이션: 위가 밝고 아래로 사라짐
-export function beam() {
-  const [c, g] = cv(8, 128);
-  const gr = g.createLinearGradient(0, 0, 0, 128);
-  gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 8, 128);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+// ── 창밖 밤거리: 구름에 번진 달빛, 층층이 겹친 건물 그림자, 드문드문 켜진 창
+function nightView() {
+  const W = 512, H = 384, [c, g] = cv(W, H), sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#0d1826'); sky.addColorStop(0.65, '#22323f'); sky.addColorStop(1, '#2b2f2c'); g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  const m = g.createRadialGradient(330, 70, 4, 330, 70, 190); m.addColorStop(0, 'rgba(214,228,240,0.95)'); m.addColorStop(0.06, 'rgba(170,196,220,0.55)'); m.addColorStop(0.3, 'rgba(110,140,170,0.2)'); m.addColorStop(1, 'rgba(90,120,150,0)'); g.fillStyle = m; g.fillRect(0, 0, W, H);
+  stains(g, W, H, 16, '12,18,26', 0.35, 40, 130);   // 구름
+  ['#1a242c', '#111920', '#080d11'].forEach((col, k) => {
+    for (let x = -10; x < W;) { const w = R(34, 90), h = R(70, 150) + (2 - k) * 34, y = H - h; g.fillStyle = col; g.fillRect(x, y, w, h); if (rnd() < 0.4) g.fillRect(x + w * 0.4, y - R(10, 26), 3, 26);
+      for (let wy = y + 9; wy < H - 6; wy += 13) for (let wx = x + 6; wx < x + w - 8; wx += 11) if (rnd() < 0.05 + k * 0.015) { g.fillStyle = rnd() < 0.8 ? 'rgba(226,176,96,0.75)' : 'rgba(150,200,210,0.6)'; g.fillRect(wx, wy, 5, 6); }
+      x += w + R(-6, 10); }
+  });
+  const t = tex(c); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
 }
 
 export function makeTextures() {
   seed = 1337; // 매번 같은 모습
   return { wallpaper: wallpaper(), wainscot: wainscot(), parquet: parquet(), ceiling: ceiling(), tiles: tiles(),
-    concrete: wetConcrete(), metal: metal(), door: door(), skin: skin(), bark: bark() };
+    concrete: wetConcrete(), metal: metal(), door: door(), skin: skin(), bark: bark(), night: nightView() };
 }

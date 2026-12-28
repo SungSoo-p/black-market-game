@@ -6,7 +6,7 @@ import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, se
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
 import * as sfx from './audio.js';
-import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap } from './crt.js';
+import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap, drawBezel } from './crt.js';
 import { initMobile, isPhone, isTouch, tt } from './mobile.js';
 
 const $ = (id) => document.getElementById(id);
@@ -88,7 +88,7 @@ function setPeep(side) {
 function setMode(m) {
   const prev = S.mode;
   if (peepSide) { peepSide = null; office.setPeep(null); }
-  if ((prev === 'trade' && m === 'office') || (prev === 'office' && m === 'trade')) { crtBurst(150); sfx.staticBurst(); }
+  if ((prev === 'trade' && m === 'office') || (prev === 'office' && m === 'trade')) { crtBurst(150, zoomScreen(m === 'trade')); sfx.staticBurst(); } else stopZoom();
   if (m !== 'trade') oddClear();
   S.mode = m; document.body.dataset.mode = m;
   if (m !== 'office') hoverTip(null);
@@ -107,6 +107,22 @@ function setMode(m) {
   touchBar();
   if (showThree) { resize3d(); office.setHide(m === 'hide'); }
   if (m === 'trade') { forceChart = true; renderTrade(true); }
+}
+// 거래 화면 ↔ 사무실: 책상 위 모니터로 다가가고 물러난다. 규칙과 단축키는 setMode에서 바로 바뀌고 그림만 ZOOM_MS 동안 따라온다.
+// 두 화면을 같은 곡선으로 함께 키우고 줄여서, 사무실 모니터 유리와 거래 화면이 처음부터 끝까지 포개진다
+const ZOOM_MS = 200;
+let zooms = [];
+function stopZoom() { for (const a of zooms) a.cancel(); zooms = []; document.body.classList.remove('zooming'); }
+function zoomScreen(into) {
+  const b = document.body.classList; stopZoom();
+  if (!office || b.contains('lowfx') || isPhone() || !$('gl').animate || still.matches) return false;
+  const [x, y, w, h] = office.screenRect(!into), W = innerWidth, H = innerHeight, at = (px, py, sx, sy) => ({ transformOrigin: '0 0', transform: `translate(${px}px,${py}px) scale(${sx},${sy})` });
+  const full = at(0, 0, 1, 1), small = at(x * W, y * H, w, h), near = at(-x / w * W, -y / h * H, 1 / w, 1 / h);
+  b.add('zooming');
+  small.opacity = 0; full.opacity = 1; const seen = { opacity: 1, offset: into ? 0.15 : 0.7 };   // 모니터에 포개진 순간 사무실 모니터의 작은 화면과 자연스럽게 바뀐다
+  zooms = [['trade', small, full, seen], ['bezel', small, { opacity: 1 }, seen], ['gl', at(0, 0, 1, 1), near]].map(([id, a, z, mid]) => $(id).animate((into ? [a, mid, z] : [z, mid, a]).filter(Boolean), { duration: ZOOM_MS, easing: into ? 'cubic-bezier(.25,.6,.3,1)' : 'cubic-bezier(.3,.4,.3,1)' }));
+  const mine = zooms; mine[0].onfinish = () => { if (zooms === mine) { b.remove('zooming'); setBend(); } };
+  return true;
 }
 function setCamLabel() {
   $('cc-name').textContent = cctvSide === 'L' ? 'CAM 1 · 왼쪽 복도' : 'CAM 2 · 오른쪽 복도';
@@ -1029,7 +1045,7 @@ addEventListener('pointerdown', () => sfx.initAudio(), { once: true });
 // 필터는 그림만 옮기고 클릭 판정은 원래 자리에 남으므로, 보이는 위치의 마우스 입력을 원래 요소 위치로 옮겨 다시 보낸다.
 function setBend() {
   const b = document.body.classList, on = !b.contains('lowfx') && !isPhone();   // 휴대폰 배치는 휘지 않는다(작은 글씨·손가락 위치가 어긋난다)
-  b.toggle('bent-trade', on && S.mode === 'trade'); b.toggle('bent-cctv', on && S.mode === 'cctv');
+  b.toggle('bent-trade', on && (S.mode === 'trade' || b.contains('zooming'))); b.toggle('bent-cctv', on && S.mode === 'cctv'); b.toggle('bent-title', on && S.mode === 'title');
 }
 const bendK = () => (document.body.classList.contains('bent-trade') ? SCREEN_BEND : 0);
 function bendSrc(x, y, k) {   // crt.js updateBarrelMap과 같은 식: 화면 (x,y)에 보이는 것은 원래 (x+dx, y+dy)에 있다
@@ -1052,6 +1068,9 @@ function remapPointer(e) {
   t.dispatchEvent(new e.constructor(e.type, init));
   return true;
 }
+// 앞틀은 마우스를 따라 유리와 몇 픽셀 어긋난다: 고개를 움직여 두께 있는 모니터를 보는 느낌. 글자와 버튼은 움직이지 않는다
+const still = matchMedia('(prefers-reduced-motion:reduce)');
+addEventListener('mousemove', (e) => { if (e.isTrusted && (S.mode === 'trade' || S.mode === 'cctv' || S.mode === 'title') && !still.matches) $('bezel').style.transform = `scale(1.007) translate(${((0.5 - e.clientX / innerWidth) * 8).toFixed(1)}px,${((0.5 - e.clientY / innerHeight) * 5).toFixed(1)}px)`; }, { capture: true });
 for (const type of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu'])
   addEventListener(type, (e) => { if (e.isTrusted) remapPointer(e); }, { capture: true });
 addEventListener('keydown', () => sfx.initAudio(), { once: true });
@@ -1099,7 +1118,7 @@ addEventListener('keydown', (e) => {
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit1' || e.code === 'ArrowLeft')) setCam('L');
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit2' || e.code === 'ArrowRight')) setCam('R');
 });
-function bendMaps() { if (isPhone()) return; updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map'); }
+function bendMaps() { if (isPhone()) return; updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map'); drawBezel($('bezel')); }
 addEventListener('resize', () => { bendMaps(); if (S.mode === 'office' || S.mode === 'hide' || S.mode === 'cctv' || S.mode === 'title') resize3d(); forceChart = true; });
 
 initCrt();

@@ -326,13 +326,19 @@ body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
    CCTV는 글자를 휘지 않고(영상만 셰이더로 휨) 베젤 안쪽으로 들인다. */
 body.bent-trade #trade{filter:url(#crt-bend) brightness(.92) contrast(1.05);animation-name:dimb}
 @keyframes dimb{0%,100%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}60%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}61%{filter:url(#crt-bend) brightness(.6) contrast(1.15)}62%{filter:url(#crt-bend) brightness(.95)}63%{filter:url(#crt-bend) brightness(.7)}64%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}}
-body.bent-cctv #hud{padding:30px 42px}
+body.bent-cctv #hud{padding:34px 54px}
 body.bent-cctv #h-help{bottom:28px}
-body.bent-cctv #cctv .cc-top{top:76px;left:44px;right:44px}
-#bezel{position:fixed;z-index:15;display:none}
-body.bent-trade #bezel,body.bent-cctv #bezel{display:block;border-radius:4% / 6%}
-body.bent-trade #bezel{box-shadow:0 0 0 100vmax #050606,0 0 0 6px #0c0e0d,0 0 0 9px rgba(110,120,112,.22),inset 0 0 0 2px rgba(120,160,140,.25),inset 0 0 60px 10px rgba(0,0,0,.7)}
-body.bent-trade #bezel:after{display:none}
+body.bent-cctv #cctv .cc-top{top:80px;left:56px;right:56px}
+/* 앞틀(crt.js drawBezel): 주사선·노이즈보다 앞에 놓인 실물. 배경은 유리에 비친 천장등 */
+#bezel{position:fixed;top:0;left:0;width:100%;height:100%;z-index:101;display:none;pointer-events:none;transform:scale(1.007);transition:transform .18s ease-out;
+  background:radial-gradient(ellipse 34% 9% at 30% 7%,rgba(214,255,236,.075),rgba(214,255,236,.03) 55%,transparent 75%),radial-gradient(ellipse 60% 45% at 22% 10%,rgba(255,255,255,.05),transparent 70%)}
+body.bent-trade #bezel,body.bent-cctv #bezel,body.bent-title #bezel{display:block}
+body.bent-title .tv-frame{top:0;right:0;bottom:0;left:0;border-radius:0;box-shadow:inset 0 0 120px 24px rgba(0,0,0,.85)}
+/* 거래 화면 ↔ 사무실(main.js zoomScreen): 모니터로 다가가고 물러나는 동안 두 화면을 함께 보여 준다. 그동안 클릭은 받지 않는다 */
+body.zooming #three{display:block}
+body.zooming #trade{display:grid!important;z-index:12;pointer-events:none;will-change:transform}
+body.zooming #hud,body.zooming #h-hover,body.zooming #h-tips{visibility:hidden}
+#crt.burst.soft .crt-noise{opacity:.3}
 @keyframes dim{0%,100%{filter:brightness(.92) contrast(1.05)}60%{filter:brightness(.92) contrast(1.05)}61%{filter:brightness(.6) contrast(1.15)}62%{filter:brightness(.95)}63%{filter:brightness(.7)}64%{filter:brightness(.92) contrast(1.05)}}
 /* 차트 뒤 어둠 속에서 아주 가끔 붉은 두 눈이 떠올랐다 사라진다 */
 #center{position:relative}

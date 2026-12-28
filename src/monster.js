@@ -1,7 +1,6 @@
 // 퉁퉁퉁사후르 (공포판, 직접 만든 모델): 울퉁불퉁한 그을린 통나무 몸통(정수리는 쪼개진 나무 가시)에 얼굴이 새겨져 있고,
 // 찡그린 눈썹·튀어나온 눈·비명 지르는 입·가는 팔다리·앞으로 뻗은 큰 손. 기본 도형만 사용, 재질별로 합쳐 Draw Call 최소화.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Merger, M, limbMatrix, tint } from './mesh-util.js';
 import { radial } from './textures.js';
 
@@ -19,7 +18,17 @@ export const FOOT_RAYS = (() => {
 })();
 
 export function createMonster(T) {
-  const std = (o) => new THREE.MeshStandardMaterial(o);
+  // 괴물 전용 보조광: 어느 화면에서든 얼굴과 몸의 굴곡이 드러나게 옆·아래에서 비추는 빛 하나와, 뒤쪽 어둠에서 떼어 내는 옅은 테두리 빛.
+  // 씬의 광원 수를 늘리지 않고 괴물 재질에서만 계산한다. uKeyP.w: 1 = 그 자리의 등(거리만큼 어두워진다), 0 = 그 방향에서 오는 고른 빛
+  const key = { uKeyP: { value: new THREE.Vector4(0, 1, 1, 0) }, uKeyC: { value: new THREE.Color(0, 0, 0) }, uRimC: { value: new THREE.Color(0, 0, 0) } };
+  const std = (o) => { const m = new THREE.MeshStandardMaterial(o); m.customProgramCacheKey = () => 'monster';
+    m.onBeforeCompile = (s) => { Object.assign(s.uniforms, key); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uKeyP; uniform vec3 uKeyC, uRimC;').replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+        vec3 keyV = ( viewMatrix * uKeyP ).xyz - geometryPosition * uKeyP.w; float keyD = length( keyV );
+        directLight.direction = keyV / keyD; directLight.color = uKeyC / mix( 1.0, keyD * keyD + 0.15, uKeyP.w ); directLight.visible = true;
+        RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+        reflectedLight.directDiffuse += uRimC * pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.0 );`); };
+    return m; };
+  const setKey = (x, y, z, w, hex = 0, k = 0, rim = 0) => { key.uKeyP.value.set(x, y, z, w); key.uKeyC.value.setHex(hex).multiplyScalar(k); key.uRimC.value.setHex(hex).multiplyScalar(rim); };
   // 그을린 나무: 색·요철·거칠기 지도를 따로 쓴다(숯 조각은 은빛 광택, 균열 속은 깊고 거칠다)
   const bodyM = std({ map: T.skin.map, bumpMap: T.skin.bump, bumpScale: 3, roughnessMap: T.skin.rough, roughness: 1, emissive: 0x1e0803 });
   const limbM = std({ map: T.bark.map, bumpMap: T.bark.bump, bumpScale: 2.5, roughnessMap: T.bark.rough, roughness: 1, emissive: 0x160502, vertexColors: true });   // 정점 색은 발톱만 밝게 할 때 쓴다(나머지는 흰색 = 그대로)
@@ -27,6 +36,8 @@ export function createMonster(T) {
   const glowM = new THREE.MeshBasicMaterial({ vertexColors: true });
   const wetM = std({ vertexColors: true, bumpMap: T.bark.bump, bumpScale: 1.2, roughness: 0.4, emissive: 0x0d0201 });
   const C = (geo, hex) => tint(geo.index ? geo.toNonIndexed() : geo, hex);
+  // 빛을 받지 않는 눈알에 정점 색으로 둥근 명암을 넣는다: 앞을 보는 가운데는 밝고 가장자리는 어둡다
+  const ball = (geo, mid, rim) => { const g = geo.toNonIndexed(), p = g.attributes.position, a = new THREE.Color(mid), b = new THREE.Color(rim), c = new THREE.Color(), col = []; for (let i = 0; i < p.count; i++) { const z = Math.max(0, p.getZ(i) / Math.hypot(p.getX(i), p.getY(i), p.getZ(i))); c.copy(b).lerp(a, Math.min(1, z * 1.15) ** 1.6); col.push(c.r, c.g, c.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g; };
   const eyeM = glowM, pupilM = glowM, hiM = glowM, mouthM = glowM, tongueM = wetM, lipM = wetM, teethM = wetM;
 
   const group = new THREE.Group(), head = new THREE.Group();
@@ -57,6 +68,22 @@ export function createMonster(T) {
   };
   // 부러진 잔가지·나무 가시: 끝이 뾰족한 가는 원뿔
   const twig = (m, a, b, r) => along(m, (len) => new THREE.ConeGeometry(r, len, 5, 1), limbM, a, b);
+  // 통나무 몸통: 단면이 둥근 네모(초타원)인 기둥. 앞·옆·뒤 네 쪽에 무늬를 한 장씩 펴고 위아래는 둥글게 오므린다
+  const log = (a, b, ht, seg = 5, rows = 7, e = 2.5) => {
+    const pos = [], uv = [], idx = [];
+    for (let f = 0; f < 4; f++) {
+      const o = pos.length / 3;
+      for (let j = 0; j <= rows; j++) for (let i = 0; i <= seg; i++) {
+        const q = (f + i / seg - 0.5) * Math.PI / 2, s = Math.sin(q), c = Math.cos(q), r = (Math.abs(s) ** e + Math.abs(c) ** e) ** (-1 / e), v = j / rows, k = j === 0 || j === rows ? 0.8 : 1;
+        pos.push(a * s * r * k, (v - 0.5) * ht, b * c * r * k); uv.push(i / seg, v);
+        if (j < rows && i < seg) { const p = o + j * (seg + 1) + i, n = p + seg + 1; idx.push(p, p + 1, n, p + 1, n + 1, n); }
+      }
+      for (const j of [0, rows]) { const m = pos.length / 3; pos.push(0, (j ? 0.515 : -0.5) * ht, 0); uv.push(0.5, j ? 1 : 0); for (let i = 0; i < seg; i++) { const p = o + j * (seg + 1) + i; idx.push(...(j ? [p, p + 1, m] : [p + 1, p, m])); } }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+  };
+  // 같은 자리의 꼭짓점은 법선을 합쳐 이음매 없이 매끈하게 비춘다
+  const smooth = (g) => { g.computeVertexNormals(); const p = g.attributes.position, n = g.attributes.normal, at = new Map(), key = (i) => [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 1e4)).join(); for (let i = 0; i < p.count; i++) { const k = key(i), s = at.get(k) || new THREE.Vector3(); at.set(k, s.add(V(n.getX(i), n.getY(i), n.getZ(i)))); } for (let i = 0; i < p.count; i++) { const s = at.get(key(i)).clone().normalize(); n.setXYZ(i, s.x, s.y, s.z); } return g; };
   // 통나무가 매끈한 상자처럼 보이지 않게 꼭짓점을 위치 기준으로 살짝 울퉁불퉁하게(같은 위치는 같은 양만큼 움직여 틈이 안 생긴다)
   const gnarl = (geo, amt, front) => {
     const p = geo.attributes.position;
@@ -70,7 +97,7 @@ export function createMonster(T) {
   };
 
   // 몸통 = 머리 (높이 0.98~2.13)
-  up.add(gnarl(new RoundedBoxGeometry(0.5, 1.15, 0.42, 2, 0.11), 0.03, 0.15), bodyM, h(0, 1.555, 0));
+  up.add(smooth(gnarl(log(0.262, 0.222, 1.15), 0.034, 0.15)), bodyM, h(0, 1.555, 0));
   // 정수리: 부러진 통나무 끝처럼 쪼개진 나무 가시가 삐죽 솟는다
   for (const [x, z, ht, lean] of [[-0.17, 0.05, 0.1, -0.3], [-0.07, -0.08, 0.16, 0.1], [0.04, 0.07, 0.09, 0.2], [0.13, -0.05, 0.13, 0.35], [0.2, 0.09, 0.07, 0.5], [-0.02, -0.15, 0.08, -0.15]]) {
     const a = V(x, 2.1, z); twig(up, a, a.clone().add(V(Math.sin(lean) * ht * 0.8, ht * 0.8, Math.sin(lean * 0.7) * ht * 0.3)), 0.03);
@@ -85,7 +112,7 @@ export function createMonster(T) {
   // 튀어나온 눈 + 붉은 눈가 + 작은 눈동자 + 반사광
   for (const s of [-1, 1]) {
     const x = s * 0.105;
-    up.add(C(dome(0.066, 10, 6), 0xff1408), eyeM, h(x, 1.855, 0.19, 0, 0, 0, 1, 0.85, 0.78));
+    up.add(ball(dome(0.066, 12, 8), 0xff3a14, 0x4a0301), eyeM, h(x, 1.855, 0.19, 0, 0, 0, 1, 0.85, 0.78));
     up.add(C(new THREE.TorusGeometry(0.07, 0.02, 4, 12), 0x1c0202), mouthM, h(x, 1.855, 0.21, 0, 0, 0, 1, 0.85, 1));
     up.add(C(dome(0.026, 8, 6), 0x050302), pupilM, h(x - s * 0.004, 1.85, 0.245, 0, 0, 0, 0.55, 1.3, 0.5));
     up.add(C(dome(0.007, 6, 4), 0xff8a70), hiM, h(x - s * 0.004 + 0.012, 1.864, 0.255));
@@ -190,11 +217,12 @@ export function createMonster(T) {
   // 바닥 그림자(가짜): 실시간 그림자 대신 반투명 원판
   const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: radial('rgba(0,0,0,0.75)', 'rgba(0,0,0,0)'), transparent: true, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.012; group.add(shadow);
-  // CCTV(적외선 카메라) 시점: 어두운 몸통에도 윤곽이 보이도록 몸을 밝히고 눈 광채를 키운다
+  // CCTV(적외선 카메라) 시점: 어두운 몸통에도 윤곽이 보이도록 몸을 살짝 밝힌다. 굴곡은 보조광(setKey)이 드러낸다
   const glows = head.children.filter((c) => c.isSprite);
   const setIR = (on) => {
-    bodyM.emissive.setHex(on ? 0x6a4a3a : 0x1e0803); batM.emissive.setHex(on ? 0x6a5030 : 0x120804); limbM.emissive.setHex(on ? 0x5a4030 : 0x160502); lipM.emissive.setHex(on ? 0x3a2a22 : 0x0d0201);
-    for (const g of glows) { g.scale.set(on ? 0.7 : 0.34, on ? 0.5 : 0.26, 1); g.material.opacity = on ? 1 : 0.75; }
+    bodyM.emissive.setHex(on ? 0x382a20 : 0x1e0803); limbM.emissive.setHex(on ? 0x3a2c20 : 0x160502); lipM.emissive.setHex(on ? 0x140d0a : 0x0d0201);
+    for (const g of glows) { g.scale.set(on ? 0.4 : 0.34, on ? 0.3 : 0.26, 1); g.material.opacity = on ? 0.4 : 0.75; }
   };
-  return { group, head, setIR, setArms };
+  const setGlow = (k) => { for (const g of glows) g.material.opacity = k; };   // 코앞에서는 눈 광채가 얼굴을 덮지 않게 줄인다
+  return { group, head, setIR, setArms, setKey, setGlow };
 }

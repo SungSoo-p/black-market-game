@@ -1,9 +1,9 @@
 // 고정 시점 1인칭 사무실 + 복도 + 괴물 1종. 장면은 한 번만 만들어 재사용한다.
-// 사실감: 절차적 텍스처 + PBR 재질 + 톤매핑 + 가짜 볼류메트릭(빛 번짐·빛 기둥) + 가짜 바닥 그림자 + 먼지. 실시간 그림자·후처리 패스 없음.
+// 입체감: 앞·중간·뒤에 놓인 실제 구조물 + 구운 빛(bake.js: 부드러운 그림자·반사광·달빛) + 고개를 돌릴 때 함께 움직이는 머리(시차). 실시간 그림자·추가 후처리 패스 없음.
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { makeTextures, radial, beam } from './textures.js';
-import { Merger, M, boxGeo, tint } from './mesh-util.js';
+import { makeTextures, radial } from './textures.js';
+import { Merger, M, boxGeo, bevelBox, tint, worldUV } from './mesh-util.js';
+import { createBaker, halton } from './bake.js';
 import { createMonster, FOOT_RAYS } from './monster.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { TRACES } from './config.js';
@@ -15,6 +15,7 @@ const CAM_LOCKER = new THREE.Vector3(LOCKER_X, 1.5, -3.6); // 사물함 안쪽 (
 const CROUCH_Y = 0.25;                          // 사물함에서 숙였을 때 눈높이(아래 환기구)
 const DOOR_X = { L: -3, R: 3 };                 // 양 옆 문(복도) 중심 x
 const MON_Z = [0, -17, -10, -4.7];
+const LAMP = 20, BOUNCE = 1.4, MOONLIGHT = 1.1;      // 형광등 밝기, 되튄 빛 배율, 달빛 밝기
 const FOG = 0.085, CCTV_FOG = 0.045;             // 안개 밀도. CCTV는 옅게 해 약 17m 떨어진 문 앞 실루엣이 보이게 한다(0.085면 87%, 0.045면 44% 가려짐)
 const CCTV_LAMP_Z = -9, CCTV_LAMP = 2.4;                        // CCTV(IR) 조명 위치: 카메라(문 위) 앞쪽. 복도 끝의 괴물은 setIR의 자체 발광으로 보인다
 const CCTV_Z = [0, -12.6, -8.9, -5.45];           // CCTV에 비출 때의 단계별 위치: 복도 끝은 실제(-17)보다 당겨 알아볼 수 있게, 문 앞은 실제 자리(-4.7)가 카메라 바로 밑이라 조금 뒤로
@@ -34,107 +35,153 @@ export function createOffice(canvas) {
 
   // ── 재질: 절차적 텍스처 + PBR(MeshStandard). 같은 재질의 정적 조각은 Merger로 합쳐 Draw Call을 줄인다.
   const T = makeTextures();
-  const std = (o) => new THREE.MeshStandardMaterial(o);
+  const bake = createBaker(renderer, matchMedia('(pointer:coarse)').matches ? { texel: 30 } : {});   // 휴대폰은 해상도를 낮춰 메모리를 절반만 쓴다
+  const std = (o) => bake.patch(new THREE.MeshStandardMaterial(o));
   const wallM = std({ map: T.wallpaper.map, bumpMap: T.wallpaper.bump, bumpScale: 1.4, roughnessMap: T.wallpaper.rough, roughness: 1 });
   const wainM = std({ map: T.wainscot.map, bumpMap: T.wainscot.bump, bumpScale: 2.2, roughness: 0.62 });
-  const trimM = std({ map: T.parquet.map, color: 0x8a7a6a, bumpMap: T.parquet.bump, bumpScale: 0.5, roughness: 0.55 });
+  const trimM = std({ map: T.parquet.map, color: 0xe6d2b8, bumpMap: T.parquet.bump, bumpScale: 0.5, roughness: 0.55 });
   const floorM = std({ map: T.parquet.map, bumpMap: T.parquet.bump, bumpScale: 1.6, roughnessMap: T.parquet.rough, roughness: 1 });
   const ceilM = std({ map: T.ceiling.map, bumpMap: T.ceiling.bump, bumpScale: 1.5, roughness: 0.95 });
   const tileM = std({ map: T.tiles.map, bumpMap: T.tiles.bump, bumpScale: 2, roughnessMap: T.tiles.rough, roughness: 1 });
   const concM = std({ map: T.concrete.map, bumpMap: T.concrete.bump, bumpScale: 1.5, roughnessMap: T.concrete.rough, roughness: 1 });
   const metalM = std({ map: T.metal.map, bumpMap: T.metal.bump, bumpScale: 0.8, roughness: 0.55, metalness: 0.35 });
-  const plasticM = std({ color: 0x17191b, roughness: 0.42 });
-  const crtM = std({ color: 0x3a3830, roughness: 0.6, bumpMap: T.metal.bump, bumpScale: 0.3 });
-  const fabricM = std({ color: 0x14181b, roughness: 0.95, bumpMap: T.concrete.bump, bumpScale: 0.6 });
-  const paperM = std({ color: 0xb3ac98, roughness: 0.9, side: THREE.DoubleSide });
-  const glassM = std({ color: 0x07101a, roughness: 0.06, metalness: 0.3, emissive: 0x0a1826 });
   const tubeM = std({ color: 0x000000, emissive: 0xdff3ea, emissiveIntensity: 2.2 });
   const corrTubeM = std({ color: 0x000000, emissive: 0x9fe8cf, emissiveIntensity: 2.4 });
-  const cableM = std({ color: 0x0b0b0b, roughness: 0.45 });
-  const doorM = std({ map: T.door.map, bumpMap: T.door.bump, bumpScale: 1.5, roughness: 0.6 });
-  const brassM = std({ color: 0xa8873e, roughness: 0.3, metalness: 0.9 });
+  const doorM = std({ map: T.door.map, bumpMap: T.door.bump, bumpScale: 1.5, roughness: 0.6 }); doorM.color.setRGB(4.2, 3.4, 2.9);   // 문은 어두운 방에서도 눈에 띄어야 한다
+  const knobM = std({ color: 0xa8873e, roughness: 0.3, metalness: 0.9 });   // 문손잡이
+  // 작은 소품은 색만 다르게 칠해 재질 하나(정점 색)로 묶는다: P(색)을 재질 자리에 넣으면 Merger가 propM에 합친다
+  const propM = std({ vertexColors: true, roughness: 0.7, metalness: 0.05, bumpMap: T.concrete.bump, bumpScale: 0.4 });
+  const P = (hex) => ({ of: propM, hex });
+  const brassM = P(0x8f7030), plasticM = P(0x17191b), crtM = P(0x3a3830), paperM = P(0xb3ac98), sheetM = P(0x746e5e), cableM = P(0x0b0b0b), frameM = P(0x3a2a1c), cardM = P(0x4e3b26), clothM = P(0x1a1d1f);
   const add = (blend) => ({ transparent: true, depthWrite: false, blending: blend ? THREE.AdditiveBlending : THREE.NormalBlending });
 
-  const st = new Merger(); // 정적 장면 전체
-  const box = (w, h, d, x, y, z, m, tile = 1, rx = 0, ry = 0, rz = 0) => st.add(boxGeo(w, h, d, tile), m, M(x, y, z, rx, ry, rz));
-  const rbox = (w, h, d, r, x, y, z, m, rx = 0, ry = 0, rz = 0) => st.add(new RoundedBoxGeometry(w, h, d, 1, r), m, M(x, y, z, rx, ry, rz));
-  const cylZ = (r, len, x, y, z, m) => st.add(new THREE.CylinderGeometry(r, r, len, 8, 1), m, M(x, y, z, Math.PI / 2));
+  // 보이는 면만 그리기: 고개를 돌리는 범위의 모든 눈 자리에서 등을 돌린 면은 버린다(상자는 절반이 사라진다). 그림자를 구울 때는 원본을 쓴다
+  const EYES = []; for (const x of [-0.5, 0.5]) for (const y of [1.2, 1.6]) for (const z of [1.1, 1.6]) EYES.push(V(x, y, z));
+  EYES.push(V(-0.6, 1.45, 2.45), V(-0.2, 1.45, 2.3));                                                   // 타이틀
+  const PEEK = [V(LOCKER_X - 0.06, 1.55, -3.62), V(LOCKER_X + 0.06, 1.45, -3.62), V(LOCKER_X - 0.06, 0.2, -3.62), V(LOCKER_X + 0.06, 0.3, -3.62)];   // 사물함 안
+  const faces = (eyes, a, n) => eyes.some((e) => n.x * (e.x - a.x) + n.y * (e.y - a.y) + n.z * (e.z - a.z) > 1e-4);
+  const seenRoom = (a, b, c, n) => faces(EYES, a, n);
+  const seenPeek = (a, b, c, n) => { const z = Math.max(a.z, b.z, c.z) + 3.6, w = 0.8 * z + 0.15, lo = Math.min(a.x, b.x, c.x) - LOCKER_X, hi = Math.max(a.x, b.x, c.x) - LOCKER_X; return z > 0.2 && lo < w && hi > -w && faces(PEEK, a, n); };
+  const seenAny = (a, b, c, n) => seenRoom(a, b, c, n) || seenPeek(a, b, c, n);
 
-  // ── 사무실 (x -4..4, z -4..2.5, 높이 3): 바닥·천장 + 벽지(상단) + 나무 판벽(하단 1m) + 몰딩
-  box(8, 0.1, 6.5, 0, -0.05, -0.75, floorM, 1.2);
-  box(8, 0.1, 6.5, 0, 3.05, -0.75, ceilM, 1.2);
-  const wall = (w, h, d, x, y, z) => box(w, h, d, x, y, z, wallM, 1.1);
-  wall(0.1, 3, 6.5, -4.05, 1.5, -0.75); wall(0.1, 3, 6.5, 4.05, 1.5, -0.75); wall(8.2, 3, 0.1, 0, 1.5, 2.55);
+  // st: 어느 화면에서나 보이는 뼈대와 가운데·앞쪽 소품 · fr: 앞벽 소품(사물함 안에서는 안 보인다) · lf: 형광등 기구(그림자를 드리우지 않는다) · bk: 뒤쪽(사물함 안에서만 보인다)
+  // fr·lf는 st와 같은 메시에 합치되 앞·뒤로 줄을 세워, 화면에 따라 그 부분만 빼고 그린다(setDrawRange)
+  const roomG = new THREE.Group(), backG = new THREE.Group(); scene.add(roomG, backG);
+  const st = new Merger(), bk = new Merger(), tagged = (tag) => ({ add: (...a) => { st.tag = tag; st.add(...a); st.tag = 'core'; } }), fr = tagged('front'), lf = tagged('extra');
+  let to = st;   // 아래 도구들이 조각을 넣는 곳
+  const box = (w, h, d, x, y, z, m, tile = 1, rx = 0, ry = 0, rz = 0) => to.add(boxGeo(w, h, d, tile), m, M(x, y, z, rx, ry, rz));
+  const wbox = (w, h, d, x, y, z, m, tile = 1) => to.add(worldUV(boxGeo(w, h, d, 0).translate(x, y, z), tile), m);   // 무늬를 월드 좌표에 맞춘 상자
+  const rbox = (w, h, d, r, x, y, z, m, rx = 0, ry = 0, rz = 0) => to.add(bevelBox(w, h, d, r), m, M(x, y, z, rx, ry, rz));
+  const cyl = (r0, r1, h, seg, x, y, z, m, rx = 0, ry = 0, rz = 0, open = false) => to.add(new THREE.CylinderGeometry(r0, r1, h, seg, 1, open), m, M(x, y, z, rx, ry, rz));
+  const cylZ = (r, len, x, y, z, m, seg = 8) => cyl(r, r, len, seg, x, y, z, m, Math.PI / 2);
+  const tube = (pts, r, n, m, seg = 5) => to.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, r, seg), m);
+  // 휜 종이: 가운데가 살짝 뜨고 한쪽 귀퉁이가 말려 올라간다
+  const sheet = (w, h, lift, sx = 2, sy = 3) => { const g = new THREE.PlaneGeometry(w, h, sx, sy), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const u = p.getX(i) / w + 0.5, v = p.getY(i) / h + 0.5; p.setZ(i, lift * (Math.max(0, u + v - 1.1) ** 2 * 3 + Math.max(0, 0.45 - u - v * 0.4) ** 2 * 4)); } g.computeVertexNormals(); return g; };
+
+  // ── 사무실 뼈대 (x -4..4, z -4..2.5, 높이 3): 바닥·천장 + 벽지(상단) + 나무 판벽(하단 1m) + 몰딩
+  wbox(8, 0.1, 6.5, 0, -0.05, -0.75, floorM, 1.2);
+  wbox(8, 0.1, 6.5, 0, 3.05, -0.75, ceilM, 1.2);
+  const wall = (w, h, d, x, y, z) => wbox(w, h, d, x, y, z, wallM, 1.1);
+  wall(0.28, 3, 2.55, -4.14, 1.5, -2.725); wall(0.28, 3, 2.65, -4.14, 1.5, 1.175); wall(0.28, 1.16, 1.3, -4.14, 0.58, -0.8); wall(0.28, 0.66, 1.3, -4.14, 2.67, -0.8);   // 왼쪽 벽: 창문 자리를 비워 벽 두께(28cm)가 보인다
+  wall(0.1, 3, 6.5, 4.05, 1.5, -0.75);
   wall(0.65, 3, 0.1, -3.725, 1.5, -4.05); wall(5.2, 3, 0.1, 0, 1.5, -4.05); wall(0.65, 3, 0.1, 3.725, 1.5, -4.05);
   wall(0.8, 0.8, 0.1, -3, 2.6, -4.05); wall(0.8, 0.8, 0.1, 3, 2.6, -4.05); // 문 위
-  // 판벽: [가로 길이, 중심 x, 중심 z, 벽 방향(x축 벽=true)]
-  for (const [len, cx, cz, side] of [[6.5, -3.98, -0.75, 1], [6.5, 3.98, -0.75, 1], [8, 0, 2.48, 0], [0.6, -3.7, -3.98, 0], [5.2, 0, -3.98, 0], [0.6, 3.7, -3.98, 0]]) {
-    const W = (t) => (side ? [t, len] : [len, t]);
-    const [w1, d1] = W(0.04); box(w1, 1.0, d1, cx, 0.5, cz, wainM, 1);
-    const [w2, d2] = W(0.07); box(w2, 0.06, d2, cx, 1.03, cz, trimM, 1);        // 의자 몰딩
-    const [w3, d3] = W(0.06); box(w3, 0.14, d3, cx, 0.07, cz, trimM, 1);        // 걸레받이
-    const [w4, d4] = W(0.06); box(w4, 0.08, d4, cx, 2.96, cz, trimM, 1);        // 천장 몰딩
+  // 판벽: 판 + 튀어나온 세로대·가로대(0.5m 간격, 무늬의 판 자리와 맞춘다) + 의자 몰딩 2단 + 걸레받이 + 천장 몰딩 2단
+  const skirt = (len, c, plane, s, side) => {   // len·c = 벽을 따라 길이·가운데, plane = 벽면 좌표, s = 방 안쪽 방향, side = 옆벽(x축 벽)
+    const b = (put, along, h, t, mid, y, off, m, tile) => (side ? put(t, h, along, plane + s * off, y, mid, m, tile) : put(along, h, t, mid, y, plane + s * off, m, tile));
+    b(wbox, len, 1, 0.04, c, 0.5, 0.02, wainM, 1);
+    b(wbox, len, 0.12, 0.028, c, 0.94, 0.05, wainM, 1); b(wbox, len, 0.14, 0.028, c, 0.2, 0.05, wainM, 1);
+    for (let t = Math.ceil((c - len / 2 + 0.05) * 2) / 2; t <= c + len / 2 - 0.05; t += 0.5) b(wbox, 0.094, 0.62, 0.028, t, 0.57, 0.05, wainM, 1);
+    b(box, len, 0.06, 0.09, c, 1.03, 0.045, trimM, 1); b(box, len, 0.018, 0.115, c, 1.068, 0.0575, trimM, 1);
+    b(box, len, 0.15, 0.07, c, 0.075, 0.045, trimM, 1);
+    b(box, len, 0.12, 0.05, c, 2.92, 0.025, trimM, 1); b(box, len, 0.05, 0.11, c, 2.975, 0.055, trimM, 1);
+  };
+  skirt(6.5, -0.75, -4, 1, true); skirt(6.5, -0.75, 4, -1, true); skirt(0.6, -3.7, -4, 1, false); skirt(5.2, 0, -4, 1, false); skirt(0.6, 3.7, -4, 1, false);
+  // 기둥과 들보: 방을 가로지르는 틀이 앞벽을 액자처럼 감싸 거리가 느껴진다
+  for (const z of [-2.78, 0.4]) {
+    wbox(8, 0.22, 0.26, 0, 2.9, z, ceilM, 1.2);
+    for (const s of [-1, 1]) { wall(0.24, 2.9, 0.3, s * 3.88, 1.45, z); box(0.3, 0.2, 0.38, s * 3.87, 0.1, z, trimM); box(0.29, 0.06, 0.36, s * 3.87, 1.05, z, trimM); box(0.31, 0.07, 0.38, s * 3.86, 2.76, z, trimM); }
   }
-  const frameM = std({ color: 0x1b1511, roughness: 0.75 }); // 문틀: 무늬 없는 어두운 나무 (마루 무늬가 돌담처럼 보이던 문제 방지)
-  for (const cx of [-3, 3]) { // 문틀
-    box(0.08, 2.3, 0.14, cx - 0.44, 1.15, -4.0, frameM, 1); box(0.08, 2.3, 0.14, cx + 0.44, 1.15, -4.0, frameM, 1);
-    box(0.96, 0.1, 0.14, cx, 2.25, -4.0, frameM, 1);
-    // 문선(케이싱): 문틀 앞으로 튀어나온 몰딩 + 바닥 문지방
-    box(0.09, 2.38, 0.025, cx - 0.525, 1.19, -3.92, frameM, 1); box(0.09, 2.38, 0.025, cx + 0.525, 1.19, -3.92, frameM, 1);
-    box(1.14, 0.1, 0.025, cx, 2.34, -3.92, frameM, 1); box(1.14, 0.025, 0.03, cx, 2.4, -3.915, frameM, 1);
+  for (const cx of [-3, 3]) { // 문틀 + 문선(케이싱) + 문지방
+    box(0.08, 2.3, 0.14, cx - 0.44, 1.15, -4.0, frameM, 0); box(0.08, 2.3, 0.14, cx + 0.44, 1.15, -4.0, frameM, 0); box(0.96, 0.1, 0.14, cx, 2.25, -4.0, frameM, 0);
+    box(0.09, 2.38, 0.025, cx - 0.525, 1.19, -3.92, frameM, 0); box(0.09, 2.38, 0.025, cx + 0.525, 1.19, -3.92, frameM, 0); box(1.14, 0.1, 0.025, cx, 2.34, -3.92, frameM, 0);
     box(0.88, 0.018, 0.16, cx, 0.009, -4.0, brassM, 0);
-    box(0.4, 0.15, 0.07, cx, 2.64, -3.965, plasticM, 0);                                     // 비상등(비상구 표지) 케이스
+    for (const s of [-1, 1]) { box(0.15, 2.4, 0.15, cx + s * 0.655, 1.2, -3.925, frameM, 0); box(0.19, 0.18, 0.2, cx + s * 0.655, 0.09, -3.9, frameM, 0); box(0.19, 0.07, 0.2, cx + s * 0.655, 2.345, -3.9, frameM, 0); }   // 문 양옆 기둥(15cm 튀어나옴): 문이 안쪽으로 들어가 보인다
+    box(1.5, 0.13, 0.17, cx, 2.445, -3.915, frameM, 0); box(1.62, 0.045, 0.24, cx, 2.532, -3.88, frameM, 0);   // 문 위 들보 + 처마
+    box(0.42, 0.16, 0.11, cx, 2.64, -3.865, plasticM, 0);                                                     // 비상구 표지 상자
   }
 
-  st.tag = 'room';   // 여기부터 형광등까지 사무실 안 소품: CCTV·문구멍·작은 TV(복도를 찍는 화면)에서는 보이지 않으니 그리지 않는다
-  // ── 창문 (왼쪽 벽): 바깥은 어두운 밤 + 창틀·십자살 + 창턱, 아래 라디에이터
-  st.add(new THREE.PlaneGeometry(1.3, 1.1), glassM, M(-3.995, 1.75, -0.8, 0, Math.PI / 2));
-  box(0.08, 0.08, 1.46, -3.97, 2.34, -0.8, trimM); box(0.08, 0.08, 1.46, -3.97, 1.16, -0.8, trimM);
-  box(0.08, 1.26, 0.08, -3.97, 1.75, -1.49, trimM); box(0.08, 1.26, 0.08, -3.97, 1.75, -0.11, trimM);
-  box(0.04, 1.1, 0.04, -3.97, 1.75, -0.8, trimM); box(0.04, 0.04, 1.3, -3.97, 1.75, -0.8, trimM);
-  box(0.2, 0.04, 1.55, -3.9, 1.11, -0.8, trimM); box(0.21, 0.02, 1.57, -3.895, 1.085, -0.8, trimM); // 창턱 + 아래 턱
-  box(0.03, 0.02, 0.07, -3.93, 1.75, -0.8, brassM, 0);                                                // 창 잠금쇠
-  // 블라인드: 위 레일 + 반쯤 내려온 비스듬한 살 + 줄
-  box(0.07, 0.05, 1.36, -3.91, 2.29, -0.8, paperM, 0);
-  for (let i = 0; i < 16; i++) box(0.055, 0.004, 1.3, -3.91, 2.24 - i * 0.034, -0.8 + (i === 15 ? 0.0 : 0), paperM, 0, 0, 0, 0.55 + (i % 3) * 0.04);
-  box(0.06, 0.02, 1.32, -3.91, 1.71, -0.8, paperM, 0);                                                // 맨 아래 무거운 살
-  for (const z of [-1.25, -0.35]) box(0.004, 0.6, 0.004, -3.885, 2.0, z, paperM, 0);                    // 사다리 줄
-  box(0.004, 0.75, 0.004, -3.88, 1.9, -0.13, cableM, 0);                                              // 당김 줄
-  // 라디에이터: 둥근 기둥 12개 + 다리 + 밸브
-  for (let i = 0; i < 12; i++) st.add(new THREE.CylinderGeometry(0.032, 0.032, 0.6, 4, 1, true), metalM, M(-3.87, 0.42, -1.3 + i * 0.09, 0, 0, 0, 1.2, 1, 0.75));
-  for (const z of [-1.3, -0.31]) box(0.06, 0.1, 0.04, -3.87, 0.05, z, metalM, 0.3);
-  st.add(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 8), brassM, M(-3.87, 0.73, -0.18, Math.PI / 2));
-  cylZ(0.025, 1.12, -3.87, 0.73, -0.8, metalM); cylZ(0.025, 1.12, -3.87, 0.11, -0.8, metalM);
+  // ── 창문 (왼쪽 벽): 벽 속으로 20cm 들어간 창틀·십자살 + 튀어나온 창턱 + 비스듬한 블라인드. 바깥 밤거리는 1.1m 뒤에 따로 서 있다
+  box(0.06, 0.08, 1.3, -4.2, 2.3, -0.8, trimM); box(0.06, 0.08, 1.3, -4.2, 1.2, -0.8, trimM); box(0.06, 1.1, 0.08, -4.2, 1.75, -1.41, trimM); box(0.06, 1.1, 0.08, -4.2, 1.75, -0.19, trimM);
+  box(0.045, 1.04, 0.045, -4.2, 1.75, -0.8, trimM); box(0.045, 0.045, 1.16, -4.2, 1.69, -0.8, trimM);
+  box(0.05, 0.11, 1.58, -3.975, 2.395, -0.8, trimM); box(0.05, 1.24, 0.11, -3.975, 1.75, -1.505, trimM); box(0.05, 1.24, 0.11, -3.975, 1.75, -0.095, trimM);
+  box(0.36, 0.045, 1.66, -4.0, 1.14, -0.8, trimM); box(0.05, 0.09, 1.52, -3.975, 1.075, -0.8, trimM);
+  box(0.03, 0.02, 0.07, -4.165, 1.725, -0.8, brassM, 0);
+  box(0.09, 0.06, 1.26, -4.07, 2.3, -0.8, paperM, 0);
+  for (let i = 0; i < 9; i++) box(0.085, 0.004, 1.24, -4.07 + (i === 6 ? 0.008 : 0), 2.235 - i * 0.062, -0.8, paperM, 0, i === 6 ? 0.05 : 0, 0, -0.2);
+  box(0.05, 0.022, 1.25, -4.07, 1.685, -0.8, paperM, 0);
+  for (const z of [-1.2, -0.4]) box(0.004, 0.6, 0.004, -4.025, 1.98, z, paperM, 0);
+  box(0.005, 0.85, 0.005, -4.02, 1.86, -0.23, cableM, 0);
+  // 라디에이터: 둥근 기둥 12개 + 다리 + 밸브 + 벽을 타고 올라가는 배관
+  for (let i = 0; i < 12; i++) to.add(new THREE.CylinderGeometry(0.032, 0.032, 0.6, 5, 1, true), metalM, M(-3.84, 0.42, -1.3 + i * 0.09, 0, 0, 0, 1.5, 1, 0.8));
+  for (const z of [-1.3, -0.31]) box(0.06, 0.1, 0.04, -3.84, 0.05, z, metalM, 0.3);
+  cylZ(0.028, 1.12, -3.84, 0.73, -0.8, metalM, 6); cylZ(0.028, 1.12, -3.84, 0.11, -0.8, metalM, 6);
+  cyl(0.036, 0.036, 0.03, 8, -3.84, 0.73, -0.18, brassM, Math.PI / 2);
+  cyl(0.022, 0.022, 2.9, 6, -3.9, 1.45, 0.02, metalM, 0, 0, 0, true); cylZ(0.022, 0.24, -3.88, 0.11, -0.1, metalM, 6);
+  for (const y of [1.3, 2.3]) box(0.06, 0.03, 0.07, -3.92, y, 0.02, metalM, 0.3);
+
+  // ── 천장 환기 덕트: 앞벽까지 곧게 뻗어 방의 깊이를 보여 준다. 이음매 테 + 걸이 + 옆면 환기구
+  box(0.44, 0.27, 6.5, -1.98, 2.765, -0.75, metalM, 1);
+  for (const z of [-3.6, -2.35, -1.1, 0.15, 1.4]) { box(0.49, 0.32, 0.035, -1.98, 2.765, z, metalM, 0.5); }
+  box(0.02, 0.17, 0.5, -1.755, 2.765, -1.72, plasticM, 0); for (let i = 0; i < 4; i++) box(0.035, 0.008, 0.46, -1.74, 2.705 + i * 0.04, -1.72, metalM, 0.5, 0, 0, 0.6);
 
   // ── 책상 + 서랍 + 의자 + 소품
-  rbox(2.2, 0.05, 0.9, 0.01, -0.9, 0.76, -3.4, trimM);
-  box(2.2, 0.012, 0.012, -0.9, 0.745, -2.952, plasticM, 0);                            // 상판 앞 모서리 마감띠
-  box(0.04, 0.74, 0.84, 0.15, 0.37, -3.4, trimM, 1);                                      // 오른쪽: 판재 다리
-  for (const z of [-3.77, -3.03]) box(0.05, 0.012, 0.06, 0.15, 0.006, z, plasticM, 0);   // 수평 조절 발
-  box(2.1, 0.45, 0.025, -0.9, 0.5, -3.8, trimM, 1);
+  to = fr;
+  rbox(2.24, 0.055, 0.94, 0.015, -0.9, 0.76, -3.4, trimM);
+  box(0.05, 0.74, 0.84, 0.15, 0.37, -3.4, trimM, 1);                                      // 오른쪽: 판재 다리
+  for (const z of [-3.77, -3.03]) box(0.06, 0.02, 0.06, 0.15, 0.01, z, plasticM, 0);
+  box(2.1, 0.45, 0.025, -0.9, 0.5, -3.8, trimM, 1); box(1.55, 0.07, 0.03, -0.68, 0.7, -3.0, trimM, 1);   // 뒤판 + 상판 밑 가로대
   box(0.45, 0.7, 0.78, -1.72, 0.39, -3.4, trimM, 1);                                     // 왼쪽: 서랍장
-  box(0.43, 0.04, 0.74, -1.72, 0.02, -3.39, plasticM, 0);                                // 걸레받이(굽)
+  box(0.43, 0.04, 0.74, -1.72, 0.02, -3.39, plasticM, 0);
   for (const [y, h] of [[0.6, 0.19], [0.39, 0.19], [0.165, 0.22]]) {                       // 서랍 앞판 + 손잡이(막대 + 기둥 2개)
-    box(0.41, h, 0.02, -1.72, y, -3.0, trimM, 1);
-    box(0.13, 0.012, 0.012, -1.72, y + h / 2 - 0.045, -2.97, metalM, 0);
-    for (const dx of [-0.055, 0.055]) box(0.01, 0.01, 0.025, -1.72 + dx, y + h / 2 - 0.045, -2.981, metalM, 0);
+    box(0.41, h - 0.012, 0.03, -1.72, y, -2.995, trimM, 1); box(0.36, h - 0.06, 0.008, -1.72, y, -2.977, trimM, 1);
+    box(0.13, 0.014, 0.014, -1.72, y + h / 2 - 0.05, -2.945, brassM, 0);
+    for (const dx of [-0.055, 0.055]) box(0.01, 0.01, 0.03, -1.72 + dx, y + h / 2 - 0.05, -2.96, brassM, 0);
   }
-  box(0.02, 0.02, 0.006, -1.72, 0.665, -2.988, brassM, 0);                                // 맨 위 서랍 열쇠 구멍
-  for (const y of [0.49, 0.285]) box(0.42, 0.012, 0.004, -1.72, y, -2.989, plasticM, 0);   // 서랍 사이 틈
-  rbox(0.9, 0.03, 0.28, 0.01, -0.7, 0.8, -3.12, plasticM);                       // 키보드
-  st.add(new THREE.SphereGeometry(0.035, 8, 4), plasticM, M(-0.12, 0.795, -3.12, 0, 0, 0, 0.8, 0.45, 1.3)); // 마우스
-  st.add(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 8, 1, true), paperM, M(0.05, 0.835, -3.55)); // 머그컵
-  for (const [x, z, r] of [[0.0, -3.15, 0.3], [-0.3, -3.6, -0.2], [0.12, -3.25, 0.9]]) st.add(new THREE.PlaneGeometry(0.21, 0.297), paperM, M(x, 0.787 + r * 0.001, z, -Math.PI / 2, 0, r));
-  for (const [x, z, r] of [[-1.3, -2.4, 0.5], [0.4, -2.0, 2.1], [-2.6, -3.2, 1.2], [2.2, -2.7, 0.3], [-0.1, -1.2, 2.8]]) st.add(new THREE.PlaneGeometry(0.21, 0.297), paperM, M(x, 0.004, z, -Math.PI / 2, 0, r));
+  rbox(0.9, 0.022, 0.28, 0.008, -0.7, 0.798, -3.12, plasticM);                            // 키보드: 받침 + 줄마다 층진 키
+  for (let r = 0; r < 4; r++) for (const [kx, kw] of r === 3 ? [[-1.02, 0.16], [-0.78, 0.3], [-0.42, 0.28]] : [[-0.83, 0.56], [-0.42, 0.22]]) box(kw, 0.018, 0.048, kx, 0.815 + (3 - r) * 0.005, -3.215 + r * 0.06, crtM, 0, 0.09);
+  to.add(new THREE.SphereGeometry(0.035, 8, 4), plasticM, M(-0.12, 0.795, -3.12, 0, 0, 0, 0.8, 0.5, 1.3)); // 마우스
+  tube([V(-0.12, 0.795, -3.17), V(-0.05, 0.79, -3.32), V(-0.14, 0.79, -3.5)], 0.004, 5, cableM, 3);
+  cyl(0.045, 0.04, 0.1, 10, 0.06, 0.838, -3.18, paperM); cyl(0.038, 0.038, 0.004, 10, 0.06, 0.8885, -3.18, P(0x120b07)); to.add(new THREE.TorusGeometry(0.026, 0.007, 4, 8), paperM, M(0.11, 0.838, -3.18)); // 머그컵 + 손잡이
+  for (let i = 0; i < 5; i++) box(0.215, 0.006 + (i % 2) * 0.004, 0.3, -0.33 + halton(i, 2) * 0.03, 0.795 + i * 0.008, -3.62 + halton(i, 3) * 0.03, paperM, 0, 0, halton(i, 5) * 0.5 - 0.2);  // 서류 더미
+  // 낡은 전화기: 몸통 + 비스듬한 앞판 + 다이얼 + 수화기 + 꼬인 줄
+  box(0.2, 0.05, 0.2, 0.05, 0.812, -3.58, plasticM, 0, 0, 0.3); box(0.17, 0.05, 0.14, 0.045, 0.85, -3.6, plasticM, 0, 0.25, 0.3);
+  cyl(0.045, 0.045, 0.012, 10, 0.06, 0.88, -3.555, crtM, 0.35, 0, 0); box(0.23, 0.035, 0.05, 0.03, 0.905, -3.64, P(0x24282a), 0, 0, 0.3);
+  for (const s of [-1, 1]) to.add(new THREE.SphereGeometry(0.032, 6, 4), P(0x24282a), M(0.03 + s * 0.1, 0.895, -3.64 - s * 0.031, 0, 0, 0, 1, 0.8, 1));
+  tube([V(-0.06, 0.88, -3.6), V(-0.13, 0.8, -3.52), V(-0.09, 0.795, -3.4), V(0.0, 0.8, -3.47)], 0.007, 7, cableM, 4);
+  // 책상 위 선반: 서류철과 상자. 아래 벽에 그림자가 진다
+  box(1.56, 0.03, 0.25, -0.72, 1.86, -3.875, trimM, 1); for (const x of [-1.38, -0.06]) { box(0.03, 0.17, 0.03, x, 1.76, -3.985, brassM, 0); box(0.03, 0.03, 0.2, x, 1.83, -3.9, brassM, 0); box(0.025, 0.2, 0.025, x, 1.77, -3.93, brassM, 0, 0.85); }
+  const BOOK = [0x3b1512, 0x13262b, 0x3a3020, 0x1d2a1c, 0x4a4336, 0x25202c, 0x57200f].map(P);
+  for (const [x, w, h, k, lean] of [[-1.44, 0.055, 0.235, 0, 0], [-1.382, 0.05, 0.215, 1, 0], [-1.325, 0.055, 0.24, 2, 0], [-1.267, 0.05, 0.225, 6, 0], [-1.195, 0.05, 0.22, 3, 0.22], [-0.3, 0.05, 0.22, 4, -0.18], [-0.235, 0.055, 0.24, 0, 0], [-0.178, 0.05, 0.21, 5, 0], [-0.122, 0.055, 0.235, 1, 0]]) box(w, h, 0.19, x, 1.875 + h / 2 - Math.abs(lean) * 0.02, -3.87, BOOK[k], 0, 0, 0, lean);
+  box(0.36, 0.09, 0.2, -0.72, 1.92, -3.87, cardM, 0, 0, 0.06);
+  // 휴지통과 구겨진 종이
+  cyl(0.15, 0.115, 0.32, 10, 0.5, 0.16, -3.42, P(0x2a2e30), 0, 0, 0, true); cyl(0.146, 0.146, 0.004, 10, 0.5, 0.27, -3.42, P(0x050606)); to.add(new THREE.TorusGeometry(0.15, 0.008, 4, 10), P(0x3a3f41), M(0.5, 0.32, -3.42, Math.PI / 2));
+  for (const [x, y, z, r] of [[0.47, 0.31, -3.45, 0.05], [0.56, 0.3, -3.38, 0.045], [0.36, 0.035, -3.12, 0.04], [0.68, 0.03, -3.05, 0.035]]) to.add(new THREE.IcosahedronGeometry(r, 0), paperM, M(x, y, z, x * 9, z * 5, 0));
+  to = st;
+  // 바닥에 흩어진 서류: 귀퉁이가 말려 있다
+  for (const [x, z, r] of [[-1.3, -2.4, 0.5], [0.4, -2.0, 2.1], [-2.6, -3.2, 1.2], [2.2, -2.7, 0.3], [-0.1, -1.2, 2.8]]) to.add(sheet(0.21, 0.297, 0.03), sheetM, M(x, 0.008, z, -Math.PI / 2, 0, r));
+
   // 사무용 의자 (책상 쪽을 향함). 괴물이 뒤지고 나가면 자리가 바뀌므로 따로 둔다: 재질 하나(정점 색)로 묶어 Draw Call 1
-  const chX = -1.55, chZ = -2.3;
+  // 의자 자리: 처음 → 사물함 쪽으로 돌아앉음 → 사물함 바로 앞에서 마주 봄 [x, z, 회전]
+  const chX = -1.55, chZ = -2.3, CHAIR_AT = [[chX, chZ, 0], [0.42, -2.25, -0.6], [1.16, -2.5, 0.06]];
+  const chairEyes = CHAIR_AT.flatMap(([x, z, a]) => EYES.map((e) => V(e.x - x, e.y, e.z - z).applyAxisAngle(V(0, 1, 0), -a)));   // 의자가 놓이는 세 자리에서 본 눈
   const chair = new THREE.Group(); chair.position.set(chX, 0, chZ); scene.add(chair);
   {
-    const cm = new Merger(), cM = std({ vertexColors: true, roughness: 0.8, metalness: 0.15, bumpMap: T.concrete.bump, bumpScale: 0.4 });
-    const FAB = 0x14181b, MET = 0x4a5052, PLA = 0x17191b;
+    const cm = new Merger(), cM = propM;
+    const FAB = 0x2b3338, MET = 0x5a6062, PLA = 0x24282b;
     const cb = (w, h, d, x, y, z, c, rx = 0, ry = 0, rz = 0) => cm.add(tint(boxGeo(w, h, d, 0), c), cM, M(x, y, z, rx, ry, rz));
     const cy = (r0, r1, h, seg, x, y, z, c, rx = 0, ry = 0, rz = 0) => cm.add(tint(new THREE.CylinderGeometry(r0, r1, h, seg), c), cM, M(x, y, z, rx, ry, rz));
-    const cr = (w, h, d, r, x, y, z, rx = 0) => { const g = new RoundedBoxGeometry(w, h, d, 1, r); cm.add(tint(g.index ? g.toNonIndexed() : g, FAB), cM, M(x, y, z, rx)); };
+    const cr = (w, h, d, r, x, y, z, rx = 0) => { cm.add(tint(bevelBox(w, h, d, r), FAB), cM, M(x, y, z, rx)); };
     cr(0.5, 0.09, 0.48, 0.04, 0, 0.49, 0);                          // 방석 (두툼하고 둥근 모서리)
     cr(0.46, 0.6, 0.08, 0.04, 0, 0.9, 0.25, -0.12);                 // 등받이
     cb(0.06, 0.36, 0.02, 0, 0.6, 0.3, MET, -0.12);                  // 등받이 지지대
@@ -147,13 +194,13 @@ export function createOffice(canvas) {
       cb(0.3, 0.035, 0.045, Math.cos(a) * 0.15, 0.075, Math.sin(a) * 0.15, PLA, 0, -a, Math.sin(a) * 0.08);
       cy(0.026, 0.026, 0.024, 6, Math.cos(a) * 0.3, 0.026, Math.sin(a) * 0.3, PLA, 0, -a, Math.PI / 2);
     }
-    cm.build(chair);
+    for (const m of cm.build(chair, (a, b, c, n) => faces(chairEyes, a, n))) { bake.receive(m); bake.occlude(m, { albedo: 0.12 }); }
   }
   // 벽시계: 검은 플라스틱 케이스 + 누렇게 바랜 문자판(절차적 텍스처) + 볼록 유리 + 움직이는 바늘 3개 (setClock으로 시각을 맞춘다)
   const CK = [-0.7, 2.35];
-  st.add(new THREE.CylinderGeometry(0.19, 0.185, 0.05, 20), plasticM, M(CK[0], CK[1], -3.975, Math.PI / 2));   // 케이스 몸통
-  st.add(new THREE.TorusGeometry(0.176, 0.014, 4, 20), plasticM, M(CK[0], CK[1], -3.95));                       // 앞 테두리
-  st.add(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 12), brassM, M(CK[0], CK[1], -3.94, Math.PI / 2));     // 가운데 축
+  fr.add(new THREE.CylinderGeometry(0.19, 0.185, 0.05, 16, 1, true), plasticM, M(CK[0], CK[1], -3.975, Math.PI / 2));   // 케이스 몸통
+  fr.add(new THREE.TorusGeometry(0.176, 0.014, 4, 16), plasticM, M(CK[0], CK[1], -3.95));                       // 앞 테두리
+  fr.add(new THREE.CylinderGeometry(0.009, 0.009, 0.012, 6), brassM, M(CK[0], CK[1], -3.94, Math.PI / 2));     // 가운데 축
   const faceCv = document.createElement('canvas'); faceCv.width = faceCv.height = 256;
   {
     const g = faceCv.getContext('2d'), c = 128;
@@ -172,8 +219,8 @@ export function createOffice(canvas) {
     const vg = g.createRadialGradient(c, c, 80, c, c, 128); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(30,20,5,0.35)'); g.fillStyle = vg; g.fillRect(0, 0, 256, 256);
   }
   const faceTex = new THREE.CanvasTexture(faceCv); faceTex.colorSpace = THREE.SRGBColorSpace; faceTex.anisotropy = 4;
-  const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.17, 40), std({ map: faceTex, roughness: 0.75 }));
-  clockFace.position.set(CK[0], CK[1], -3.948); scene.add(clockFace);
+  const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.17, 24).toNonIndexed(), std({ map: faceTex, roughness: 0.75 }));
+  clockFace.position.set(CK[0], CK[1], -3.948); scene.add(clockFace); bake.receive(clockFace, { k: 0.6 });
   // 바늘 3개는 메시 대신 문자판 캔버스에 1초마다 다시 그린다 (Draw Call -3)
   const faceBase = document.createElement('canvas'); faceBase.width = faceBase.height = 256; faceBase.getContext('2d').drawImage(faceCv, 0, 0);
   const drawHand = (g, a, len, tail, w, col) => {   // 끝이 뾰족한 잎 모양 바늘 (픽셀 단위, 0 = 12시)
@@ -194,100 +241,149 @@ export function createOffice(canvas) {
     std({ color: 0xffffff, roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.12, depthWrite: false }));
   clockGlass.rotation.x = Math.PI / 2; clockGlass.position.set(CK[0], CK[1], -3.95 - 0.5 * Math.cos(Math.asin(0.172 / 0.5))); scene.add(clockGlass);
   let clockMin = 0;
-  // 서류 캐비닛 (사물함과 오른쪽 문 사이)
-  rbox(0.5, 1.3, 0.6, 0.02, 2.05, 0.65, -3.68, metalM);
-  for (const y of [1.08, 0.66, 0.24]) {                                                     // 서랍 앞판 + 이름표 + 손잡이
-    box(0.45, 0.39, 0.018, 2.05, y, -3.371, metalM, 0.5);
-    box(0.09, 0.04, 0.006, 2.05, y + 0.12, -3.36, brassM, 0); box(0.07, 0.025, 0.004, 2.05, y + 0.12, -3.357, paperM, 0);
-    box(0.14, 0.022, 0.025, 2.05, y + 0.02, -3.352, metalM, 0.2);
+  // 서류 캐비닛 (사물함과 오른쪽 문 사이): 앞으로 튀어나온 서랍 세 칸 + 위에 얹은 서류철
+  to = fr;
+  rbox(0.5, 1.3, 0.6, 0.02, 2.05, 0.65, -3.69, metalM);
+  for (const y of [1.08, 0.66, 0.24]) {
+    box(0.45, 0.385, 0.035, 2.05, y, -3.372, metalM, 0.5);
+    box(0.1, 0.045, 0.012, 2.05, y + 0.12, -3.35, brassM, 0); box(0.075, 0.027, 0.004, 2.05, y + 0.12, -3.343, paperM, 0);
+    box(0.16, 0.014, 0.035, 2.05, y + 0.045, -3.338, metalM, 0.2); box(0.16, 0.035, 0.01, 2.05, y + 0.03, -3.323, metalM, 0.2);
   }
-  for (const y of [0.45, 0.87, 1.285]) box(0.46, 0.014, 0.004, 2.05, y, -3.361, plasticM, 0); // 서랍 사이 틈
+  for (const [x, w, h, k, lean] of [[1.87, 0.06, 0.25, 2, 0], [1.935, 0.055, 0.23, 0, 0], [2.0, 0.06, 0.25, 4, 0], [2.08, 0.055, 0.235, 3, 0.2]]) box(w, h, 0.24, x, 1.3 + h / 2 - Math.abs(lean) * 0.02, -3.74, BOOK[k], 0, 0, 0, lean);
+  box(0.15, 0.06, 0.26, 2.21, 1.33, -3.66, cardM, 0, 0, -0.25);
 
-  // ── 형광등 (천장): 금속 틀 + 발광관
-  // 천장 형광등 기구: 금속 몸체 + 비스듬한 반사판 + 형광관 2개(양 끝 소켓, 끝이 검게 탄 관) + 가로 루버
-  box(1.42, 0.06, 0.36, 0, 2.97, -1, metalM, 0.5);                                         // 몸체 (천장에 붙음)
-  for (const s of [-1, 1]) box(1.36, 0.008, 0.12, 0, 2.905, -1 + s * 0.13, metalM, 0.5, s * 0.75);   // 반사판 (안쪽으로 기울어짐)
-  for (const s of [-1, 1]) box(0.02, 0.07, 0.36, s * 0.7, 2.91, -1, metalM, 0.5);          // 양 끝 마구리
+  // 사물함: 굽 + 몸체 + 위에 얹힌 종이 상자 (앞면 장식은 아래 lockerFront: 철문이 열릴 때 함께 숨긴다)
+  rbox(0.8, 1.96, 0.55, 0.015, LOCKER_X, 1.02, -3.72, metalM); box(0.74, 0.05, 0.5, LOCKER_X, 0.025, -3.72, plasticM, 0);
+  for (const [x, y, w, h, a] of [[LOCKER_X - 0.375, 1, 0.006, 1.92, 0], [LOCKER_X + 0.375, 1, 0.006, 1.92, 0], [LOCKER_X, 1.965, 0.75, 0.006, 0], [LOCKER_X, 0.05, 0.75, 0.006, 0]]) box(w, h, 0.004, x, y, -3.4445, plasticM, 0); // 문 틈
+  for (const hy of [0.3, 1.0, 1.7]) cyl(0.01, 0.01, 0.08, 5, LOCKER_X - 0.395, hy, -3.443, metalM, 0, 0, 0, true);   // 경첩
+  box(0.4, 0.25, 0.34, 1.05, 2.125, -3.74, cardM, 0, 0, 0.14); box(0.06, 0.254, 0.344, 1.05, 2.125, -3.74, P(0x7a6646), 0, 0, 0.14); box(0.26, 0.17, 0.28, 1.43, 2.085, -3.7, P(0x43331f), 0, 0, -0.3);
+
+  // 옛날 브라운관 TV 두 대(큰 것 = 거래 모니터, 작은 것 = CCTV 모니터): 앞 테가 유리를 감싸며 튀어나오고, 뒤로 갈수록 좁아지는 통
+  const quads = (list) => { const p = [], uv = []; for (const [a, b, c, d] of list) { p.push(...a, ...b, ...d, ...b, ...c, ...d); uv.push(0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.computeVertexNormals(); return g; };
+  const bezel = (w, h, iw, ih, d) => { // 바깥 네모 → 앞테 → 안쪽 비탈 (고리 세 개)
+    const R = [[w, h, 0], [w - 0.03, h - 0.03, d], [iw + 0.07, ih + 0.07, d], [iw, ih, 0.005]].map(([a, b, z]) => [[-a / 2, b / 2, z], [-a / 2, -b / 2, z], [a / 2, -b / 2, z], [a / 2, b / 2, z]]), out = [];
+    for (let k = 0; k < 3; k++) { const [TL, BL, BR, TR] = R[k], [tl, bl, br, tr] = R[k + 1]; out.push([TL, tl, tr, TR], [TL, BL, bl, tl], [bl, BL, BR, br], [tr, br, BR, TR]); }
+    return quads(out);
+  };
+  const tvBox = (w, h, d, x, y, z, bw, bh, by, len) => { // 몸통 상자 + 사각뿔대 뒤통
+    box(w, h, d, x, y, z, crtM, 0);
+    const g = new THREE.CylinderGeometry(0.62 * Math.SQRT1_2, Math.SQRT1_2, len, 4, 1); g.rotateY(Math.PI / 4); g.rotateX(-Math.PI / 2); to.add(g, crtM, M(x, by, z - d / 2 - len / 2, 0, 0, 0, bw, bh, 1));
+  };
+  tvBox(1.2, 0.88, 0.2, -0.7, 1.24, -3.57, 1.1, 0.82, 1.23, 0.3); to.add(bezel(1.2, 0.88, 1.0, 0.7, 0.065), crtM, M(-0.7, 1.245, -3.47));
+  for (const x of [-0.27, -0.2]) cyl(0.017, 0.017, 0.022, 8, x, 0.842, -3.395, plasticM, Math.PI / 2); box(0.05, 0.02, 0.012, -0.36, 0.842, -3.402, plasticM, 0); box(0.012, 0.012, 0.012, -1.16, 0.842, -3.4, P(0x7a120c), 0);
+  for (let i = 0; i < 5; i++) box(0.09, 0.006, 0.008, -1.0, 0.828 + i * 0.012, -3.403, plasticM, 0);   // 스피커 틈
+  tvBox(0.62, 0.5, 0.18, -1.62, 1.03, -3.48, 0.56, 0.46, 1.025, 0.28); to.add(bezel(0.62, 0.5, 0.48, 0.36, 0.05), crtM, M(-1.62, 1.035, -3.388));
+  for (const x of [-1.42, -1.37]) cyl(0.012, 0.012, 0.018, 6, x, 0.815, -3.332, plasticM, Math.PI / 2);
+  const stick = (a, b, r, m, seg = 5) => { const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r, r, d.length(), seg); to.add(g, m, new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.normalize()), V(1, 1, 1))); };
+  cyl(0.035, 0.05, 0.035, 8, -1.66, 1.295, -3.52, plasticM); stick(V(-1.66, 1.3, -3.52), V(-1.93, 1.68, -3.58), 0.004, brassM, 4); stick(V(-1.66, 1.3, -3.52), V(-1.44, 1.66, -3.62), 0.004, brassM, 4);   // 더듬이 안테나
+  tube([V(-0.7, 1.0, -3.95), V(-0.35, 0.86, -3.93), V(0.1, 0.9, -3.95), V(0.45, 0.62, -3.955), V(0.52, 0.12, -3.955)], 0.012, 10, cableM, 3);
+
+  // 왼쪽 벽 두꺼비집과 전선관, 오른쪽 벽 소화기
+  to = st;
+  rbox(0.15, 0.52, 0.36, 0.012, -3.925, 1.56, -3.36, metalM); box(0.014, 0.45, 0.3, -3.845, 1.56, -3.36, metalM, 0.5); box(0.02, 0.05, 0.02, -3.832, 1.56, -3.25, brassM, 0); box(0.006, 0.09, 0.09, -3.836, 1.64, -3.38, P(0x9a7a18), 0);
+  for (const z of [-3.44, -3.29]) cyl(0.018, 0.018, 1.2, 6, -3.95, 2.4, z, metalM, 0, 0, 0, true); cyl(0.018, 0.018, 0.25, 6, -3.95, 1.18, -3.36, metalM, 0, 0, 0, true);
+  cyl(0.075, 0.075, 0.42, 10, 3.88, 0.72, -3.36, P(0x6e130f)); to.add(new THREE.SphereGeometry(0.075, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2), P(0x6e130f), M(3.88, 0.93, -3.36, 0, 0, 0, 1, 0.7, 1)); cyl(0.02, 0.026, 0.06, 6, 3.88, 1.01, -3.36, plasticM); box(0.03, 0.02, 0.13, 3.88, 1.045, -3.33, plasticM, 0, 0.2);
+  tube([V(3.88, 1.0, -3.31), V(3.85, 0.98, -3.22), V(3.86, 0.75, -3.25), V(3.86, 0.55, -3.28)], 0.012, 6, cableM, 4); box(0.03, 0.05, 0.19, 3.95, 0.8, -3.36, metalM, 0.3); box(0.012, 0.22, 0.17, 3.98, 1.42, -3.36, P(0x7a1a14), 0);
+  // 오른쪽 벽 책장: 칸마다 서류철과 상자가 들쭉날쭉 꽂혀 안쪽이 어둡다
+  { const z0 = -1.68, X = 3.82;
+    for (const s of [-1, 1]) box(0.36, 2.08, 0.032, X, 1.04, z0 + s * 0.77, trimM); box(0.02, 2.0, 1.52, 3.985, 1.04, z0, trimM);
+    const ys = [0.09, 0.5, 0.91, 1.32, 1.72, 2.07]; for (const y of ys) box(0.36, 0.03, 1.51, X, y, z0, trimM);
+    for (let r = 0; r < 5; r++) for (let z = z0 - 0.73, i = 0; z < z0 + 0.6; i++) {
+      const q = halton(r * 13 + i, 2), u = halton(r * 7 + i, 3), room = (ys[r + 1] - ys[r]) - 0.05;
+      if (q > 0.82) { z += 0.14; continue; }                                              // 빈자리
+      const cardbox = u > 0.86 && z < z0 + 0.35, w = cardbox ? 0.3 : 0.06 + u * 0.05, h = cardbox ? room * 0.7 : room * (0.72 + q * 0.3), lean = !cardbox && u < 0.13 ? 0.16 : 0;
+      box(cardbox ? 0.28 : 0.23, h, w, 3.84 - q * 0.035, ys[r] + 0.015 + h / 2, z + w / 2 + lean * 0.1, cardbox ? cardM : BOOK[(r * 3 + i * 5) % 7], 0, lean); z += w + 0.004 + lean * 0.28;
+    } box(0.3, 0.2, 0.42, 3.84, 2.19, z0 - 0.4, cardM, 0, 0, 0.12); }
+  // 책장 옆에 쌓인 상자
+  box(0.46, 0.4, 0.5, 3.62, 0.2, -0.42, cardM, 0, 0, 0.1); box(0.36, 0.3, 0.38, 3.66, 0.55, -0.46, P(0x43331f), 0, 0, -0.28); for (const s of [-1, 1]) box(0.16, 0.006, 0.38, 3.66 + s * 0.2, 0.73, -0.46 + s * 0.05, P(0x5a462c), 0, 0, -0.28, s * -0.6);
+  // 왼쪽 앞 탁자: 등받이 없는 낮은 탁자 위 스탠드·라디오·재떨이 (화면 앞쪽에 걸려 거리를 만든다)
+  { const X = -1.82, Z = -0.84, Y = 0.7, W = 1.12, D = 0.6;
+    rbox(W, 0.045, D, 0.012, X, Y, Z, trimM); for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.055, Y, 0.055, X + a * (W / 2 - 0.06), Y / 2, Z + b * (D / 2 - 0.06), trimM);
+    for (const b of [-1, 1]) box(W - 0.12, 0.08, 0.022, X, Y - 0.06, Z + b * (D / 2 - 0.055), trimM); box(0.022, 0.08, D - 0.12, X + W / 2 - 0.055, Y - 0.06, Z, trimM); box(W - 0.12, 0.022, D - 0.1, X, 0.2, Z, trimM);
+    box(0.36, 0.22, 0.3, X + 0.22, 0.32, Z, cardM, 0, 0, 0.2); box(0.3, 0.05, 0.24, X - 0.22, 0.236, Z, BOOK[1], 0, 0, -0.1); box(0.28, 0.045, 0.23, X - 0.2, 0.283, Z, BOOK[6], 0, 0, 0.15);
+    const y = Y + 0.023, G = P(0x1f3029);
+    cyl(0.07, 0.085, 0.022, 12, X - 0.36, y + 0.011, Z - 0.08, G); stick(V(X - 0.36, y, Z - 0.08), V(X - 0.44, y + 0.24, Z - 0.1), 0.009, G); stick(V(X - 0.44, y + 0.24, Z - 0.1), V(X - 0.27, y + 0.4, Z - 0.02), 0.009, G); to.add(new THREE.SphereGeometry(0.014, 6, 4), brassM, M(X - 0.44, y + 0.24, Z - 0.1));
+    cyl(0.035, 0.095, 0.12, 12, X - 0.235, y + 0.375, Z + 0.0, G, 0.25, 0, 0.45); cyl(0.09, 0.09, 0.004, 12, X - 0.208, y + 0.318, Z + 0.015, P(0x0a0c0b), 0.25, 0, 0.45);   // 꺼진 스탠드
+    rbox(0.34, 0.2, 0.14, 0.015, X + 0.2, y + 0.1, Z - 0.13, P(0x2e1a0f), 0, 0.12); box(0.17, 0.13, 0.008, X + 0.145, y + 0.105, Z - 0.053, P(0x14100c), 0, 0, 0.12); for (let i = 0; i < 4; i++) box(0.16, 0.006, 0.006, X + 0.145, y + 0.065 + i * 0.027, Z - 0.047, brassM, 0, 0, 0.12);
+    for (const dy of [0.06, 0.135]) cyl(0.022, 0.022, 0.02, 8, X + 0.3, y + dy, Z - 0.068, brassM, Math.PI / 2, 0, 0); stick(V(X + 0.33, y + 0.2, Z - 0.16), V(X + 0.47, y + 0.6, Z - 0.2), 0.003, brassM, 4);   // 라디오
+    cyl(0.06, 0.045, 0.026, 10, X - 0.08, y + 0.013, Z + 0.13, P(0x39454a)); cyl(0.05, 0.05, 0.003, 10, X - 0.08, y + 0.0265, Z + 0.13, P(0x0c0d0d)); cyl(0.005, 0.005, 0.06, 5, X - 0.045, y + 0.034, Z + 0.12, paperM, 0, 0.6, 1.3);
+    for (let i = 0; i < 3; i++) box(0.22, 0.007, 0.3, X + 0.3 + i * 0.006, y + 0.004 + i * 0.007, Z + 0.1, sheetM, 0, 0, 0.35 + i * 0.12); }
+  // 오른쪽 앞 옷걸이에 걸린 외투와 모자: 곁눈으로 보면 사람이 서 있는 것 같다
+  { const X = 2.62, Z = -0.98, W = P(0x23160d);
+    cyl(0.018, 0.022, 1.82, 6, X, 0.91, Z, W); to.add(new THREE.SphereGeometry(0.034, 6, 4), W, M(X, 1.84, Z)); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; box(0.3, 0.032, 0.036, X + Math.cos(a) * 0.15, 0.035, Z + Math.sin(a) * 0.15, W, 0, 0, -a, -0.12); }
+    const S = 14, H = 6, pos = [], uv = [], idx = [];   // 외투 천: 목 → 어깨 → 주름 잡힌 자락
+    for (let j = 0; j <= H; j++) for (let i = 0; i <= S; i++) {
+      const v = j / H, a = i / S * Math.PI * 2, sh = Math.min(1, v * 5), fold = 1 + 0.13 * v * Math.sin(a * 5 + 1) + 0.05 * v * Math.sin(a * 9);
+      pos.push(X + Math.cos(a) * (0.05 + sh * 0.155 + v * 0.05) * fold, 1.6 - v * 1.02 - sh * 0.04, Z + Math.sin(a) * (0.045 + sh * 0.065 + v * 0.07) * fold); uv.push(i / S * 2, v * 2);
+      if (j < H && i < S) { const p = j * (S + 1) + i, q = p + S + 1; idx.push(p, p + 1, q, p + 1, q + 1, q); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); to.add(g, clothM);
+    for (const s of [-1, 1]) { stick(V(X + s * 0.17, 1.53, Z), V(X + s * 0.27, 0.98, Z + 0.05), 0.058, clothM, 7); to.add(new THREE.SphereGeometry(0.066, 7, 5), clothM, M(X + s * 0.17, 1.525, Z)); }
+    cyl(0.075, 0.1, 0.07, 9, X, 1.6, Z, P(0x25292b), 0.12, 0, 0, true); cyl(0.17, 0.175, 0.014, 14, X + 0.01, 1.78, Z + 0.02, P(0x15100d), 0.2, 0, 0.1); cyl(0.09, 0.105, 0.12, 12, X, 1.835, Z + 0.005, P(0x15100d), 0.2, 0, 0.1); }
+
+  // ── 형광등: 천장에서 봉 두 개로 내려온 갓. 갓이 위를 가려 천장은 어둡고 아래로 빛이 쏟아진다
+  to = lf;
+  const LY = 2.62;
+  for (const x of [-0.5, 0.5]) { cyl(0.009, 0.009, 2.96 - LY, 5, x, (3.0 + LY) / 2 + 0.03, -1, metalM, 0, 0, 0, true); cyl(0.03, 0.045, 0.03, 8, x, 2.985, -1, metalM); }
+  box(1.44, 0.05, 0.13, 0, LY + 0.075, -1, metalM, 0.5);
+  for (const s of [-1, 1]) box(1.44, 0.008, 0.21, 0, LY + 0.032, -1 + s * 0.115, P(0x8f9a94), 0, s * 0.42); // 갓
+  for (const s of [-1, 1]) box(0.012, 0.11, 0.4, s * 0.722, LY + 0.03, -1, metalM, 0.5);                 // 양 끝 마구리
   for (const z of [-1.055, -0.945]) {
-    st.add(new THREE.CylinderGeometry(0.016, 0.016, 1.2, 8), tubeM, M(0, 2.895, z, 0, 0, Math.PI / 2));   // 형광관
-    for (const s of [-1, 1]) {
-      st.add(new THREE.CylinderGeometry(0.0165, 0.0165, 0.05, 8), cableM, M(s * 0.575, 2.895, z, 0, 0, Math.PI / 2)); // 끝이 검게 탄 부분
-      box(0.04, 0.05, 0.05, s * 0.665, 2.9, z, plasticM, 0);                                            // 소켓
-    }
+    cyl(0.016, 0.016, 1.2, 8, 0, LY - 0.005, z, tubeM, 0, 0, Math.PI / 2);                                // 형광관
+    for (const s of [-1, 1]) { cyl(0.0165, 0.0165, 0.05, 8, s * 0.575, LY - 0.005, z, cableM, 0, 0, Math.PI / 2); box(0.04, 0.05, 0.05, s * 0.665, LY, z, plasticM, 0); }   // 끝이 검게 탄 부분 · 소켓
   }
-  for (let i = -2; i <= 2; i++) box(0.012, 0.035, 0.34, i * 0.27, 2.885, -1, metalM, 0.5);  // 가로 루버
-  st.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0.5, 3.0, -1.1), V(0.62, 2.55, -1.2), V(0.7, 2.3, -1.25)]), 10, 0.008, 4), cableM); // 늘어진 전선
+  tube([V(0.6, LY + 0.1, -1), V(0.72, 2.86, -1.04), V(0.95, 2.93, -1.1), V(1.15, 3.0, -1.12)], 0.009, 8, cableM, 4);
 
-  st.tag = 'core';
-  // ── 복도 2개: 젖은 콘크리트 바닥, 더러운 타일 벽, 배관·늘어진 전선·잔해, 중간 형광등 (이미지 1 분위기)
-  for (const cx of [-3, 3]) {
-    box(1.2, 0.1, 17.8, cx, -0.05, -13.1, concM, 1.2); // 복도는 벽 뒤(z<-4.2)에서 시작: 벽면과 겹쳐 타일이 비쳐 보이던 문제 방지
-    box(1.2, 0.1, 17.8, cx, 2.85, -13.1, metalM, 1.5);
-    box(0.1, 2.8, 17.8, cx - 0.6, 1.4, -13.1, tileM, 1); box(0.1, 2.8, 17.8, cx + 0.6, 1.4, -13.1, tileM, 1);
-    box(1.3, 2.8, 0.1, cx, 1.4, -22, tileM, 1);
-    box(0.8, 2.1, 0.05, cx, 1.05, -21.93, metalM, 1);                                    // 끝의 철문
-    st.tag = 'hall'; cylZ(0.05, 18, cx - 0.42, 2.66, -13, metalM); cylZ(0.03, 18, cx + 0.38, 2.7, -13, metalM); cylZ(0.022, 18, cx + 0.28, 2.74, -13, metalM); st.tag = 'core'; // 천장 배관
-    box(0.3, 0.06, 0.9, cx, 2.78, -14, metalM, 0.5); box(0.08, 0.02, 0.8, cx, 2.745, -14, corrTubeM, 0); // 형광등
-    box(0.3, 0.06, 0.9, cx + 0.15, 2.35, -8, metalM, 0.5, 0.5, 0, 0.6);                      // 떨어져 매달린 등
-    box(0.6, 0.02, 0.6, cx + 0.2, 0.28, -11, ceilM, 0.6, 0.9, 0, 0.3);                       // 떨어진 천장판
-    // 사실감: 벽 아래 걸레받이(어두운 타일 띠), 배관 고정 브래킷, 양옆의 닫힌 철문(문틀·손잡이·번호판), 끝 철문의 문틀·밀대
-    st.tag = 'hall';   // 여기부터 복도 디테일: 괴물이 사무실에 보이는 동안은 그리지 않는다(삼각형 상한)
-    for (const s of [-1, 1]) box(0.02, 0.15, 17.8, cx + s * 0.545, 0.075, -13.1, plasticM, 0);
-    for (let z = -5; z >= -21; z -= 2) box(0.9, 0.03, 0.04, cx - 0.02, 2.75, z, metalM, 0);
-    for (const [s, z] of [[-1, -9.5 - (cx > 0 ? 1.5 : 0)], [1, -16 + (cx > 0 ? 1 : 0)]]) {
-      const wx = cx + s * 0.545;
-      box(0.03, 2.0, 0.8, wx, 1.0, z, metalM, 1);                                            // 문짝
-      box(0.05, 2.1, 0.06, wx, 1.05, z - 0.43, frameM, 0); box(0.05, 2.1, 0.06, wx, 1.05, z + 0.43, frameM, 0); box(0.05, 0.06, 0.92, wx, 2.08, z, frameM, 0);
-      box(0.05, 0.025, 0.12, wx - s * 0.03, 1.0, z + 0.28, brassM, 0);                       // 손잡이
-      box(0.012, 0.08, 0.16, wx - s * 0.02, 1.6, z, paperM, 0);                               // 번호판
-    }
-    box(0.06, 2.2, 0.06, cx - 0.43, 1.1, -21.9, frameM, 0); box(0.06, 2.2, 0.06, cx + 0.43, 1.1, -21.9, frameM, 0); box(0.92, 0.06, 0.06, cx, 2.15, -21.9, frameM, 0);
-    box(0.6, 0.04, 0.05, cx, 1.0, -21.88, brassM, 0);                                         // 끝 철문 밀대
-    for (let i = 0; i < 3; i++) { // 천장에서 늘어진 전선
-      const z0 = -6 - i * 5.2 - (cx > 0 ? 1.3 : 0), x0 = cx - 0.3 + i * 0.25;
-      st.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(x0, 2.8, z0), V(x0 + 0.05, 1.9 + i * 0.15, z0 - 1.1), V(x0 + 0.1, 2.8, z0 - 2.4)]), 10, 0.012, 4), cableM);
-    }
-    for (let i = 0; i < 7; i++) { // 바닥 잔해
-      const z = -5.5 - i * 2.3 - (cx > 0 ? 0.9 : 0), sx = (i % 2 ? 1 : -1) * 0.38;
-      st.add(new THREE.DodecahedronGeometry(0.06 + (i % 3) * 0.05), i % 2 ? concM : ceilM, M(cx + sx, 0.03, z, i, i * 2, 0, 1.4, 0.45, 1));
-    }
-    st.tag = 'core';
-  }
+  // ── 뒤쪽 벽 (사물함 안에서만 보인다): 벽·판벽 + 낡은 소파 + 액자
+  to = bk;
+  wall(8.2, 3, 0.1, 0, 1.5, 2.55); skirt(8, 0, 2.5, -1, false);
+  { const C = P(0x2b1512), X = 1.3; rbox(1.9, 0.22, 0.74, 0.04, X, 0.27, 2.05, C); rbox(1.9, 0.52, 0.2, 0.06, X, 0.62, 2.34, C, -0.12); for (const s of [-1, 1]) { rbox(0.2, 0.44, 0.76, 0.05, X + s * 0.95, 0.4, 2.05, C); rbox(0.82, 0.15, 0.6, 0.05, X + s * 0.42, 0.44, 2.0, C); }
+    for (const [x, w, h] of [[0.6, 0.5, 0.62], [1.45, 0.7, 0.5], [2.35, 0.42, 0.55]]) { for (const s of [-1, 1]) { box(w + 0.06, 0.04, 0.035, x, 1.72 + s * h / 2, 2.475, trimM); box(0.04, h, 0.035, x + s * w / 2, 1.72, 2.475, trimM); } box(w, h, 0.01, x, 1.72, 2.488, P(0x1a1712), 0); } }
 
-  // ── 가짜 바닥 그림자 (실시간 그림자 대신 반투명 원판)
-  const shadowM = new THREE.MeshBasicMaterial({ map: radial('rgba(0,0,0,0.8)', 'rgba(0,0,0,0)'), ...add(false) });
-  for (const [x, z, w, d] of [[-0.9, -3.4, 2.8, 1.4], [LOCKER_X, -3.7, 1.2, 0.9], [2.05, -3.68, 0.9, 0.9], [-3.85, -0.8, 0.5, 1.6]]) st.add(new THREE.PlaneGeometry(w, d), shadowM, M(x, 0.006, z, -Math.PI / 2));
-  // 천장 격자 틀(T-bar)은 눈에 거슬려 뺐다(2026-12-16, 사용자 요청). 천장은 석고 흡음 텍스처만 쓴다.
-  // 가짜 앰비언트 오클루전: 벽과 바닥·천장이 만나는 곳, 방 모서리를 어둡게 (어두운 쪽 = 판의 +y)
-  const aoCv = document.createElement('canvas'); aoCv.width = 4; aoCv.height = 64;
-  { const g = aoCv.getContext('2d'), gr = g.createLinearGradient(0, 64, 0, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.6, 'rgba(0,0,0,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0.62)'); g.fillStyle = gr; g.fillRect(0, 0, 4, 64); }
-  const aoM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(aoCv), ...add(false) });
-  const I = M(0, 0, 0);
-  for (const [th, len] of [[0, 8], [Math.PI / 2, 6.5], [-Math.PI / 2, 6.5], [Math.PI, 8]]) {   // [벽 방향(앞·왼·오른·뒤), 길이]
-    const nx = Math.sin(th), nz = Math.cos(th);                   // 벽에서 방 쪽으로 (앞벽 th=0 → +z)
-    const wx = th === 0 ? 0 : th === Math.PI ? 0 : th > 0 ? -4 : 4, wz = th === 0 ? -4 : th === Math.PI ? 2.5 : -0.75;
-    const f = new THREE.PlaneGeometry(len, 0.55); f.rotateX(-Math.PI / 2); f.rotateY(th); f.translate(wx + nx * 0.275, 0.005, wz + nz * 0.275); st.add(f, aoM, I);   // 바닥 가장자리
-    const cg = new THREE.PlaneGeometry(len, 0.6); cg.rotateX(Math.PI / 2); cg.rotateY(th + Math.PI); cg.translate(wx + nx * 0.3, 2.99, wz + nz * 0.3); st.add(cg, aoM, I); // 천장 가장자리
-    const tw = new THREE.PlaneGeometry(len, 0.4); tw.rotateY(th); tw.translate(wx + nx * 0.06, 2.72, wz + nz * 0.06); st.add(tw, aoM, I);                               // 벽 윗부분
-    for (const s of [-1, 1]) {                                                                                                                                       // 방 모서리 (세로)
-      const v = new THREE.PlaneGeometry(3, 0.45); v.rotateZ(-s * Math.PI / 2); v.translate(s * (len / 2 - 0.225), 1.5, 0); v.rotateY(th);
-      v.translate(wx + nx * 0.06, 0, wz + nz * 0.06); st.add(v, aoM, I);
-    }
+  // ── 복도: 하나만 만들어 왼쪽·오른쪽 문 뒤로 옮겨 쓴다(오른쪽은 거울에 비친 모양. 두 복도가 한 화면에 나오는 일은 없다). 좌표는 복도 가운데가 x=0
+  // 아래는 타일, 위는 칠 벗겨진 벽. 2.6m마다 기둥과 들보가 되풀이되어 끝까지의 거리가 보인다
+  const hallG = new THREE.Group(), hl = new Merger(); hallG.position.x = DOOR_X.L; scene.add(hallG); to = hl;
+  const RIB = P(0x59635d), DARK = P(0x171c19), RUST = P(0x6a2417);
+  wbox(1.2, 0.1, 17.9, 0, -0.05, -13.1, concM, 2.6); wbox(1.3, 0.1, 17.9, 0, 2.85, -13.1, concM, 1.2);
+  for (const s of [-1, 1]) {
+    wbox(0.1, 1.42, 17.9, s * 0.6, 0.71, -13.1, tileM, 0.9); wbox(0.1, 1.4, 17.9, s * 0.62, 2.11, -13.1, tileM, 0.9);
+    box(0.06, 0.05, 17.9, s * 0.565, 1.44, -13.1, RIB, 0); box(0.04, 0.13, 17.9, s * 0.54, 0.065, -13.1, DARK, 0);
   }
-  st.tag = 'hall';
-  for (const cx of [-3, 3]) for (const s of [-1, 1]) {   // 복도 벽과 바닥·천장이 만나는 곳
-    const f = new THREE.PlaneGeometry(17.8, 0.3); f.rotateX(-Math.PI / 2); f.rotateY(-s * Math.PI / 2); f.translate(cx + s * 0.4, 0.004, -13.1); st.add(f, aoM, I);
-    const c = new THREE.PlaneGeometry(17.8, 0.3); c.rotateX(Math.PI / 2); c.rotateY(s * Math.PI / 2); c.translate(cx + s * 0.4, 2.795, -13.1); st.add(c, aoM, I);
+  hl.tag = 'extra';   // 여기부터는 CCTV·문구멍에서만 그린다: 사무실에서는 문이 열려도 문 바로 앞 2m 벽만 보인다
+  wbox(1.3, 2.8, 0.1, 0, 1.4, -22, tileM, 0.75);
+  for (let i = 0; i < 6; i++) { const z = -8.0 - i * 2.6; for (const s of [-1, 1]) { wbox(0.12, 2.8, 0.26, s * 0.56, 1.4, z, RIB, 1.1); box(0.15, 0.16, 0.3, s * 0.56, 0.08, z, DARK, 0); } wbox(1.2, 0.1, 0.26, 0, 2.75, z, RIB, 1.1); }   // 기둥 5cm·들보 10cm만 튀어나온다: 카메라 바로 옆 벽을 가리지 않게
+  cylZ(0.055, 17.9, -0.38, 2.7, -13.1, metalM, 7); cylZ(0.035, 17.9, 0.34, 2.71, -13.1, metalM, 6); cylZ(0.022, 17.9, 0.42, 2.66, -13.1, RUST, 5);   // 천장 배관
+  for (const [s, z] of [[-1, -7.0], [1, -12.2], [-1, -17.4]]) { // 옆 철문: 두꺼운 문틀 속으로 들어간 문짝 + 손잡이 + 번호판. 가운데 것은 조금 열려 안이 캄캄하다
+    const x = s * 0.55, open = z === -12.2;
+    for (const d of [-1, 1]) box(0.12, 2.08, 0.08, x, 1.04, z + d * 0.44, frameM, 0); box(0.12, 0.09, 0.96, x, 2.1, z, frameM, 0);
+    if (open) { box(0.004, 2.0, 0.8, x - s * 0.002, 1.0, z, P(0x000000), 0); box(0.045, 1.98, 0.78, x - s * 0.13, 1.0, z - 0.03, metalM, 1, 0, s * 0.34); }
+    else { box(0.02, 2.0, 0.8, x - s * 0.005, 1.0, z, metalM, 1); box(0.05, 0.03, 0.13, x - s * 0.045, 1.0, z + 0.27, brassM, 0); box(0.014, 0.09, 0.17, x - s * 0.02, 1.62, z, paperM, 0); }
   }
-  st.tag = 'core';
-  const staticMeshes = st.build(scene);
-  // 디테일 끄기: hall = 복도 디테일, room = 사무실 안 디테일 (Merger가 room→core→hall 순서로 붙여 두었다)
-  const setDetail = (room, hall) => { for (const m of staticMeshes) { const [a, b, n] = m.userData.r, s0 = room ? a : 0, e = hall ? b : n; m.geometry.setDrawRange(s0, e - s0); } };
+  // 등: 켜진 것(z -9), 희미한 것(-17.4), 줄 하나에 매달려 기운 것(-14.8)
+  for (const z of [-9, -17.4]) { box(0.17, 0.05, 1.05, 0, 2.625, z, metalM, 0.5); cylZ(0.015, 0.92, 0, 2.588, z, corrTubeM, 6); for (const s of [-1, 1]) box(0.014, 0.17, 0.014, 0, 2.72, z + s * 0.4, metalM, 0); }   // 봉에 매달려 천장도 비춘다
+  box(0.17, 0.05, 1.0, 0.1, 2.33, -14.8, metalM, 0.5, 0.42, 0.15, 0.3); stick(V(0.03, 2.8, -15.2), V(0.05, 2.52, -15.22), 0.006, cableM, 4);
+  box(0.13, 0.6, 0.46, 0.5, 1.12, -10, RUST, 0); box(0.012, 0.44, 0.32, 0.432, 1.14, -10, P(0x0c1012), 0); box(0.03, 0.05, 0.02, 0.425, 1.12, -9.8, brassM, 0);   // 소화전
+  box(0.34, 0.32, 0.4, 0.3, 0.16, -6.75, cardM, 0, 0, 0.12); box(0.27, 0.2, 0.3, 0.32, 0.42, -6.78, P(0x43331f), 0, 0, -0.2);                                        // 상자
+  for (const y of [0.18, 0.62]) box(0.3, 0.025, 0.62, -0.33, y, -14.5, metalM, 0.4, 0, 0.1); for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.022, 0.84, 0.022, -0.33 + a * 0.13 + b * 0.03, 0.44, -14.5 + b * 0.29, metalM, 0.3); box(0.2, 0.16, 0.24, -0.33, 0.71, -14.45, P(0x5a5f58), 0, 0, 0.3);   // 버려진 손수레
+  box(0.5, 0.025, 0.55, 0.22, 0.24, -11.3, ceilM, 0.6, 0.85, 0, 0.25);                                                                                               // 떨어진 천장판
+  for (let i = 0; i < 2; i++) { const z = -6.6 - i * 5.3, x = -0.16 + i * 0.3; tube([V(x, 2.8, z), V(x + 0.05, 2.1 + i * 0.12, z - 1.0), V(x + 0.09, 2.8, z - 2.2)], 0.012, 8, cableM, 4); }
+  for (let i = 0; i < 6; i++) to.add(new THREE.OctahedronGeometry(0.05 + (i % 3) * 0.04), i % 2 ? RIB : P(0x55564e), M((i % 2 ? 1 : -1) * 0.34, 0.03, -5.9 - i * 2.35, i, i * 2, 0, 1.4, 0.5, 1));
+  box(0.86, 2.08, 0.05, 0, 1.04, -21.93, metalM, 1); for (const s of [-1, 1]) box(0.09, 2.2, 0.12, s * 0.47, 1.1, -21.9, frameM, 0); box(1.03, 0.1, 0.12, 0, 2.15, -21.9, frameM, 0); box(0.6, 0.045, 0.06, 0, 1.0, -21.88, brassM, 0);
+  for (const s of [-1, 1]) { box(0.3, 0.03, 0.03, 0, 1.6 + s * 0.17, -21.89, frameM, 0); box(0.03, 0.34, 0.03, s * 0.14, 1.6, -21.89, frameM, 0); } box(0.26, 0.32, 0.01, 0, 1.6, -21.9, corrTubeM, 0);   // 끝 철문의 작은 창: 괴물의 윤곽이 비친다
+  const hallEyes = [V(-0.34, 2.5, -4.35), V(0.34, 2.5, -4.35), V(0, 1.62, -4.1)]; for (const x of [2.5, 3.5]) for (const y of [1.2, 1.6]) hallEyes.push(V(x, y, 1.4));
 
-  // ── 빛 번짐(스프라이트)과 빛 기둥(원뿔): 볼류메트릭 조명 흉내
+
+  const roomMeshes = st.build(roomG, { front: seenRoom, core: seenAny, extra: seenAny }, 'extra'), backMeshes = bk.build(backG, seenPeek), hallMeshes = hl.build(hallG, (a, b, c, n) => faces(hallEyes, a, n));
+  const OCC = new Map([[wallM, 0.3], [ceilM, 0.45], [floorM, 0.22], [wainM, 0.16], [trimM, 0.16], [metalM, 0.25], [propM, 0.2], [tileM, 0.35], [concM, 0.2]]);   // 되튀는 빛의 비율(재질별)
+  const baked = (m, hall, k = 1) => { bake.receive(m, { hall, k }); if (m.material !== tubeM && m.material !== corrTubeM) bake.occlude(m, { hall, albedo: OCC.get(m.material) || 0.2 }); };
+  for (const m of [...roomMeshes, ...backMeshes]) if (m.material !== tubeM) baked(m, false, m.material === floorM ? 1.5 : m.material === ceilM ? 0.6 : m.parent === backG ? 0.6 : 1);
+  for (const m of hallMeshes) baked(m, true, 0.62);
+  // 창밖 밤거리: 창보다 1.1m 뒤에 있는 그림. 고개를 움직이면 창틀과 어긋난다
+  const night = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6), new THREE.MeshBasicMaterial({ map: T.night })); night.position.set(-5.35, 1.75, -1.2); night.rotation.y = Math.PI / 2; roomG.add(night);
+
+  // ── 빛 번짐(스프라이트)
   const glow = (color, x, y, z, s, o) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)'), color, opacity: o, ...add(true) })); sp.position.set(x, y, z); sp.scale.set(s, s * 0.6, 1); scene.add(sp); return sp; };
-  const cone = (color, x, y, z, r, h, o) => { const c = new THREE.Mesh(new THREE.ConeGeometry(r, h, 20, 1, true), new THREE.MeshBasicMaterial({ map: beam(), color, opacity: o, side: THREE.DoubleSide, forceSinglePass: true, ...add(true) })); c.position.set(x, y, z); scene.add(c); return c; };
-  // ── 문 위 비상등: 빛나는 비상구 표지 + 문·바닥에 번지는 희미한 초록 빛 (실제 광원 대신 가산 합성 판 2장으로 흉내)
+  // ── 문 위 비상등: 빛나는 비상구 표지. 문과 바닥에 번지는 초록 빛은 구운 빛(bake)이 맡는다
   const exitCv = document.createElement('canvas'); exitCv.width = 256; exitCv.height = 96;
   {
     const g = exitCv.getContext('2d');
@@ -302,34 +398,16 @@ export function createOffice(canvas) {
   }
   const exitTex = new THREE.CanvasTexture(exitCv); exitTex.colorSpace = THREE.SRGBColorSpace;
   const exitM = new THREE.MeshBasicMaterial({ map: exitTex, color: 0xffffff });
-  const washCv = document.createElement('canvas'); washCv.width = 128; washCv.height = 256;
-  {
-    const g = washCv.getContext('2d'), r = g.createRadialGradient(64, 0, 4, 64, 0, 250);
-    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.18, 'rgba(255,255,255,0.55)'); r.addColorStop(0.6, 'rgba(255,255,255,0.12)'); r.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = r; g.fillRect(0, 0, 128, 256);
-    g.globalCompositeOperation = 'destination-in';   // 좌우·아래 가장자리는 0으로: 판의 네모난 경계가 보이지 않게
-    const h = g.createLinearGradient(0, 0, 128, 0); h.addColorStop(0, 'rgba(0,0,0,0)'); h.addColorStop(0.3, 'rgba(0,0,0,1)'); h.addColorStop(0.7, 'rgba(0,0,0,1)'); h.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = h; g.fillRect(0, 0, 128, 256);
-    const v = g.createLinearGradient(0, 0, 0, 256); v.addColorStop(0, 'rgba(0,0,0,1)'); v.addColorStop(0.75, 'rgba(0,0,0,1)'); v.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = v; g.fillRect(0, 0, 128, 256);
-  }
-  const washM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(washCv), color: 0x52e08c, opacity: 0.1, ...add(true) });
-  const exitMg = new Merger();
-  for (const cx of [-3, 3]) {
-    exitMg.add(new THREE.PlaneGeometry(0.34, 0.11), exitM, M(cx, 2.64, -3.929));
-    exitMg.add(new THREE.PlaneGeometry(1.4, 2.75), washM, M(cx, 1.3, -3.9));                         // 문·문틀에 번지는 빛 (위가 밝다)
-    exitMg.add(new THREE.PlaneGeometry(1.3, 1.1), washM, M(cx, 0.008, -3.4, -Math.PI / 2));        // 문 앞 바닥 (벽 쪽이 밝다)
-  }
+  const exitMg = new Merger(); for (const cx of [-3, 3]) exitMg.add(new THREE.PlaneGeometry(0.37, 0.12), exitM, M(cx, 2.64, -3.808));
   const exitMeshes = exitMg.build(scene);
-  const lampGlow = glow(0xd8f0e6, 0, 2.86, -1, 2.4, 0.3), lampCone = cone(0xcfe8dc, 0, 1.5, -1, 1.7, 2.9, 0.022);
-  const hallFx = { L: [], R: [] };   // 복도 전용 빛 번짐·빛 기둥 (쪽마다)
-  for (const [k, cx] of [['L', -3], ['R', 3]]) hallFx[k].push(glow(0x9fe8cf, cx, 2.68, -14, 1.4, 0.18), cone(0x9fe8cf, cx, 1.35, -14, 1.0, 2.75, 0.014));
+  const lampGlow = glow(0xd8f0e6, 0, LY - 0.03, -1, 2.0, 0.3);
+  const hallFx = [glow(0x9fe8cf, 0, 2.58, -9, 1.0, 0.16), glow(0x9fe8cf, 0, 2.58, -17.4, 1.2, 0.14)]; for (const g of hallFx) hallG.add(g);
 
-  // ── 떠다니는 먼지
-  const dustN = 260, dp = new Float32Array(dustN * 3);
-  for (let i = 0; i < dustN; i++) { dp[i * 3] = Math.random() * 7 - 3.5; dp[i * 3 + 1] = Math.random() * 2.8 + 0.1; dp[i * 3 + 2] = Math.random() * 6 - 4; }
+  // ── 떠다니는 먼지: 형광등 아래 빛이 드는 곳에만 보인다
+  const dustN = 170, dp = new Float32Array(dustN * 3);
+  for (let i = 0; i < dustN; i++) { const y = Math.random() * 2.4 + 0.1, r = 0.4 + (2.6 - y) * 0.75; dp[i * 3] = (Math.random() * 2 - 1) * (0.7 + r); dp[i * 3 + 1] = y; dp[i * 3 + 2] = -1 + (Math.random() * 2 - 1) * r; }
   const dust = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(dp, 3)),
-    new THREE.PointsMaterial({ color: 0xbfd0c8, size: 0.014, opacity: 0.4, ...add(true) }));
+    new THREE.PointsMaterial({ map: radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)', 32), color: 0xbfd0c8, size: 0.022, opacity: 0.3, ...add(true) }));
   scene.add(dust);
 
   // ── 문 2개: 닫힘 0 / 열림 π/2. dir=+1이면 경첩이 왼쪽, -1이면 오른쪽
@@ -339,49 +417,38 @@ export function createOffice(canvas) {
     const dm = new Merger();
     dm.add(boxGeo(0.8, 2.2, 0.05, 0), doorM, M(dir * 0.4, 1.1, 0));
     for (const zs of [1, -1]) {
+      dm.tag = zs > 0 ? 'core' : 'extra';   // 복도 쪽 면의 장식은 문이 열렸을 때만 그린다
       for (const [py, ph] of [[1.645, 0.82], [0.6, 0.945]]) {   // 판넬 테두리 몰딩 (텍스처의 판넬 자리 둘레를 입체로)
         const pw = 0.61, z = zs * 0.031;
         dm.add(boxGeo(pw + 0.03, 0.03, 0.012, 0), doorM, M(dir * 0.4, py + ph / 2, z)); dm.add(boxGeo(pw + 0.03, 0.03, 0.012, 0), doorM, M(dir * 0.4, py - ph / 2, z));
         dm.add(boxGeo(0.03, ph, 0.012, 0), doorM, M(dir * 0.4 - pw / 2, py, z)); dm.add(boxGeo(0.03, ph, 0.012, 0), doorM, M(dir * 0.4 + pw / 2, py, z));
       }
-      dm.add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 8), brassM, M(dir * 0.72, 1.02, zs * 0.031, Math.PI / 2));   // 손잡이 받침
-      dm.add(boxGeo(0.018, 0.018, 0.05, 0), brassM, M(dir * 0.72, 1.02, zs * 0.05));                                    // 레버 목
-      dm.add(boxGeo(0.12, 0.02, 0.02, 0), brassM, M(dir * 0.67, 1.02, zs * 0.07));                                      // 레버 (문 가운데 쪽으로)
-      dm.add(boxGeo(0.03, 0.06, 0.006, 0), brassM, M(dir * 0.72, 0.9, zs * 0.028));                                     // 열쇠 구멍 판
+      dm.add(new THREE.CylinderGeometry(0.03, 0.03, 0.012, 8), knobM, M(dir * 0.72, 1.02, zs * 0.031, Math.PI / 2));   // 손잡이 받침
+      dm.add(boxGeo(0.018, 0.018, 0.05, 0), knobM, M(dir * 0.72, 1.02, zs * 0.05));                                    // 레버 목
+      dm.add(boxGeo(0.12, 0.02, 0.02, 0), knobM, M(dir * 0.67, 1.02, zs * 0.07));                                      // 레버 (문 가운데 쪽으로)
+      dm.add(boxGeo(0.03, 0.06, 0.006, 0), knobM, M(dir * 0.72, 0.9, zs * 0.028));                                     // 열쇠 구멍 판
     }
-    for (const hy of [0.3, 1.1, 1.9]) dm.add(new THREE.CylinderGeometry(0.011, 0.011, 0.1, 4, 1, true), brassM, M(dir * 0.005, hy, 0.03)); // 경첩
-    dm.build(pivot); pivot.traverse((c) => { c.userData.tag = 'door' + side; }); // 문 클릭 = 문구멍으로 복도 보기
-    scene.add(pivot);
-    doors[side] = { pivot, dir, angle: 0, target: 0, shake: 0 };
+    dm.tag = 'core'; for (const hy of [0.3, 1.1, 1.9]) dm.add(new THREE.CylinderGeometry(0.011, 0.011, 0.1, 4, 1, true), knobM, M(dir * 0.005, hy, 0.03)); // 경첩
+    scene.add(pivot); const meshes = dm.build(pivot); for (const m of meshes) bake.receive(m);   // 닫힌 자리에서 빛을 받는다. 그림자는 드리우지 않는다
+    pivot.traverse((c) => { c.userData.tag = 'door' + side; }); // 문 클릭 = 문구멍으로 복도 보기
+    doors[side] = { pivot, meshes, dir, angle: 0, target: 0, shake: 0 };
   }
 
-  // ── 클릭 대상: 옛날 브라운관 TV 두 대(큰 것 = 거래 모니터, 작은 것 = CCTV 모니터). 앞 케이스·화면은 클릭 판정 때문에 합치지 않고,
-  //    뒤쪽 배불뚝이 통은 합친다. 화면은 가운데가 살짝 볼록한 곡면.
-  const tvBack = new Merger();
-  const crtBack = (w, h, x, y, z, len) => { // 사각뿔대 뒤통: 앞(w×h)에서 뒤로 갈수록 62%로 좁아진다
-    const g = new THREE.CylinderGeometry(0.62 * Math.SQRT1_2, Math.SQRT1_2, len, 4, 1); g.rotateY(Math.PI / 4); g.rotateX(-Math.PI / 2);
-    tvBack.add(g, crtM, M(x, y, z - len / 2, 0, 0, 0, w, h, 1));
-  };
+  // ── 클릭 대상: TV 두 대와 사물함. 모양은 앞벽 소품(fr)에 합쳐 그리고, 여기에는 그리지 않는 판정용 상자만 둔다. 화면은 가운데가 살짝 볼록한 곡면.
+  const pickM = new THREE.MeshBasicMaterial({ visible: false });
+  const pick = (w, h, d, x, y, z, tag) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), pickM); m.position.set(x, y, z); m.userData.tag = tag; scene.add(m); return m; };
   const bulge = (w, h, b) => { // 볼록한 브라운관 유리
-    const g = new THREE.PlaneGeometry(w, h, 8, 6), p = g.attributes.position;
+    const g = new THREE.PlaneGeometry(w, h, 6, 4), p = g.attributes.position;
     for (let k = 0; k < p.count; k++) { const u = (2 * p.getX(k)) / w, v = (2 * p.getY(k)) / h; p.setZ(k, b * (1 - u * u * 0.85) * (1 - v * v * 0.85)); }
     g.computeVertexNormals(); return g;
   };
-  const monitor = new THREE.Mesh(new RoundedBoxGeometry(1.2, 0.9, 0.22, 2, 0.05), crtM);
-  monitor.position.set(-0.7, 1.24, -3.56); monitor.userData.tag = 'monitor'; scene.add(monitor);
-  const pickM = new THREE.MeshBasicMaterial({ visible: false });   // 클릭 판정용(그리지 않음): 케이스 모양은 tvBack에 합쳐 그린다
-  tvBack.add(monitor.geometry, crtM, M(-0.7, 1.24, -3.56)); monitor.material = pickM;
-  crtBack(1.1, 0.82, -0.7, 1.23, -3.67, 0.3);
+  const monitor = pick(1.2, 0.9, 0.26, -0.7, 1.24, -3.54, 'monitor');
   const screenCv = document.createElement('canvas'); screenCv.width = 512; screenCv.height = 360;
   const screenTex = new THREE.CanvasTexture(screenCv); screenTex.colorSpace = THREE.SRGBColorSpace;
   const screen = new THREE.Mesh(bulge(1.0, 0.7, 0.035), new THREE.MeshBasicMaterial({ map: screenTex }));
   screen.position.set(-0.7, 1.25, -3.448); screen.userData.tag = 'monitor'; scene.add(screen);
   const screenGlow = glow(0x00e676, -0.7, 1.25, -3.3, 1.9, 0.12);
-  const camMon = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.5, 0.2, 2, 0.04), crtM);
-  camMon.position.set(-1.62, 1.03, -3.47); camMon.userData.tag = 'cctv'; scene.add(camMon);
-  tvBack.add(camMon.geometry, crtM, M(-1.62, 1.03, -3.47)); camMon.material = pickM;
-  crtBack(0.56, 0.46, -1.62, 1.025, -3.57, 0.28);
-  const tvMeshes = tvBack.build(scene);
+  const camMon = pick(0.62, 0.5, 0.24, -1.62, 1.03, -3.46, 'cctv');
   // 작은 CRT: 복도 CCTV 실시간 화면. 복도 카메라를 작은 렌더 타깃(160×120)에 가끔(초당 약 10회) 찍어 녹색 야간 영상으로 보여 준다. 좌·우 카메라 교대.
   const camRT = new THREE.WebGLRenderTarget(160, 120);
   const feedCam = new THREE.PerspectiveCamera(70, 4 / 3, 0.1, 60);
@@ -415,24 +482,21 @@ export function createOffice(canvas) {
     camTex.needsUpdate = true;
   };
   drawCamLabel();
-  const locker = new THREE.Mesh(new RoundedBoxGeometry(0.8, 2, 0.55, 1, 0.02), metalM);
-  locker.position.set(LOCKER_X, 1, -3.72); locker.userData.tag = 'locker'; scene.add(locker);
+  const locker = pick(0.8, 2, 0.55, LOCKER_X, 1, -3.72, 'locker');
   // 사물함 철문 (은신 실패 장면 전용): 경첩은 왼쪽 모서리. 평소에는 숨겨 두고(틈은 CSS로 표현) 벌컥 열릴 때만 보인다.
   // 사물함 앞면 장식(문 틈은 몸체에 남고, 나머지는 문에 붙어 있으므로 철문이 벌컥 열릴 때 함께 숨긴다)
   const lockerFront = new THREE.Group(); scene.add(lockerFront);
   {
-    const fz = -3.443, L = LOCKER_X, lf = new Merger(), lfM = metalM.clone(); lfM.vertexColors = true;   // 앞면 장식은 재질 하나(정점 색)로 묶는다
+    const fz = -3.443, L = LOCKER_X, lf = new Merger(), lfM = bake.patch(metalM.clone()); lfM.vertexColors = true;   // 앞면 장식은 재질 하나(정점 색)로 묶는다
     const T_METAL = 0xffffff, T_BRASS = 0xc9a04a, T_PAPER = 0xe8dfc4, T_PLASTIC = 0x202020;
     const fb = (w, h, d, x, y, z, c, rx = 0) => lf.add(tint(boxGeo(w, h, d, 0), c), lfM, M(x, y, z, rx));
-    for (const [x, y, w, h] of [[L - 0.375, 1, 0.006, 1.94], [L + 0.375, 1, 0.006, 1.94], [L, 1.97, 0.76, 0.006], [L, 0.03, 0.76, 0.006]]) box(w, h, 0.004, x, y, fz, plasticM, 0); // 문 틈
     for (let i = 0; i < 6; i++) { fb(0.4, 0.012, 0.03, L, 1.9 - i * 0.025, fz + 0.006, T_METAL, 0.6); fb(0.4, 0.012, 0.03, L, 0.36 - i * 0.025, fz + 0.006, T_METAL, 0.6); } // 위·아래 환기구
     fb(0.03, 0.15, 0.03, L + 0.29, 1.02, fz + 0.012, T_METAL);                             // 손잡이
     fb(0.05, 0.07, 0.008, L + 0.29, 1.15, fz + 0.004, T_BRASS);                            // 자물쇠 고리판
     fb(0.08, 0.035, 0.004, L, 1.95, fz + 0.003, T_PAPER);                                   // 번호표
-    for (const hy of [0.3, 1.0, 1.7]) st.add(new THREE.CylinderGeometry(0.01, 0.01, 0.08, 6), metalM, M(L - 0.395, hy, fz));
     for (let i = 0; i < 6; i++) fb(0.4, 0.014, 0.012, L, 1.82 - i * 0.04, -3.44, T_PLASTIC);
     fb(0.035, 0.16, 0.035, L - 0.25, 1.0, -3.43, T_BRASS);
-    lf.build(lockerFront);
+    for (const m of lf.build(lockerFront, seenRoom)) { bake.receive(m); bake.occlude(m); }
   }
   const lockerDoor = new THREE.Group(); lockerDoor.position.set(LOCKER_X - 0.39, 1, -3.44); lockerDoor.visible = false; scene.add(lockerDoor);
   { const dm = new Merger(); dm.add(boxGeo(0.78, 1.96, 0.025, 0), metalM, M(0.39, 0, 0));
@@ -443,7 +507,7 @@ export function createOffice(canvas) {
   // 안쪽 면은 조명을 등져 어둡고, 날개 윗면·구멍 테두리만 형광등 빛을 받아 희미하게 빛난다. 숨어 있을 때만 보인다.
   const lockerIn = new THREE.Group(); lockerIn.visible = false; scene.add(lockerIn);
   {
-    const innerM = std({ map: T.metal.map, bumpMap: T.metal.bump, bumpScale: 1.4, color: 0x6a6f70, roughness: 0.62, metalness: 0.4 });
+    const innerM = new THREE.MeshStandardMaterial({ map: T.metal.map, bumpMap: T.metal.bump, bumpScale: 1.4, color: 0x6a6f70, roughness: 0.62, metalness: 0.4 });
     const li = new Merger(), L = LOCKER_X, z = -3.455, VW = 0.064, VB = 1.452, VT = 1.548, LB = 0.16, LT = 0.32, LW = 0.105; // 구멍: 가로 ±VW, 세로 VB~VT (카메라 높이 1.5 가운데)
     const plate = (x0, x1, y0, y1) => li.add(boxGeo(x1 - x0, y1 - y0, 0.003, 0), innerM, M((x0 + x1) / 2, (y0 + y1) / 2, z));
     plate(L - 0.38, L - LW, 0.04, 1.96); plate(L + LW, L + 0.38, 0.04, 1.96); for (const [a, b] of [[L - LW, L - VW], [L + VW, L + LW]]) { plate(a, b, LT, 1.96); plate(a, b, 0.04, LB); } plate(L - VW, L + VW, VT, 1.96); plate(L - VW, L + VW, LT, VB); plate(L - VW, L + VW, 0.04, LB);
@@ -502,7 +566,7 @@ export function createOffice(canvas) {
       g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; }
     for (let i = 0; i < 90; i++) { g.globalCompositeOperation = 'destination-out'; g.globalAlpha = 0.5; g.fillRect(Math.random() * 128, 520 + Math.random() * 240, 2 + Math.random() * 8, 1.5); } g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
     // 서류
-    g.fillStyle = '#b3ac98'; g.fillRect(130, 514, 178, 252); g.fillStyle = '#6a6456'; for (let i = 0; i < 13; i++) g.fillRect(146, 556 + i * 14, 60 + ((i * 37) % 86), 4); g.fillStyle = '#7c1512'; g.font = 'bold 26px sans-serif'; g.fillText('편입', 262, 740);
+    g.fillStyle = '#857f6d'; g.fillRect(130, 514, 178, 252); g.fillStyle = '#4c473b'; for (let i = 0; i < 13; i++) g.fillRect(146, 556 + i * 14, 60 + ((i * 37) % 86), 4); g.fillStyle = '#7c1512'; g.font = 'bold 26px sans-serif'; g.fillText('편입', 262, 740);
     g.fillStyle = '#4b5052'; g.fillRect(318, 510, 64, 64); g.fillStyle = '#0a0b0b'; g.fillRect(382, 510, 64, 64);
     // 사물함 철문을 긁어내린 자국 네 줄
     for (let i = 0; i < 4; i++) { scratchLine(g, 480 + i * 52, 540 + i * 10, 496 + i * 48, 850 - i * 26, 11, '#c9cdc8'); scratchLine(g, 484 + i * 52, 545 + i * 10, 499 + i * 48, 842 - i * 26, 5, '#0b0b0b'); }
@@ -516,16 +580,15 @@ export function createOffice(canvas) {
   const NOTE_AT = { cal: [0.36, 1.78, 0.42, 0.56], badge: [-1.98, 1.86, 0.3, 0.41], tally: [2.02, 1.93, 0.66, 0.6] };   // 벽에 붙은 것: [x, y, 폭, 높이]
   const notePick = Object.entries(NOTE_AT).map(([k, [x, y, w, h]]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ visible: false })); m.position.set(x, y, -3.96); m.userData.tag = 'note-' + k; scene.add(m); return m; });
   const decorMesh = new THREE.Mesh(new THREE.BufferGeometry(), decorM); scene.add(decorMesh);
-  // 의자 자리: 처음 → 사물함 쪽으로 돌아앉음 → 사물함 바로 앞에서 마주 봄 [x, z, 회전]
-  const CHAIR_AT = [[chX, chZ, 0], [0.42, -2.25, -0.6], [1.16, -2.5, 0.06]];
   const PAPERS = [[0.9, -2.2, 0.4], [-0.5, -2.1, 1.9], [1.7, -1.8, 2.6], [0.2, -1.5, 0.9], [-1.4, -1.7, 2.2], [1.2, -1.2, 1.3], [-0.9, -0.9, 0.2], [2.4, -1.9, 1.7], [0.6, -0.8, 2.9]];
-  let messKey = null;
+  let messKey = null; bake.pack();   // 빛을 받을 메시를 모두 등록한 뒤에
+  const lmFloor = bake.chartOf(roomMeshes.find((m) => m.material === floorM), (p, n) => n.y > 0.9), lmWall = bake.chartOf(roomMeshes.find((m) => m.material === wallM), (p, n) => n.z > 0.9 && Math.abs(p.x) < 0.1);
+  const lmBase = (p) => (p.y < 0.12 ? lmFloor : p.z < -3.88 ? lmWall : null);
   // mess: 그 밤에 들어와 뒤지고 나간 문을 차례로 적은 글자열('LRL'). 많을수록 사무실이 어질러진다
   function setMess(mess = '') {
     if (mess === messKey) return; messKey = mess;
-    const n = mess.length, parts = [], [x, z, a] = CHAIR_AT[Math.min(n, CHAIR_AT.length - 1)];
+    const n = mess.length, parts = [], [x, z, a] = CHAIR_AT[Math.min(n, CHAIR_AT.length - 1)], moved = chair.position.x !== x;
     chair.position.set(x, 0, z); chair.rotation.y = a;
-    parts.push(onFloor('shade', 0.9, 0.9, x, z, 0));
     for (const [k, [nx, ny, w, h]] of Object.entries(NOTE_AT)) parts.push(flat(k, w, h, nx, ny, -3.985, 0, 0, k === 'cal' ? 0.02 : k === 'badge' ? -0.05 : 0));
     for (const side of new Set(mess)) { // 문에서 사물함 앞까지 걸어온 발자국, 그리고 사물함 앞에 나란히 멈춰 선 두 발
       const x0 = DOOR_X[side] * 0.96, z0 = -3.55, x1 = LOCKER_X + Math.sign(DOOR_X[side]) * 0.45, z1 = -2.45, len = Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / len, dz = (z1 - z0) / len, N = Math.floor(len / 0.34);
@@ -539,7 +602,8 @@ export function createOffice(canvas) {
       parts.push(flat('paper', 0.21, 0.297, 1.98, y + 0.12, zf + D * 0.55, -0.35, 0.2, 0.15), flat('paper', 0.21, 0.297, 2.13, y + 0.1, zf + D * 0.35, -0.2, -0.1, -0.2));
     }
     if (n >= 3) parts.push(flat('claw', 0.42, 0.63, LOCKER_X - 0.12, 0.9, -3.436, 0, 0, 0.06)); // 사물함 철문의 긁힌 자국(눈높이 틈은 비워 둔다)
-    decorMesh.geometry.dispose(); decorMesh.geometry = mergeGeometries(parts);
+    decorMesh.geometry.dispose(); decorMesh.geometry = bake.project(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), lmBase);
+    if (bake.maps && moved) bake.start('room');   // 의자가 옮겨졌으니 그림자도 다시 굽는다(은신 중에 몇 프레임에 나눠서)
   }
   // 사물함 안쪽에 손톱으로 새긴 글씨와 밤을 센 금 (은신 화면에서만 보인다)
   const inCv = document.createElement('canvas'); inCv.width = 512; inCv.height = 128;
@@ -562,30 +626,43 @@ export function createOffice(canvas) {
 
   // ── 조명 (그림자 없음): 하늘/바닥 반사광 + 형광등 1 + 복도/문 앞 1
   const ambient = new THREE.HemisphereLight(0x6d8490, 0x0c0907, 0.2); scene.add(ambient);
-  const lamp = new THREE.PointLight(0xd6efe4, 17, 12, 1.6); lamp.position.set(0, 2.75, -1); scene.add(lamp);
-  const monLight = new THREE.PointLight(0x00e676, 0.9, 3.2, 2); monLight.position.set(-0.7, 1.3, -3.05); scene.add(monLight); // 모니터 빛이 책상·의자를 아래서 비춘다
+  // 광원은 둘뿐이다. bake.js의 bakeVis가 이 순서(형광등, 복도·붉은 등)로 그림자를 곱하므로 순서를 바꾸지 않는다
+  const lamp = new THREE.PointLight(0xd6efe4, 17, 14, 1.6); lamp.position.set(0, LY - 0.1, -1); scene.add(lamp);
   const corridorLamp = new THREE.PointLight(0xff3020, 0, 16, 1.4); corridorLamp.position.set(3, 2.2, -8); scene.add(corridorLamp);
+  const screenC = new THREE.Color(0x00e676);   // 모니터 빛의 색(손익·문 앞 기척에 따라 바뀐다)
+
+  // ── 구운 빛: 어떤 등이 어디서 비추는지. 움직이지 않는 면의 그림자·되튄 빛·모니터·비상구·달빛을 미리 계산한다(bake.js)
+  const jit = (i, b, r) => (halton(i, b) - 0.5) * 2 * r;
+  bake.light({ to: [0, 0], n: 40, up: 0.22, gi: 150, at: (i, n) => V(-0.58 + 1.16 * (i + 0.5) / n, LY - 0.02, -1 + (i % 2 ? 0.05 : -0.05)) });                                       // 형광등: 갓 위로는 조금만
+  bake.light({ to: [0, 2], n: 14, mode: 2, power: 0.7, at: (i) => ({ L: V(-0.7 + jit(i, 2, 0.45), 1.25 + jit(i, 3, 0.3), -3.395), N: V(0, 0, 1) }) });                                    // 모니터 화면
+  for (const k of ['L', 'R']) bake.light({ to: k === 'L' ? [0, 3] : [1, 0], n: 18, part: k === 'L' ? 'both' : 'room', at: (i) => V(DOOR_X[k] + jit(i, 2, 0.16), 2.0 + jit(i, 3, 0.16), -3.0 + jit(i, 5, 0.16)) });   // 문 앞 붉은 빛
+  bake.light({ to: [1, 1], n: 16, mode: 1, power: 2, at: (i) => V((i % 2 ? 3 : -3) + jit(i, 3, 0.15), 2.6, -3.48) });                                                                  // 비상구 표지
+  const MOON = V(0.814, -0.505, -0.285).normalize(), WINDOW = V(-4.2, 1.75, -0.8);
+  bake.light({ to: [1, 2], n: 20, mode: 1, pow: 0, aim: WINDOW, fov: 17, at: (i) => WINDOW.clone().addScaledVector(MOON, -7).add(V(jit(i, 2, 0.05), jit(i, 3, 0.05), jit(i, 5, 0.05))) });    // 달빛: 블라인드 살 사이로 든다
+  bake.light({ to: [0, 0], part: 'hall', n: 28, gi: 110, at: (i, n) => V(DOOR_X.L, 2.54, -9.45 + 0.9 * (i + 0.5) / n) });                                                              // 복도등
+  bake.light({ to: [0, 2], part: 'hall', n: 8, mode: 1, pow: 1, at: (i) => V(DOOR_X.L + jit(i, 2, 0.03), 2.44 + jit(i, 3, 0.03), -4.42) });                                                // CCTV 적외선
+  bake.light({ to: [1, 0], part: 'hall', n: 14, mode: 1, at: (i, n) => V(DOOR_X.L, 2.54, -17.85 + 0.9 * (i + 0.5) / n) });                                                                // 먼 등
+  bake.light({ to: [1, 0], part: 'hall', n: 8, mode: 2, power: 0.5, at: (i) => ({ L: V(DOOR_X.L + jit(i, 2, 0.1), 1.6 + jit(i, 3, 0.13), -21.86), N: V(0, 0, 1) }) });                        // 끝 철문의 작은 창
 
   // ── 퉁퉁퉁사후르
-  const { group: monster, head, setIR, setArms } = createMonster(T);
+  const { group: monster, head, setIR, setArms, setKey, setGlow } = createMonster(T);
   monster.visible = false; scene.add(monster);
   // Draw Call 줄이기: 가려서 안 보이는 물체는 아예 그리지 않는다
   //  · 복도 전용(콘크리트·타일·복도 형광관·복도 빛 번짐): 사무실에서 두 문이 닫혀 있으면 벽에 가려 안 보인다
   //  · 사무실 전용(TV·시계·사물함·형광등 빛·먼지·비상구 표지): CCTV·문구멍·작은 TV 화면(복도)에서는 안 보인다
-  const hallOnly = [...staticMeshes.filter((m) => m.material === concM || m.material === tileM || m.material === corrTubeM), ...hallFx.L, ...hallFx.R];
-  const roomOnly = [clockFace, clockGlass, lampGlow, lampCone, ...tvMeshes, screen, screenGlow, camScreen, camLabel, locker, lockerFront, dust, chair, decorMesh, ...exitMeshes];
+  const roomOnly = [roomG, doors.L.pivot, doors.R.pivot, clockFace, clockGlass, lampGlow, screen, screenGlow, camScreen, camLabel, lockerFront, dust, chair, decorMesh, ...exitMeshes];
   const hideWhile = (objs, fn) => { const v = objs.map((o) => o.visible); for (const o of objs) o.visible = false; fn(); objs.forEach((o, i) => { o.visible = v[i]; }); };
 
   // ── 상태
   let titleView = false, stage = 0, hiding = false, jumping = false, jumpT = 0, t = 0;
   let fakeSide = null, peep = null, peepDark = false, cctv = null, monSide = null, monPos = 0, monPhase = 'wait', burstT0 = 0, huntT0 = 0, jumpLocker = false, gaze = null, insideU = 0, crouch = false, crouchK = 0; // gaze: 사물함 틈을 들여다보는 구간 { at, end }(들어온 뒤 초) · insideU: 들어온 뒤 지난 게임 시간 · crouchK: 0 서 있음 ~ 1 숙임 // cctv: null | 'L' | 'R'
   let yaw = 0, pitch = 0, tyaw = 0, tpitch = 0;
-  let fpsCap = 60, lastRender = 0;
+  let fpsCap = 60, lastRender = 0, bakeN = 8, bakeAt = 0;
   const monsterPos = new THREE.Vector3();
 
   // CCTV에 비치는 문 앞 괴물: 카메라를 올려다본다. 문고리가 돌 때도 자세가 같아 숨을 순간은 알려 주지 않는다
   const cctvPose = (pos) => { if (monPos > 0 && (monPhase === 'wait' || monPhase === 'rattle')) { pos.z = CCTV_Z[monPos]; head.rotation.x = monPos >= 3 ? -0.3 : 0; } };
-  const headY = head.position.y; let gazing = false;
+  const headY = head.position.y; let gazing = false;   // gazing: 틈을 들여다보는 중
   function placeMonster() {
     let show = false; gazing = false;
     const sx = DOOR_X[monSide] || 0;
@@ -715,11 +792,12 @@ export function createOffice(canvas) {
     }
     if (cctv) { aimCctv(camera, cctv); return; }
     if (titleView) { // 타이틀: 가운데 모니터 중심, 좌우 문이 함께 보이는 고정 구도
-      camera.position.set(-0.4 + Math.sin(t * 0.25) * 0.06, 1.45, 2.4);
+      camera.position.set(-0.4 + Math.sin(t * 0.25) * 0.08 + yaw * 0.2, 1.45, 2.4);
       camera.lookAt(-0.7 + yaw * 0.6, 1.22 + pitch * 0.3, -3.65);
       return;
     }
     camera.position.copy(hiding ? CAM_LOCKER : CAM_HOME);
+    if (!hiding) camera.position.add(V(Math.sin(yaw) * 0.42 + Math.sin(t * 0.6) * 0.006, pitch * 0.2 + Math.sin(t * 1.3) * 0.005, (Math.cos(yaw) - 1) * 0.35));   // 고개를 돌리면 머리도 그쪽으로 움직인다: 앞의 소품과 뒤의 벽이 어긋나며(시차) 거리가 느껴진다. 범위는 EYES 안
     const d = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     if (hiding) camera.position.y = THREE.MathUtils.lerp(CAM_LOCKER.y, CROUCH_Y, crouchK * crouchK * (3 - 2 * crouchK));   // 숙이면 아래 틈으로 바닥 쪽만 보인다
     if (hiding) { d.set(Math.sin(yaw) * 0.12, Math.sin(t * 1.7) * 0.01 - 0.07 * crouchK, 1).normalize(); camera.position.y += Math.sin(t * 1.7) * 0.002; } // 숨죽인 숨: 아주 미세하게 들썩인다
@@ -732,12 +810,13 @@ export function createOffice(canvas) {
     if (Math.random() < 0.006 * nightFlick) k = 0.35;                                 // 가끔 순간 꺼짐 (단계가 오를수록 잦다)
     k *= 1 - nightDim;                                                                 // 단계가 오를수록 조금씩 어둡다
     if (stage >= 1) k = Math.random() < 0.04 * stage ? 0.12 : k * (1 - stage * 0.12); // 괴물이 가까울수록 형광등이 깜빡인다
-    lamp.intensity = 12.5 * k; tubeM.emissiveIntensity = 2.0 * k;
-    lampGlow.material.opacity = 0.17 * k; lampCone.material.opacity = 0.009 * k;
+    lamp.intensity = LAMP * k; tubeM.emissiveIntensity = 2.0 * k;
+    lampGlow.material.opacity = 0.17 * k;
     // 비상등: 배터리 등이라 보통은 꾸준히 켜져 있고, 괴물이 가까우면 가끔 지직거린다
     const e = stage >= 2 && Math.random() < 0.05 * stage ? 0.25 : 0.92 + Math.sin(t * 2.1) * 0.03;
-    exitM.color.setScalar(e); washM.opacity = 0.1 * e;
+    exitM.color.setScalar(e);
     ambient.intensity = cctv ? 0.35 : 0.24;
+    const U = bake.U; U.uR.value[0].copy(lamp.color).multiplyScalar(lamp.intensity * BOUNCE); U.uR.value[1].copy(screenC).multiplyScalar(1.5 + Math.sin(t * 31) * 0.05); U.uR.value[2].setHex(0x52e08c).multiplyScalar(0.8 * e); U.uR.value[3].setHex(0x86a8d8).multiplyScalar(MOONLIGHT);
     if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, CCTV_LAMP_Z); corridorLamp.intensity = CCTV_LAMP; } // IR 조명은 문 위 카메라 앞쪽
     else if (peep) { // 문구멍: 누렇게 바랜 복도 형광등. 괴물이 가까우면 깜빡이고, 신호 끊김(peepDark) 동안은 꺼진다
       corridorLamp.color.setHex(0xd9d2a8); corridorLamp.position.set(DOOR_X[peep], 2.6, -9);
@@ -754,6 +833,27 @@ export function createOffice(canvas) {
     }
     scene.fog.color.setRGB(0.012 + risk / 2500, 0.018, 0.02); scene.background.copy(scene.fog.color);
   }
+
+  // 붉은 등·복도등이 쓸 그림자와 복도의 구운 빛
+  function hallLight(view) {   // view: 'cctv' | 'peep' | null(사무실)
+    const U = bake.U, side = monSide || fakeSide, red = !view && !(hiding && crouchK > 0.3);
+    U.uHallView.value = view ? 1 : 0; U.uSel.value.set(red && side === 'L' ? 1 : 0, red && side === 'R' ? 1 : 0, red && side ? 0 : 1);
+    U.uH.value[0].copy(corridorLamp.color).multiplyScalar(view ? corridorLamp.intensity * BOUNCE : 0);
+    U.uH.value[1].setHex(0x9fe8cf).multiplyScalar(view === 'cctv' ? 2 : 0); U.uAmb.value = view ? 26 : 12;
+    U.uH.value[2].setHex(0xb8d8c8).multiplyScalar(view === 'peep' && peepDark ? 0.05 : view ? 2.2 : 0.8);
+  }
+  // 괴물 보조광(monster.js setKey): 화면마다 어느 쪽에서 비출지. 밝기만 다르고 언제 보이는지는 바꾸지 않는다
+  function keyLight(view) {
+    const X = DOOR_X[monSide] || 0, s = Math.sign(X) || 1;
+    setGlow(view === 'cctv' ? 0.4 : hiding && gazing ? 0.1 : 0.75);
+    if (view === 'cctv') setKey(-1, 0.5, 0.3, 0, 0xc4e6d2, 15, 0.06);                                          // 적외선: 왼쪽 위에서 고르게(멀리 있어도 같은 밝기)
+    else if (view === 'peep') setKey(X - 0.55, 0.85, -4.0, 1, 0xffab70, peepDark ? 0 : 5, 0.004);              // 문구멍: 문 밑으로 새는 불빛이 얼굴을 아래에서 비춘다
+    else if (jumping) jumpLocker ? setKey(LOCKER_X + 0.45, 0.75, -3.45, 1, 0xff6a42, 14, 0.012) : setKey(0.75, 0.55, 1.15, 1, 0xff6a42, 34, 0.015);   // 덮칠 때: 아래쪽 비스듬한 붉은 빛
+    else if (hiding) gazing ? setKey(LOCKER_X + s * 0.4, 1.28, -3.42, 1, 0xff7850, 3, 0.004) : setKey(LOCKER_X + s * 1.0, 1.75, -3.35, 1, 0xff7850, 8, 0.006);                               // 사물함 앞: 열린 문 쪽에서 드는 빛
+    else setKey(X * 0.5, 1.2, 0.6, 1, 0xd6efe4, 14, 0.006);                                                       // 사무실로 달려들 때
+  }
+  const hallRange = (all) => { for (const m of hallMeshes) { m.visible = all || m.userData.r[1] > 0; m.geometry.setDrawRange(0, all ? Infinity : m.userData.r[1]); } for (const g of hallFx) g.visible = all; };
+  const placeHall = (side) => { hallG.position.x = DOOR_X[side]; hallG.scale.x = side === 'L' ? 1 : -1; };
 
   // ── 타이틀 전용 CRT 후처리: 배럴 왜곡(볼록 화면) + 가장자리 색수차. 풀스크린 사각형 1장, 패스 1회.
   const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
@@ -804,10 +904,10 @@ export function createOffice(canvas) {
         float line = floor(gl_FragCoord.y / 2.0), fr = floor(time * 24.0);
         uv.x += cctv * ((hash(vec2(line, fr)) - 0.5) * 0.0025 + step(0.985, hash(vec2(floor(gl_FragCoord.y / 18.0), fr))) * 0.012); // 영상 흔들림·찢김
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
-        vec2 ca = (peep > 0.5 ? (uv - 0.5) * 0.02 * pd * pd : c * 0.004 * r2) * (1.0 - cctv); // 렌즈 가장자리 색 번짐
+        vec2 ca = (peep > 0.5 ? (uv - 0.5) * 0.02 * pd * pd : c * 0.0022 * r2) * (1.0 - cctv); // 렌즈 가장자리 색 번짐
         vec3 col = vec3(texture2D(tDiffuse, uv + ca).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - ca).b);
         vec3 bl = vec3(0.0);                                                       // 밝은 곳 번짐 (형광등·모니터·눈)
-        for (int i = 0; i < 8; i++) { float a = float(i) * 0.785; vec2 o = vec2(cos(a), sin(a)) * px * 9.0; bl += max(texture2D(tDiffuse, uv + o).rgb - 0.55, 0.0) + max(texture2D(tDiffuse, uv + o * 2.4).rgb - 0.55, 0.0); }
+        for (int i = 0; i < 8; i++) { float a = float(i) * 0.785; vec2 o = vec2(cos(a), sin(a)) * px * 9.0; bl += clamp(texture2D(tDiffuse, uv + o).rgb - 0.55, 0.0, 1.5) + clamp(texture2D(tDiffuse, uv + o * 2.4).rgb - 0.55, 0.0, 1.5); }   // 상한이 없으면 한 점짜리 강한 반사가 점무늬로 번진다
         col += bl * mix(0.05, 0.03, cctv);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
@@ -844,10 +944,10 @@ export function createOffice(canvas) {
     const mz = monster.position.z, hx = head.rotation.x; if (monster.visible) cctvPose(monster.position);
     const lc = corridorLamp.color.getHex(), lp = corridorLamp.position.clone(), li = corridorLamp.intensity, amb = ambient.intensity;
     corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[feedSide], 2.55, CCTV_LAMP_Z); corridorLamp.intensity = CCTV_LAMP; ambient.intensity = 0.35;
-    setIR(true); camScreen.visible = camLabel.visible = false; scene.fog.density = CCTV_FOG;
-    setDetail(true, false); hideWhile(roomOnly, () => { renderer.setRenderTarget(camRT); renderer.render(scene, feedCam); });
+    setIR(true); scene.fog.density = CCTV_FOG;
+    placeHall(feedSide); hallLight('cctv'); keyLight('cctv'); hallG.visible = true; hallRange(true); hideWhile(roomOnly, () => { renderer.setRenderTarget(camRT); renderer.render(scene, feedCam); });
     monster.position.z = mz; head.rotation.x = hx;
-    setIR(false); camScreen.visible = camLabel.visible = true; scene.fog.density = FOG;
+    setIR(false); scene.fog.density = FOG;
     corridorLamp.color.setHex(lc); corridorLamp.position.copy(lp); corridorLamp.intensity = li; ambient.intensity = amb;
   }
   // 세로 화면: 가로 화각이 45도보다 좁아지지 않게 세로 화각을 넓힌다. 문구멍은 렌즈 지름을 화면 폭에 맞추므로 가로로 같은 각도를 담는다
@@ -858,6 +958,7 @@ export function createOffice(canvas) {
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
+  bake.start('all'); canvas.addEventListener('webglcontextrestored', () => bake.restart());
   try { renderer.compile(scene, camera); } catch (e) {}
   return {
     setSize(w, h, scale) {
@@ -910,10 +1011,16 @@ export function createOffice(canvas) {
       const p = TIP_SPOT[k].clone().project(camera), c = (v, m) => Math.min(1 - m, Math.max(m, v));
       return [c((p.x + 1) / 2, 0.04), c((1 - p.y) / 2, 0.08)];
     },
+    // 큰 CRT 유리가 사무실 화면에서 차지하는 자리 [x, y, 너비, 높이](0~1). 거래 화면으로 다가가는 그림에 쓴다(main.js zoomScreen)
+    screenRect(settle = false) {   // settle: 거래 화면에 있던 동안 멈춘 고개와 카메라를 먼저 제자리로 (사무실로 나올 때)
+      if (settle) { yaw = tyaw; pitch = tpitch; updateCamera(); camera.updateMatrixWorld(); }
+      const at = (x, y) => { const p = V(x, y, 0).applyMatrix4(screen.matrixWorld).project(camera), c = p.clone(); for (let i = 0; i < 5; i++) c.copy(p).divideScalar(1 + 0.035 * (c.x * c.x + c.y * c.y)); return [(c.x + 1) / 2, (1 - c.y) / 2]; };   // 셰이더의 렌즈 왜곡(0.035)을 거꾸로 푼다
+      const [x0, y0] = at(-0.5, 0.35), [x1, y1] = at(0.5, -0.35); return [x0, y0, x1 - x0, y1 - y0];
+    },
     // 큰 CRT 화면: draw(g, w, h)가 축소판 거래 화면을 그린다(main.js drawMini)
     updateScreen(draw, color = '#00E676') {
       draw(screenCv.getContext('2d'), screenCv.width, screenCv.height);
-      screenTex.needsUpdate = true; screenGlow.material.color.set(color); monLight.color.set(color);
+      screenTex.needsUpdate = true; screenGlow.material.color.set(color); screenC.set(color);
     },
     update(dt, time) {
       t = time;
@@ -940,13 +1047,17 @@ export function createOffice(canvas) {
       const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && !peep && (monPos >= 3 || fakeSide) ? 1 : 0; u.peep.value = peep ? 1 : 0;
       if (!cctv && !peep && !hiding && !jumping && now - feedT > (fpsCap > 30 ? 85 : 160)) { feedT = now; renderFeed(); }
       camScreen.material.uniforms.time.value = t;
-      const hallView = !!(cctv || peep), doorsOpen = doors.L.angle > 0.01 || doors.R.angle > 0.01;
+      if (bake.busy) { const gap = now - bakeAt; bakeN = Math.min(32, Math.max(4, bakeN * (gap > 75 ? 0.6 : gap < 50 ? 1.3 : 1))); bake.step(bake.ready ? 3 : Math.round(bakeN)); }   // 첫 굽기는 꺼진 화면 뒤에서 기기가 버티는 만큼 빠르게, 다시 굽기는 조금씩
+      bakeAt = now;
+      bake.U.uOn.value += ((bake.ready ? 1 : 0) - bake.U.uOn.value) * 0.2;
+      const hallView = cctv ? 'cctv' : peep ? 'peep' : null, open = ['L', 'R'].find((k) => doors[k].angle > 0.01), hallSide = cctv || peep || open;
       const monInHall = monster.visible && !jumping && monster.position.z < -3.95;   // 복도(문 밖)에 있는 괴물
       const behindDoor = !hallView && monInHall && (monPhase === 'wait' || monPhase === 'rattle');   // 사무실 화면: 들어오기 전에는 벌어진 문틈으로도 괴물이 안 보인다(작은 TV·CCTV·문구멍에는 보인다)
-      setDetail(hallView, !hallView && (monster.visible && !behindDoor || !doorsOpen));   // (room 빼기, hall 빼기)   // 복도를 볼 땐 사무실 소품을, 괴물이 사무실에 보이거나 문이 닫혀 있으면 복도 디테일을 뺀다
-      const shut = (k) => doors[k].angle <= 0.01;   // 닫힌 쪽 복도의 빛 번짐은 문에 가려 안 보인다
-      const hidden = hallView ? [...roomOnly, ...hallFx[cctv === 'L' || peep === 'L' ? 'R' : 'L']] : !doorsOpen ? (monInHall ? [...hallOnly, monster] : hallOnly)
-        : [...(shut('L') ? hallFx.L : []), ...(shut('R') ? hallFx.R : []), ...(behindDoor ? [monster] : [])];
+      hallG.visible = !!hallSide; if (hallSide) placeHall(hallSide); hallLight(hallView); keyLight(hallView); backG.visible = hiding;   // 복도는 볼 때만(두 문이 닫혀 있으면 벽에 가려 안 보인다), 뒤쪽 벽은 사물함 안에서만
+      for (const m of roomMeshes) m.geometry.setDrawRange(hiding ? m.userData.r[0] : 0, Infinity);                  // 앞벽 소품은 사무실에서만
+      hallRange(!!hallView);
+      for (const d of Object.values(doors)) for (const m of d.meshes) m.geometry.setDrawRange(0, d.angle > 0.01 ? Infinity : m.userData.r[1]);
+      const hidden = hallView ? roomOnly : monInHall && (!open || behindDoor) ? [monster] : [];
       hideWhile(hidden, () => { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); });
       renderer.render(titleView ? postScene : gradeScene, postCam);
     },
