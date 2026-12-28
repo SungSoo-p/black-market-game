@@ -1,5 +1,5 @@
 // node src/sim.test.mjs  — 로직만 헤드리스로 검증
-import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick, lockDoor, lockedSide, lockCooldownLeft } from './events.js';
+import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt } from './events.js';
 import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy, accrueInterest } from './market.js';
 import assert from 'node:assert';
 import { CFG } from './config.js';
@@ -244,4 +244,22 @@ console.log('정확성 검사 통과');
   }
   assert(fakes > 100, '가짜 제보 표본');
   console.log(`뉴스 문구 검사 통과 (300판 가짜 제보 ${fakes}건, 같은 제보가 다시 나온 밤 ${dupNights}판)`);
+}
+{ // 정적: 진짜는 숨을 수 있게 된 순간부터 문이 열릴 때까지, 가짜는 노크가 멈춘 뒤 사라질 때까지. 문고리 소리는 그보다 늦고, 그 뒤에도 숨을 시간이 남는다
+  let real = 0, fake = 0, minLeft = 99;
+  for (let n = 0; n < 60; n++) {
+    const s = createState(rnd, 1 + (n % 5)); let heardAt = null, was = false;
+    while (!s.ending) {
+      if (s.mon.rattled && !s.hiding && s.elapsedTime >= handleAt(s)) startHide(s);   // 문고리 소리를 듣고서야 숨는다
+      advance(s, 0.05, rnd); const m = s.mon, h = hushed(s);
+      assert(!(h && beforeHush(s, 1.3)), '정적과 마지막 노크가 겹치지 않는다');
+      if (m.fakeSide) assert.equal(h, s.elapsedTime >= m.fakeKnockEnd);
+      else assert.equal(h, m.pos === 3 && m.rattled && !m.inside && !m.burstAt && !m.hunting);
+      if (h && !was) { if (m.fakeSide) fake++; else { real++; const quiet = handleAt(s) - s.elapsedTime; minLeft = Math.min(minLeft, m.attackAt - handleAt(s)); assert(quiet > 0.4 && quiet < 1.5, '정적 길이 ' + quiet); } }
+      was = h;
+    }
+    assert.notEqual(s.ending, 'BAD', '문고리 소리를 듣고 숨으면 산다');
+  }
+  assert(real > 50 && fake > 10 && minLeft > 1.5);
+  console.log(`정적 검사 통과 (진짜 ${real}회, 가짜 ${fake}회, 문고리 소리 뒤 남는 시간 최소 ${minLeft.toFixed(2)}초)`);
 }

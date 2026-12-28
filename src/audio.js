@@ -7,7 +7,15 @@ import { BAT_B64 } from './batSample.js';
 import { LOCKER_B64 } from './lockerSample.js';
 let A = null, out = null, fxOut = null, musicOut = null, rev = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false, fxVol = 1, musicVol = 1;
 // 음량(0~1)은 귀에 고르게 들리도록 제곱해서 게인에 쓴다. 음소거면 0
-const fxGain = () => muted ? 0 : fxVol * fxVol, musicGain = () => musicMuted ? 0 : musicVol * musicVol;
+const fxGain = () => muted ? 0 : fxVol * fxVol, musicGain = () => musicMuted || hush ? 0 : musicVol * musicVol;
+// 정적: 배경음악을 울림까지 한 번에 끊고(약 0.1초), 풀리면 천천히 되돌린다. 음소거·음량 설정과는 별개
+let hush = false;
+const knocksOn = new Set(); // 재생 중인 노크 녹음(파일이 길어 여러 개가 겹친다)
+export function setHush(v) {
+  if (v === hush) return; hush = v; if (!musicOut) return;
+  const g = musicOut.gain, t = A.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(musicGain(), t, v ? 0.03 : 0.8);
+  if (v) for (const k of knocksOn) { k.g.gain.setTargetAtTime(0, t, 0.03); try { k.s.stop(t + 0.3); } catch (e) { /* 이미 멈춤 */ } } // 긴 노크 녹음의 끝부분이 정적에 걸치지 않게
+}
 const busCache = {};
 const ok = () => !!A;
 
@@ -313,7 +321,8 @@ const knockSynth = guard((side) => {   // (대체용 합성 노크) 진짜 노�
   });
 });
 export const knock = guard((side) => {   // 노크: 녹음 mp3(문 쪽 방향으로 기울임). 아직 디코드 전이면 합성 노크
-  if (!playSample('knock', side)) knockSynth(side);
+  const k = playSample('knock', side); if (!k) { knockSynth(side); return; }
+  knocksOn.add(k); k.s.onended = () => knocksOn.delete(k);
 });
 // 숨을 신호: 노크가 멈추고 문고리가 돌아간 뒤 문이 천천히 삐걱 열린다(녹음 4초, 한 번). 디코드 전이면 합성 덜컥
 let handleNow = null, handleAt = -99;

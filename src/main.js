@@ -1,7 +1,7 @@
 import './style.css';
 import './mobile.css';
 import { CFG, STOCKS, SECRETS } from './config.js';
-import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, hideSeconds, doorCue, fakeActive, lockDoor, lockedSide, lockCooldownLeft } from './events.js';
+import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, hideSeconds, doorCue, fakeActive, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt } from './events.js';
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
@@ -663,9 +663,10 @@ function placeTips() {
   if (on) for (const el of $('h-tips').children) { const [x, y] = office.spot(el.dataset.spot); el.style.left = x * 100 + '%'; el.style.top = y * 100 + '%'; }
 }
 function handle(events) {
+  const quiet = hushed(S);   // 정적 중에는 뉴스 알림음도 내지 않는다(글은 그대로)
   const stole = events.some((e) => e.type === 'steal');   // 은신 성공 → 강탈 → 떠남은 한 줄로 합친다
   for (const e of events) {
-    if (e.type === 'news') { addMark(e.item); log(e.item.tag, e.item.text); if (e.item.fx === 'drum') sfx.drum(1); else if (e.item.list) sfx.listing(); else sfx.news(); if (e.item.list) { buildList(); crtShake(200); } }
+    if (e.type === 'news') { addMark(e.item); log(e.item.tag, e.item.text); if (quiet) { /* 소리 없음 */ } else if (e.item.fx === 'drum') sfx.drum(1); else if (e.item.list) sfx.listing(); else sfx.news(); if (e.item.list) { buildList(); crtShake(200); } }
     else if (e.type === 'hideEnd') { if (e.early || !stole) sysLog(e.early ? '[경고] 너무 일찍 숨었다! 아직 문 앞에 있다…' : `은신 완료. (재사용 대기 ${e.cooldown}초)`, e.early ? 'horror' : 'sys'); sfx.lockerOut(); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
     else if (e.type === 'monMove') {
       if (e.pos === 2) sfx.step(0.3);
@@ -703,16 +704,17 @@ function handle(events) {
 function ambience(dt) {
   const pos = S.mon.pos;
   const hour = Math.floor(S.elapsedTime / (CFG.GAME_SECONDS / 6));                          // 정각(01:00~05:00)마다 벽시계 종
-  if (timers.hour === undefined) timers.hour = hour; else if (hour > timers.hour) { timers.hour = hour; if (hour < 6) sfx.chime(); }
+  if (timers.hour === undefined) timers.hour = hour; else if (hour > timers.hour) { timers.hour = hour; if (hour < 6 && !hushed(S)) sfx.chime(); }
   const blind = S.mode === 'cctv' && pos < 3 && S.elapsedTime < S.mon.glitchUntil;            // CCTV 신호 끊김
   if (blind && !timers.blind) sfx.signalLost(); timers.blind = blind;
   const fk = fakeActive(S) && pos === 0, fkKnock = fk && S.elapsedTime < S.mon.fakeKnockEnd; // 가짜 노크 중(노크 → 조용)
   if (pos === 0 && !fk && S.elapsedTime > 20 && (timers.decoy = (timers.decoy ?? 12) - dt) <= 0) { [() => sfx.drum(0.3), () => sfx.step(0.3), () => sfx.whisper(0.5), () => sfx.drag()][Math.floor(Math.random() * 4)](); timers.decoy = 10 + Math.random() * 14; } // 가짜 기척
-  if ((pos >= 2 || fk) && (timers.drum -= dt) <= 0) { pos === 2 ? sfx.tungChant(0.5) : sfx.drum(0.7); timers.drum = (pos === 2 ? 4.5 : 2.5) + Math.random(); } // 북소리
+  if ((pos >= 2 || fk) && !hushed(S) && !beforeHush(S, 1.3) && (timers.drum -= dt) <= 0) { pos === 2 ? sfx.tungChant(0.5) : sfx.drum(0.7); timers.drum = (pos === 2 ? 4.5 : 2.5) + Math.random(); } // 북소리
   if (pos === 2 && (timers.step -= dt) <= 0) { sfx.step(0.3); timers.step = 1.8; }            // 문 근처: 희미한 발소리
   const mn = S.mon;
-  if ((pos >= 3 && !mn.rattled && !mn.burstAt || fkKnock) && !S.hiding && (timers.knock -= dt) <= 0) { const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); timers.knock = knockGap(); } // 문 앞: 노크(간격이 들쭉날쭉해 멈춘 건지 쉬는 건지 소리로는 알기 어렵다)
-  if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && S.mode !== 'jumpscare') { if (sfx.hasSample('handle')) { if (!timers.handle) { sfx.handleOpen(S.mon.side); timers.handle = true; } } else if ((timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(S.mon.side); timers.rattle = 0.55; } } if (!mn.rattled) timers.handle = false; // 문고리 덜컥 소리: 숨을 신호. 어느 화면에서든 들린다(2026-12-18 사용자 요청)
+  if (beforeHush(S, 1.3)) { if (!timers.last && !S.hiding) { timers.last = true; const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); } } else timers.last = false; // 마지막 노크는 늘 정적 바로 앞에: 똑똑똑, 그리고 뚝
+  if ((pos >= 3 && !mn.rattled && !mn.burstAt || fkKnock) && !beforeHush(S, 2.2) && !S.hiding && (timers.knock -= dt) <= 0) { const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); timers.knock = knockGap(); } // 문 앞: 노크(간격이 들쭉날쭉해 멈춘 건지 쉬는 건지 소리로는 알기 어렵다)
+  if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && S.elapsedTime >= handleAt(S) && S.mode !== 'jumpscare') { if (sfx.hasSample('handle')) { if (!timers.handle) { sfx.handleOpen(S.mon.side); timers.handle = true; } } else if ((timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(S.mon.side); timers.rattle = 0.55; } } if (!mn.rattled) timers.handle = false; // 문고리 덜컥 소리: 숨을 신호. 어느 화면에서든 들린다(2026-12-18 사용자 요청)
   if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && (timers.step -= dt) <= 0) { sfx.stepInside(1); timers.step = mn.hunting ? 0.45 : 0.9; }   // 은신 중: 사무실 안 발소리
   if (S.hiding && (mn.inside || mn.hunting) && (timers.heart = (timers.heart ?? 0) - dt) <= 0) { sfx.heart(); timers.heart = 0.55; }   // 심장 박동
   if (S.hiding && mn.inside && (timers.sniff = (timers.sniff ?? 1) - dt) <= 0) { sfx.sniff(); timers.sniff = 2.2; }   // 사물함 앞에서 킁킁
@@ -723,6 +725,7 @@ function music() {
   let n = null;
   if (S.mode === 'title') n = 'title';
   else if (playing()) n = S.mon.pos >= 3 || fakeActive(S) ? 'door' : S.elapsedTime >= CFG.GAME_SECONDS / 2 ? 'dawn' : S.mode === 'trade' ? 'trade' : 'office';
+  sfx.setHush(playing() && hushed(S));   // 노크가 멈추면 뚝: 진짜·가짜 똑같이
   sfx.setBgm(n); sfx.audioTick();
 }
 // ── 메인 루프: 시장·시간·괴물은 항상 갱신, 렌더는 현재 모드만

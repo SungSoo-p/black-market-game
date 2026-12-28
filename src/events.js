@@ -125,6 +125,10 @@ function monLeave(s, t, ev) { const from = s.mon.pos, side = s.mon.side, inside 
 // 가짜 노크: 괴물 없이 한쪽 문에서 노크만 들린다(노크 → 조용 → 사라짐). 거래 화면에서는 진짜와 똑같이 보이고, CCTV·문구멍·사무실 화면으로만 가려낸다.
 // 속아서 숨어도 은신 재사용 대기만 쓰고, 끝난 뒤 FAKE_GAP초(> 은신 재사용 대기) 동안 진짜는 나오지 않는다: 가짜 때문에 피할 수 없는 죽음이 생기지 않게.
 export const fakeActive = (s) => !!s.mon.fakeSide;
+// 정적: 노크가 멈춘 뒤 문이 열리거나(진짜) 기척이 사라질(가짜) 때까지. 진짜와 가짜가 똑같이 조용해지고, 문고리 소리는 진짜만 handleAt부터 난다.
+export const beforeHush = (s, lead) => { const m = s.mon, t = s.elapsedTime; return m.fakeSide ? t < m.fakeKnockEnd && t >= m.fakeKnockEnd - lead : m.pos === 3 && !m.rattled && !m.heard && !m.doomed && !m.burstAt && t >= m.attackAt - doorCue(s) - lead; }; // 정적이 오기 lead초 전부터
+export const hushed = (s) => { const m = s.mon; return m.fakeSide ? s.elapsedTime >= m.fakeKnockEnd : m.pos === 3 && !!m.rattled && !m.inside && !m.hunting && !m.burstAt; };
+export const handleAt = (s) => s.mon.attackAt - doorCue(s) * (1 - M.HUSH_K);
 function fakeKnock(s, t, rnd, ev) {
   const m = s.mon;
   if (m.fakeSide) { if (t >= m.fakeUntil) { m.fakeSide = null; ev.push({ type: 'fakeEnd' }); } return true; }
