@@ -30,7 +30,7 @@ export function drawChart(canvas, candles, cur, special, ov = {}) {
   const pad = (hi - lo) * 0.08; hi += pad; lo -= pad;
   const y = (v) => TOP + ((hi - v) / (hi - lo)) * plotH;
 
-  g.font = '11px ui-monospace, Consolas, monospace'; g.textBaseline = 'middle';
+  g.font = '11px ui-monospace, Consolas, "Malgun Gothic", monospace'; g.textBaseline = 'middle';
   for (let i = 0; i <= 4; i++) {
     const v = lo + ((hi - lo) * i) / 4, yy = y(v);
     g.strokeStyle = GRID; g.lineWidth = 1; g.beginPath(); g.moveTo(0, yy + 0.5); g.lineTo(plotW, yy + 0.5); g.stroke();
@@ -81,7 +81,7 @@ export function drawChart(canvas, candles, cur, special, ov = {}) {
     g.font = 'bold 11px system-ui'; const tw = g.measureText(label + arrow).width;
     g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(6, yy - 9, tw + 8, 17);
     g.fillStyle = col; g.fillText(label + arrow, 10, yy);
-    g.font = '11px ui-monospace, Consolas, monospace';
+    g.font = '11px ui-monospace, Consolas, "Malgun Gothic", monospace';
   };
   for (const o of ov.orders || []) hline(o.limit, SIDE_COL[o.side], `지정 ${SIDE_TXT[o.side]} ${fmt(o.qty)}주 @ ${fmt(o.limit)}`, [2, 3]);
   if (ov.avg) hline(ov.avg, ov.posSide === 'short' ? '#c08cff' : '#4fd1ff', `${ov.posSide === 'short' ? '숏 진입가' : '롱 평균가'} ${fmt(ov.avg)}`, []);

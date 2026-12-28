@@ -12,7 +12,10 @@ const CAM_LOCKER = new THREE.Vector3(LOCKER_X, 1.5, -3.6); // 사물함 안쪽 (
 const DOOR_X = { L: -3, R: 3 };                 // 양 옆 문(복도) 중심 x
 const MON_Z = [0, -17, -10, -4.7];
 const FOG = 0.085, CCTV_FOG = 0.045;             // 안개 밀도. CCTV는 옅게 해 약 17m 떨어진 문 앞 실루엣이 보이게 한다(0.085면 87%, 0.045면 44% 가려짐)
-const CCTV_LAMP_Z = -8.5;                         // CCTV(IR) 조명 위치: 복도 끝(-17)보다 문 앞(-4.7) 쪽. 카메라에 가까운 복도 끝은 조명이 약해도 잘 보인다
+const CCTV_LAMP_Z = -9, CCTV_LAMP = 2.4;                        // CCTV(IR) 조명 위치: 카메라(문 위) 앞쪽. 복도 끝의 괴물은 setIR의 자체 발광으로 보인다
+const CCTV_Z = [0, -12.6, -8.9, -5.45];           // CCTV에 비출 때의 단계별 위치: 복도 끝은 실제(-17)보다 당겨 알아볼 수 있게, 문 앞은 실제 자리(-4.7)가 카메라 바로 밑이라 조금 뒤로
+// CCTV 카메라: 문 위 천장에서 복도 끝을 본다. 괴물이 다가올수록 커지고, 문 앞에서는 화면을 채운다
+const aimCctv = (cam, side) => { cam.position.set(DOOR_X[side] - 0.32, 2.5, -4.35); cam.lookAt(DOOR_X[side] - 0.04, 0.85, -9); }; // 천장 구석: 가운데에 두면 매달린 전등이 복도 끝 괴물을 가린다
 const V = (x, y, z) => new THREE.Vector3(x, y, z);               // 괴물 단계별 복도 위치 (1 복도 끝, 2 문 근처, 3 문 앞)
 const TIP_SPOT = { L: V(DOOR_X.L, 2.38, -3.95), R: V(DOOR_X.R, 2.38, -3.95), cctv: V(-1.62, 1.45, -3.4) }; // 첫 노크 아이콘 자리: 양쪽 문 바로 위(문틈의 얼굴을 가리지 않게), 작은 TV 위
 
@@ -465,6 +468,8 @@ export function createOffice(canvas) {
   let fpsCap = 60, lastRender = 0;
   const monsterPos = new THREE.Vector3();
 
+  // CCTV에 비치는 문 앞 괴물: 카메라를 올려다본다. 문고리가 돌 때도 자세가 같아 숨을 순간은 알려 주지 않는다
+  const cctvPose = (pos) => { if (monPos > 0 && (monPhase === 'wait' || monPhase === 'rattle')) { pos.z = CCTV_Z[monPos]; head.rotation.x = monPos >= 3 ? -0.3 : 0; } };
   function placeMonster() {
     let show = false;
     const sx = DOOR_X[monSide] || 0;
@@ -509,7 +514,8 @@ export function createOffice(canvas) {
         monsterPos.set(sx - Math.sign(sx) * e * 0.9, 0, -4.6 + e * 2.2);
         swing = 0.95; swingPh = (t - burstT0) * 13;   // 달려들며 팔을 크게 휘두른다
       } else burstT0 = 0;
-      monster.rotation.y = monPos < 3 ? Math.PI : 0; // 접근 중에는 카메라 쪽을 바라본다
+      monster.rotation.y = 0; // 늘 사무실 문 쪽을 보고 온다(CCTV·문구멍 카메라는 모두 문 쪽에 있다)
+      if (cctv) cctvPose(monsterPos);
     }
     monster.visible = show;
     if (show && !jumping) {
@@ -581,11 +587,7 @@ export function createOffice(canvas) {
       camera.lookAt(DOOR_X[peep], 1.45, -14);
       return;
     }
-    if (cctv) { // CCTV: 복도 끝 천장에서 문 쪽을 내려다본다
-      camera.position.set(DOOR_X[cctv], 2.45, -21.5);
-      camera.lookAt(DOOR_X[cctv], 1.0, -5);
-      return;
-    }
+    if (cctv) { aimCctv(camera, cctv); return; }
     if (titleView) { // 타이틀: 가운데 모니터 중심, 좌우 문이 함께 보이는 고정 구도
       camera.position.set(-0.4 + Math.sin(t * 0.25) * 0.06, 1.45, 2.4);
       camera.lookAt(-0.7 + yaw * 0.6, 1.22 + pitch * 0.3, -3.65);
@@ -609,7 +611,7 @@ export function createOffice(canvas) {
     const e = stage >= 2 && Math.random() < 0.05 * stage ? 0.25 : 0.92 + Math.sin(t * 2.1) * 0.03;
     exitM.color.setScalar(e); washM.opacity = 0.1 * e;
     ambient.intensity = cctv ? 0.35 : 0.24;
-    if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, CCTV_LAMP_Z); corridorLamp.intensity = 5; } // IR 조명을 복도 가운데쯤 두어 복도 끝과 문 앞이 고르게 비친다
+    if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, CCTV_LAMP_Z); corridorLamp.intensity = CCTV_LAMP; } // IR 조명은 문 위 카메라 앞쪽
     else if (peep) { // 문구멍: 누렇게 바랜 복도 형광등. 괴물이 가까우면 깜빡이고, 신호 끊김(peepDark) 동안은 꺼진다
       corridorLamp.color.setHex(0xd9d2a8); corridorLamp.position.set(DOOR_X[peep], 2.6, -9);
       corridorLamp.intensity = peepDark ? 0.15 : (monPos >= 2 && Math.random() < 0.08 ? 0.6 : 5 + Math.sin(t * 60) * 0.25);
@@ -707,11 +709,13 @@ export function createOffice(canvas) {
 
   // 작은 CRT용 복도 영상: CCTV 모드와 같은 조명(IR, 복도등)으로 잠깐 바꿔 찍고 되돌린다. 자기 화면을 찍지 않게 잠시 숨긴다.
   function renderFeed() {
-    feedCam.position.set(DOOR_X[feedSide], 2.45, -21.5); feedCam.lookAt(DOOR_X[feedSide], 1.0, -5);
+    aimCctv(feedCam, feedSide);
+    const mz = monster.position.z, hx = head.rotation.x; if (monster.visible) cctvPose(monster.position);
     const lc = corridorLamp.color.getHex(), lp = corridorLamp.position.clone(), li = corridorLamp.intensity, amb = ambient.intensity;
-    corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[feedSide], 2.55, CCTV_LAMP_Z); corridorLamp.intensity = 5; ambient.intensity = 0.35;
+    corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[feedSide], 2.55, CCTV_LAMP_Z); corridorLamp.intensity = CCTV_LAMP; ambient.intensity = 0.35;
     setIR(true); camScreen.visible = camLabel.visible = false; scene.fog.density = CCTV_FOG;
     setDetail(true, false); hideWhile(roomOnly, () => { renderer.setRenderTarget(camRT); renderer.render(scene, feedCam); });
+    monster.position.z = mz; head.rotation.x = hx;
     setIR(false); camScreen.visible = camLabel.visible = true; scene.fog.density = FOG;
     corridorLamp.color.setHex(lc); corridorLamp.position.copy(lp); corridorLamp.intensity = li; ambient.intensity = amb;
   }

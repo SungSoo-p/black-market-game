@@ -214,7 +214,8 @@ console.log('정확성 검사 통과');
     assert(ev.some((e) => e.type === 'lockRepel' && e.side === 'L'), '잠긴 문에서 물러감'); assert.equal(s.mon.pos, 0); assert(!ev.some((e) => e.type === 'steal')); }
   // 반대쪽을 잠그면 그대로 문 앞에 온다
   { const s = mk('L', 2); lockDoor(s, 'R'); const ev = run(s, 3); assert.equal(s.mon.pos, 3, '반대쪽 잠금은 소용없음'); assert(!ev.some((e) => e.type === 'lockRepel')); }
-  // 이미 문 앞이면 잠가도 소용없다(신호에 숨어야 함)
+  // 이미 문 앞이면 잠기지 않고 재사용 대기도 쓰지 않는다(신호에 숨어야 함). 반대쪽 문은 잠글 수 있다
+{ const s = mk('L', 3); s.mon.attackAt = 105; const r = lockDoor(s, 'L'); assert.equal(r.ok, false); assert(r.msg); assert.equal(lockedSide(s), null); assert.equal(lockCooldownLeft(s), 0); assert.equal(lockDoor(s, 'R').ok, true); }
   { const s = mk('L', 3); s.mon.attackAt = 105; lockDoor(s, 'L'); run(s, 7); assert.notEqual(s.mon.pos, 0, '문 앞 괴물은 잠금으로 못 막음'); }
   // 잠금이 풀린 뒤에는 막지 못하고, 재사용 대기 중엔 다시 못 잠근다
   { const s = mk('L', 2); s.mon.moveAt = 100 + CFG.LOCK.SECONDS + 1; lockDoor(s, 'L'); run(s, CFG.LOCK.SECONDS + 2); assert.equal(s.mon.pos, 3, '잠금 시간이 지나면 못 막음');

@@ -22,7 +22,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .stock.sel{background:#19242f;border-left-color:var(--warn)}
 .stock .nm{font-weight:700;font-size:14px;display:flex;justify-content:space-between}
 .stock .kd{font-size:11px;color:var(--dim);margin:2px 0 4px}
-.stock .pr{font-family:ui-monospace,Consolas,monospace;display:flex;justify-content:space-between;font-size:14px}
+.stock .pr{font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;display:flex;justify-content:space-between;font-size:14px}
 .stock.sp .nm{color:var(--sp)}
 .stock.locked{opacity:.45}
 .tag{font-size:10px;padding:1px 5px;border:1px solid var(--warn);color:var(--warn)}
@@ -32,14 +32,14 @@ button:disabled{opacity:.4;cursor:not-allowed}
 #center{background:var(--panel);display:flex;flex-direction:column;min-width:0;padding:10px 12px}
 #phead{display:flex;align-items:baseline;gap:14px;padding-bottom:6px}
 #phead .name{font-size:18px;font-weight:700}
-#phead .price{font-family:ui-monospace,Consolas,monospace;font-size:30px}
+#phead .price{font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;font-size:30px}
 #chart{flex:1;width:100%;min-height:0;display:block}
 #side{background:var(--panel);display:flex;flex-direction:column;gap:2px;min-height:0}
 #side section{flex:1;min-height:0;display:flex;flex-direction:column;border-bottom:1px solid var(--line)}
 #side h3{font-size:12px;padding:6px 10px;color:var(--dim);background:#0d141b;letter-spacing:.06em}
 #side ul{list-style:none;overflow:auto;flex:1;padding:4px 10px}
 #side li{font-size:12.5px;line-height:1.45;padding:5px 0;border-bottom:1px dashed #1a2530;word-break:keep-all}
-#side li small{color:var(--dim);font-family:ui-monospace,monospace;margin-right:6px}
+#side li small{color:var(--dim);font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;margin-right:6px}
 /* 통합 피드: 종류별 글자색과 꼬리표, 거르기(#feed[data-f]) */
 #log li.k-hint{color:#c9b27a}
 #log li.k-sys{color:#e6a97a}
@@ -66,7 +66,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .panic{background:#2a0d0d;color:#ff8a8a;border-color:#8a2a2a}
 .look{border-color:var(--sp);color:#d9b8ff;font-size:11px;padding:3px 8px;opacity:.85}
 .hide{border-color:var(--warn);color:var(--warn)}
-.info{font-size:13px;line-height:1.5;font-family:ui-monospace,Consolas,monospace;min-width:260px}
+.info{font-size:13px;line-height:1.5;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;min-width:260px}
 .goal{flex-direction:column;align-items:stretch!important;min-width:220px;gap:0!important}
 .goal .gauge{margin:3px 0}
 .goalbar i{background:var(--warn)}
@@ -82,7 +82,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
    ::before = 환기구 판. 바깥은 큰 box-shadow로 전부 검게 막고, 안쪽은 철판 살(어두운 금속 + 위쪽 모서리 반사)과 좁은 틈이 번갈아 난다. */
 #flash{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none;background:#fff;opacity:0}
 #hud{position:absolute;left:0;right:0;top:0;padding:12px 16px;pointer-events:none;text-shadow:0 0 6px #000}
-.hrow{display:flex;align-items:center;gap:22px;font-family:ui-monospace,Consolas,monospace;font-size:15px}
+.hrow{display:flex;align-items:center;gap:22px;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;font-size:15px}
 #h-toast{margin-top:10px;color:var(--warn);font-size:15px;min-height:22px}
 #h-help{position:fixed;left:0;right:0;bottom:12px;text-align:center;color:#8ea2b3;font-size:12px}
 #h-hide{position:fixed;left:0;right:0;top:46%;text-align:center;font-size:28px;color:#ffb4b4;letter-spacing:.2em}
@@ -105,7 +105,9 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #end-tag{font-size:12px;letter-spacing:.3em;color:var(--dim)}
 #end-stats{width:100%;margin:6px 0 18px;border-collapse:collapse;font-size:14px}
 #end-stats td{padding:6px 4px;border-bottom:1px solid var(--line)}
-#end-stats td:last-child{text-align:right;font-family:ui-monospace,Consolas,monospace}
+#end-tip{margin:6px 0 0;font-size:13px;line-height:1.5;color:#ffb74d}
+#end-tip:empty{display:none}
+#end-stats td:last-child{text-align:right;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace}
 .end-good h1{color:var(--up)}
 .reward{margin:-8px 0 14px;font-size:13px}
 .reward .rw-h{color:var(--warn);margin-bottom:6px}
@@ -177,7 +179,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 .tv-frame:after{content:"";position:absolute;left:0;right:0;top:-20%;height:18%;background:linear-gradient(to bottom,transparent,rgba(190,255,220,.07),transparent);animation:roll 7s linear infinite}
 @keyframes roll{to{transform:translateY(700%)}}
 .tv-left{position:relative;z-index:2;width:min(560px,50vw);height:100%;padding:7vh 4vw 6vh 7vw;display:flex;flex-direction:column;justify-content:space-between;gap:16px}
-.vcr{display:flex;gap:18px;font-family:ui-monospace,Consolas,monospace;font-size:15px;letter-spacing:.08em;margin-bottom:2.2vh}
+.vcr{display:flex;gap:18px;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;font-size:15px;letter-spacing:.08em;margin-bottom:2.2vh}
 .rec{color:#ff4a4a;text-shadow:0 0 6px rgba(255,60,60,.7)}
 .rec i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:#ff3030;box-shadow:0 0 8px #f00;animation:recb 1s steps(2) infinite}
 @keyframes recb{50%{opacity:0}}
@@ -242,17 +244,17 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #t-set label{display:flex;justify-content:space-between;align-items:center}
 .vol{display:flex;align-items:center;gap:10px;white-space:nowrap}
 .vol input[type=range]{flex:0 0 50%;min-width:0;margin-left:auto;accent-color:#00e676;cursor:pointer}
-.vv{display:flex;align-items:center;gap:3px;font-family:ui-monospace,Consolas,monospace}
+.vv{display:flex;align-items:center;gap:3px;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace}
 .vn{width:48px;background:#0b1218;color:inherit;border:1px solid #2c6b44;padding:3px 4px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
 .mi2{background:#0a1a10;border:1px solid #2c6b44;color:#9bd8ae;padding:9px}
-#t-msg{min-height:20px;margin-top:8px;font-size:13px;color:#e0952e;font-family:ui-monospace,Consolas,monospace}
+#t-msg{min-height:20px;margin-top:8px;font-size:13px;color:#e0952e;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace}
 .tv-bottom{display:flex;flex-direction:column;gap:10px}
 .notice{max-width:410px;padding:12px 16px 12px;background:rgba(2,14,8,.72);border:2px dashed #4aa86c;box-shadow:0 0 0 3px #03100a,0 0 0 5px #2f7a4c,0 0 18px rgba(60,255,130,.18);font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;color:#9fe6b4}
 .notice .nh{font-weight:700;letter-spacing:.14em;color:#d9ffe5;margin-bottom:7px;text-shadow:0 0 8px rgba(120,255,170,.6)!important}
 .notice ul{list-style:none;font-size:13px;line-height:1.75}
 .notice li::before{content:'• ';color:#4aa86c}
 #title #best{margin:0;text-align:left;font-size:11px;color:#58806a}
-.keys{font-size:11px;color:#58806a;letter-spacing:.1em;font-family:ui-monospace,Consolas,monospace}
+.keys{font-size:11px;color:#58806a;letter-spacing:.1em;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace}
 #crt.title .crt-noise{opacity:.07;-webkit-mask-image:none;mask-image:none}
 #crt.title .crt-scan{background:repeating-linear-gradient(to bottom,rgba(0,0,0,.28) 0,rgba(0,0,0,.28) 1px,transparent 1px,transparent 3px)}
 #crt.title .crt-vig{background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.65) 100%)}
@@ -287,7 +289,7 @@ body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
 /* CCTV */
 /* CCTV 색감은 office.js 셰이더가 처리 */
 #cctv{position:absolute;inset:0;pointer-events:none;z-index:2;background:repeating-linear-gradient(to bottom,rgba(0,0,0,.14) 0,rgba(0,0,0,.14) 1px,transparent 1px,transparent 3px);box-shadow:inset 0 0 0 3px #1c4a2d,inset 0 0 120px rgba(0,0,0,.75);animation:flick 3.7s infinite}
-#cctv .cc-top{position:absolute;top:56px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;font-family:ui-monospace,Consolas,monospace;font-size:18px;color:#8dffb0;text-shadow:0 0 6px #3cff82}
+#cctv .cc-top{position:absolute;top:56px;left:20px;right:20px;display:flex;justify-content:space-between;align-items:center;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;font-size:18px;color:#8dffb0;text-shadow:0 0 6px #3cff82}
 #cctv .rec{color:#ff4a4a}#cctv .rec i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:#ff3030;animation:recb 1s steps(2) infinite}
 #cctv .cc-btns{position:absolute;left:0;right:0;bottom:46px;display:flex;justify-content:center;gap:12px}
 #cctv .cc-btns button{pointer-events:auto;background:#06180d;border:1px solid #2c6b44;color:#9bd8ae;padding:9px 16px}
@@ -392,10 +394,10 @@ body.bent-trade #bezel:after{display:none}
 #top .clockcell{flex:1.35}   /* STAGE n/5 · 사냥 · 남은 시간이 잘리지 않게 */
 #top .acts{flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;border-right:0}
 #top .acts button{padding:8px 10px;font-size:13px;white-space:nowrap}
-kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid #3a4a55;border-bottom-width:2px;padding:0 4px;margin-left:5px;color:#9fb0bc;background:#0b1015}
+kbd{font:11px ui-monospace,Consolas,'Malgun Gothic',monospace;border:1px solid #3a4a55;border-bottom-width:2px;padding:0 4px;margin-left:5px;color:#9fb0bc;background:#0b1015}
 #list{display:flex;flex-direction:column;min-height:0}
 #list h3{font-size:11px;padding:7px 12px;color:#5d6d78;background:#060809;letter-spacing:.08em;border-bottom:1px solid var(--line)}
-#list h3 small{float:right;font:12px ui-monospace,Consolas,monospace}
+#list h3 small{float:right;font:12px ui-monospace,Consolas,'Malgun Gothic',monospace}
 #stocks{flex:0 0 auto}
 #positions{flex:1;overflow:auto;min-height:0}
 .posrow{padding:8px 10px 8px 12px;border-left:3px solid transparent;border-bottom:1px dashed #1a2530;cursor:pointer}
@@ -403,7 +405,7 @@ kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid #3a4a55;border-bo
 .posrow.long{border-left-color:#1d6f8a}.posrow.short{border-left-color:#6b3fa0}.posrow.sel{background:#10161b}
 .posrow .pl1,.posrow .pl2{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .posrow .side{font-size:12px}.posrow.long .side{color:#4fd1ff}.posrow.short .side{color:#d9b8ff}
-.posrow .pl2{font:13px ui-monospace,Consolas,monospace;margin-top:4px}
+.posrow .pl2{font:13px ui-monospace,Consolas,'Malgun Gothic',monospace;margin-top:4px}
 .posrow button{padding:2px 9px;font:12px Malgun Gothic,system-ui,sans-serif;color:#ffb0b0;border-color:#5a2020;background:#1a0b0b}
 #positions .empty{color:var(--dim);font-size:12px;padding:12px}
 #chint{font-size:11px;color:#4e5a62;padding-top:4px}
@@ -434,7 +436,7 @@ kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid #3a4a55;border-bo
 #lev-row.off{opacity:.3;pointer-events:none}
 #preview{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12.5px;padding:7px 9px;background:#0a0e12;border:1px solid #182129}
 #preview dt{color:var(--dim)}
-#preview dd{text-align:right;font-family:ui-monospace,Consolas,monospace}
+#preview dd{text-align:right;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace}
 #preview .err{color:#ffb000;font-family:Malgun Gothic,system-ui,sans-serif}
 .submit{padding:11px 8px;font-size:14.5px;font-weight:700}
 .submit.buy{background:#0f5a32;border-color:#1fc46a;color:#eafff2}.submit.buy:hover{background:#13703f}
@@ -467,7 +469,7 @@ kbd{font:11px ui-monospace,Consolas,monospace;border:1px solid #3a4a55;border-bo
 
 /* 3D 화면 상태 줄·이름표, 피드 공간, 일시정지 계속 버튼, 작은 안내 글 (2026-12-18 UI 정리) */
 #hud .hrow{color:#d6e4dc}
-#h-stat{display:flex;gap:16px;margin-top:6px;font:13px ui-monospace,Consolas,monospace}
+#h-stat{display:flex;gap:16px;margin-top:6px;font:13px ui-monospace,Consolas,'Malgun Gothic',monospace}
 #h-stat .ok{color:#5fe39a}#h-stat .wait{color:#ffb000}
 #h-hover{position:fixed;z-index:60;pointer-events:none;padding:3px 8px;font-size:13px;color:#e8fff0;background:rgba(6,14,10,.85);border:1px solid #2c6b44;white-space:nowrap}
 #ticket #status:empty{display:none}

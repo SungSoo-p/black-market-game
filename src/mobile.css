@@ -90,7 +90,7 @@ body.m #mticker.k-toast{color:#fff3cf;background:#16222c}
 body.m #mtabs{grid-area:tabs;display:grid;grid-template-columns:repeat(3,1fr);background:#060809}
 body.m #mtabs button{position:relative;padding:0 4px;min-height:32px;font-size:12.5px;white-space:nowrap;overflow:hidden;border-width:0 0 2px;border-color:transparent;background:#060809;color:#7d8b95}
 body.m #mtabs button.on{color:#fff;border-bottom-color:var(--warn);background:#10161b}
-body.m #mtabs small{font:11px ui-monospace,Consolas,monospace}
+body.m #mtabs small{font:11px ui-monospace,Consolas,'Malgun Gothic',monospace}
 body.m #mtabs button.new::after{content:"";position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:50%;background:#4fd1ff}
 body.m #mtabs button.alert::after{background:#ff4040;box-shadow:0 0 6px #ff4040}
 

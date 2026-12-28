@@ -1,7 +1,7 @@
 import './style.css';
 import './mobile.css';
 import { CFG, STOCKS, SECRETS } from './config.js';
-import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, hideSeconds, doorCue, fakeActive, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt } from './events.js';
+import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, hideSeconds, doorCue, fakeActive, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt, handleSec } from './events.js';
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
@@ -102,7 +102,7 @@ function setMode(m) {
   setBend();
   office.setCctv(m === 'cctv' ? cctvSide : null); setCamLabel();
   $('h-help').textContent = m === 'cctv' ? '1·2 / ←→: 카메라 전환 · F: 보고 있는 쪽 문 잠그기 · C: CCTV 닫기 · SPACE: 거래 화면 · E: 은신'
-    : officeHelp();
+    : m === 'hide' ? '' : officeHelp();
   touchBar();
   if (showThree) { resize3d(); office.setHide(m === 'hide'); }
   if (m === 'trade') { forceChart = true; renderTrade(true); }
@@ -327,7 +327,7 @@ function lockLabel() {
   const ls = lockedSide(S), cd = lockCooldownLeft(S), b = $('cc-lock');
   b.textContent = ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : cd > 0 ? `잠금 대기 ${Math.ceil(cd)}s` : tt('이쪽 문 잠그기 [F]');
   b.disabled = cd > 0;
-  const tb = TB('lock'); tb.textContent = b.textContent; tb.disabled = b.disabled;
+  const tb = TB('lock'); tb.textContent = ls ? `잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : cd > 0 ? `잠금 ${Math.ceil(cd)}s` : '문 잠그기'; tb.disabled = b.disabled; // 좁은 버튼에 맞춘 짧은 글
 }
 // 터치 버튼줄: 지금 화면에서 할 수 있는 것만 보인다 (거래 화면은 위쪽 #top .acts를 아래로 내려 쓴다)
 const TB = (k) => document.querySelector(`[data-tb="${k}"]`);
@@ -349,7 +349,7 @@ function renderHud() {
     const lockKey = S.mode === 'cctv' || peepSide ? tt('[F]') : isTouch() ? '(CCTV·문구멍)' : '(CCTV·문구멍에서 F)'; // F는 보고 있는 문만 잠근다
     $('h-stat').innerHTML = `<span class="${S.hiding || hc > 0 ? 'wait' : 'ok'}">${S.hiding ? '은신 중' : hc > 0 ? `은신 대기 ${Math.ceil(hc)}s` : tt('은신 가능 [E]')}</span><span class="${ls || lc > 0 ? 'wait' : 'ok'}">${ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : lc > 0 ? `잠금 대기 ${Math.ceil(lc)}s` : `잠금 가능 ${lockKey}`}</span>`;
   }
-  $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? `은신 중… ${Math.max(0, S.hiddenUntil - S.elapsedTime).toFixed(1)}s` : '';
+  $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? '은신 중…' : ''; // 남은 시간은 보여 주지 않는다: 언제 나가는지 모르는 채 숨소리·심장 소리로 견딘다
   const cd = hideCooldownLeft(S);
   $('cc-time').textContent = clockText(S.elapsedTime);
   office.updateScreen(drawMini, S.mon.pos >= 3 || fakeActive(S) ? '#FF4040' : '#00E676');
@@ -571,6 +571,14 @@ function showEnding() {
     BAD: ['BAD ENDING', '희생', 'bad', '퉁퉁퉁사후르가 문을 열고 들어왔다. 노크 소리가 멈췄다. 장부의 당신 이름 옆에 붉은 글씨가 찍혔다. 「손실 처리」'],
   }[k];
   if (k === 'BAD' && S.mon.doomed) T[3] = '전 재산을 잃은 순간, 복도의 북소리가 멈췄다. 빈 계좌만 남은 당신을 퉁퉁퉁사후르가 찾아왔다.';
+  let tip = '';
+  if (k === 'BAD' && !S.mon.doomed) { // 왜 죽었는지: 노크 중에 숨음 / 은신 대기 중 / 숨지 않음
+    const end = ' 장부의 당신 이름 옆에 붉은 글씨가 찍혔다. 「손실 처리」', sec = handleSec(S).toFixed(1);
+    if (S.mon.lockerBurst) { T[3] = '노크가 멈추기 전에 사물함에 들어갔다. 그것은 철문 닫히는 소리를 들었다.' + end; tip = '노크가 들리는 동안에는 숨지 마세요. 노크가 멈추고 문고리가 돌아간 뒤에 숨어야 합니다.'; }
+    else if (S.hideCooldownUntil > S.mon.burstAt - CFG.MON.BURST) { T[3] = '사물함에서 나온 지 얼마 되지 않았다. 다시 숨기도 전에 문이 열렸다.' + end; tip = `한 번 숨고 나오면 ${hideCooldown(S)}초 동안 다시 숨을 수 없습니다. 가짜 노크인지 문구멍이나 CCTV로 먼저 확인하세요.`; }
+    else { T[3] = '문고리가 돌아갔지만 숨지 못했다. 문이 벌컥 열리고 그것이 달려들었다.' + end; tip = `문고리 소리가 나면 ${sec}초 안에 사물함에 숨으세요.`; }
+  }
+  $('end-tip').textContent = tip;
   document.body.classList.remove('shaking');
   $('end').firstElementChild.className = 'card end-' + T[2];
   $('end-tag').textContent = T[0]; $('end-title').textContent = T[1]; $('end-desc').textContent = T[3];
@@ -596,7 +604,7 @@ function showEnding() {
 // 보상 버튼에 다음 단계 기준 '지금 → 고르면' 값을 보여 준다
 function perkVal(k, perks) {
   const st = { stage: Math.min(CFG.STAGE.COUNT, (S.stage || 1) + 1), perks };
-  return { cash: () => fe((CFG.START_CASH + (perks.cash || 0) * PERKS.cash.cash) / 1e4) + '만 원', hide: () => hideSeconds(st).toFixed(2) + '초', cue: () => doorCue(st).toFixed(2) + '초',
+  return { cash: () => fe((CFG.START_CASH + (perks.cash || 0) * PERKS.cash.cash) / 1e4) + '만 원', hide: () => hideSeconds(st).toFixed(2) + '초', cue: () => handleSec(st).toFixed(2) + '초',
     cool: () => hideCooldown(st) + '초', cctv: () => Math.round(CFG.MON.GLITCH_P * PERKS.cctv.mul ** (perks.cctv || 0) * 100) + '%', safe: () => (stealRate(st) * 100).toFixed(2).replace(/0$/, '') + '%' }[k]();
 }
 function perkChange(k) { const a = perkVal(k, nextPerks); return canPick(nextPerks, k) ? `${a} → ${perkVal(k, { ...nextPerks, [k]: (nextPerks[k] || 0) + 1 })}` : `${a} (최대)`; }
@@ -717,6 +725,7 @@ function ambience(dt) {
   if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && S.elapsedTime >= handleAt(S) && S.mode !== 'jumpscare') { if (sfx.hasSample('handle')) { if (!timers.handle) { sfx.handleOpen(S.mon.side); timers.handle = true; } } else if ((timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(S.mon.side); timers.rattle = 0.55; } } if (!mn.rattled) timers.handle = false; // 문고리 덜컥 소리: 숨을 신호. 어느 화면에서든 들린다(2026-12-18 사용자 요청)
   if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && (timers.step -= dt) <= 0) { sfx.stepInside(1); timers.step = mn.hunting ? 0.45 : 0.9; }   // 은신 중: 사무실 안 발소리
   if (S.hiding && (mn.inside || mn.hunting) && (timers.heart = (timers.heart ?? 0) - dt) <= 0) { sfx.heart(); timers.heart = 0.55; }   // 심장 박동
+  if (!S.hiding) timers.breath = 4.7; else if (!mn.inside && !mn.hunting && (timers.breath = (timers.breath ?? 4.7) - dt) <= 0) { sfx.breath(); timers.breath = 2.1; }   // 떨리는 숨: hideSound(4.6초)에 이어서. 그것이 들어오면 숨을 참고 심장 소리만 남는다
   if (S.hiding && mn.inside && (timers.sniff = (timers.sniff ?? 1) - dt) <= 0) { sfx.sniff(); timers.sniff = 2.2; }   // 사물함 앞에서 킁킁
 }
 
@@ -860,6 +869,7 @@ let storyThen = null;
 const storyOpen = () => !$('t-story').classList.contains('hidden');
 function openStory(open, then = null, forced = false) {   // forced: 첫 접속 계약서. 뒤로/ESC 없이 서명만 가능
   storyThen = then; $('t-story').classList.toggle('forced', open && forced);
+  $('btn-sy-ok').textContent = tt(then ? '서명하고 출근하기 [ENTER]' : '서명하기 [ENTER]');
   $('t-story').classList.toggle('hidden', !open); $('title').classList.toggle('story', open); $('menu').classList.toggle('hidden', open); tmsg('');
   if (open) { $('t-story').scrollTop = 0; if (sfx.audioOn()) sfx.blip('order'); storyType(); } else storyFinish(false);
 }
@@ -921,7 +931,7 @@ function renderStages() {
   $('st-list').innerHTML = Array.from({ length: CFG.STAGE.COUNT }, (_, i) => {
     const n = i + 1, lock = n > u;
     const s = lock ? '<span class="st-s"><i class="lk"></i>잠김</span>' : n <= done ? '<span class="st-s ok">CLEAR</span>' : '<span class="st-s">도전 가능</span>';
-    const G = CFG.STAGE, d = `출현 ×${G.P[i]} · 신호 ${(CFG.MON.DOOR_CUE * G.CUE[i]).toFixed(1)}초 · 강탈 ${+(CFG.STEAL[i] * 100).toFixed(1)}%`; // 단계별 난이도 한 줄
+    const G = CFG.STAGE, d = `출현 ×${G.P[i]} · 숨을 시간 ${(CFG.MON.DOOR_CUE * G.CUE[i] * (1 - CFG.MON.HUSH_K)).toFixed(1)}초 · 강탈 ${+(CFG.STEAL[i] * 100).toFixed(1)}%`; // 단계별 난이도 한 줄
     return `<button class="st${lock ? ' lock' : ''}${i === si ? ' sel' : ''}" data-st="${n}"${lock ? ' disabled' : ''}><span>STAGE ${n}<small class="st-d">${d}</small></span>${s}</button>`;
   }).join('');
 }
@@ -945,7 +955,7 @@ $('poweroff').onclick = () => {
   b.remove('off', 'boot'); b.add('on'); sfx.initAudio(); sfx.suspendAudio(false);
   sfx.powerOn();   // 첫 접속도 클릭(사용자 입력)으로 켜므로 오디오가 풀려 켜지는 소리·타자 소리가 난다
   setTimeout(() => b.remove('on'), 1000); // tvon 애니메이션(.95s) 뒤 정리
-  if (boot) setTimeout(() => openStory(true, null, true), 500); // 첫 접속: TV가 켜진 뒤 계약서
+  if (boot) setTimeout(() => openStory(true, !hasSave() && unlockedStage() === 1 ? () => start(null, 1) : null, true), 500); // 첫 접속: TV가 켜진 뒤 계약서. 이어 할 저장도 고를 단계도 없으면 서명하고 바로 1단계로 출근한다
 };
 // 브라우저는 첫 클릭·키 입력 전에는 소리를 막는다. 어떤 입력이든 처음 들어오면 오디오를 깨운다.
 addEventListener('pointerdown', () => sfx.initAudio(), { once: true });
