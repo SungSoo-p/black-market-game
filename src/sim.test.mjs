@@ -4,6 +4,7 @@ import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxB
 import assert from 'node:assert';
 import { CFG } from './config.js';
 import { placeLimit, checkLimits, cancelOrder, feeOf } from './market.js';
+import { createRig, Motion, Hall, ACTS, HALL_Z, HITS } from './motion.js';
 const FEE = CFG.FEE_RATE; CFG.FEE_RATE = 0; // 기존 검사는 수수료 0으로, 아래 수수료 검사에서 되돌린다
 let x = 7; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
 function run(name, plan) {
@@ -294,4 +295,38 @@ console.log('정확성 검사 통과');
   }
   assert(real > 50 && fake > 10 && minLeft > 1.5);
   console.log(`정적 검사 통과 (진짜 ${real}회, 가짜 ${fake}회, 문고리 소리 뒤 남는 시간 최소 ${minLeft.toFixed(2)}초)`);
+}
+{ // 움직임(motion.js): 칸이 바뀌는 순간 자리가 튀지 않고, 문 앞에는 정해 준 시간(by) 안에 닿고, 딛은 발은 바닥에 붙어 있고, 방망이는 소리가 나는 순간(HITS)에 내려온다
+  const dt = 1 / 60; let walks = 0, fast = 0, slip = 0, jump = 0;
+  const watch = (name, scene, sec) => { // scene(T): 그 시각의 장면. 없으면 안 보이는 중
+    const rig = createRig(), mo = new Motion(rig), foot = {}, p = rig.group.position, v = p.clone(), tip = []; let was = null, sum = 0;
+    for (let i = 0; i * dt < sec; i++) {
+      const T = i * dt, m = scene(T); if (!m) { was = null; foot[1] = foot[-1] = null; continue; }
+      mo.play(name, m.act, T, dt, m.o || {}, !was); rig.group.updateMatrixWorld(true);
+      for (const b of rig.bones) assert(Number.isFinite(b.position.y + b.quaternion.x), name + ': 뼈가 깨졌다');
+      if (was) fast = Math.max(fast, Math.hypot(p.x - was[0], p.z - was[1]) / dt); was = [p.x, p.z];
+      for (const f of mo.feet) { rig.foot[f.s].localToWorld(v.set(0, -0.09, 0.13)); if (f.k >= 1 && foot[f.s]) sum += Math.hypot(v.x - foot[f.s][0], v.z - foot[f.s][1]); foot[f.s] = f.k >= 1 ? [v.x, v.z] : null; }
+      tip.push(rig.hand[1].localToWorld(v.set(0, -1.1, 0)).y);
+    }
+    slip = Math.max(slip, sum); return (T) => tip[Math.round(T / dt)];
+  };
+  for (let n = 0; n < 80; n++) {
+    const map = n % 2 ? 'real' : 'tv', h = new Hall(n % 4 < 2 ? 'L' : 'R'), act = ACTS.hall(h, map), plan = [], gap = () => 0.4 + rnd() * 4; let T = 0.5; h.move(0, 0);
+    for (const pos of [1, ...(rnd() < 0.3 ? [] : [2]), ...(rnd() < 0.3 ? [] : [3]), 0]) { plan.push([T, pos, pos === 3 ? 2 + rnd() * 5 : 9]); T += gap(); }
+    watch('복도', (t) => {
+      while (plan.length && t >= plan[0][0]) {
+        const [, pos, by] = plan.shift(), a = h.where(t); h.move(pos, t, false, by); const b = h.where(t); walks++;
+        if (a && b) jump = Math.max(jump, Math.hypot(a[map][0] - b[map][0], a[map][1] - b[map][1]));
+        if (pos === 3) assert(h.left(map, t) <= by && Math.abs(h.at(map, t + by).z - HALL_Z[map][2]) < 0.01, '문 앞에 늦게 닿는다');
+      }
+      return h.over(map, t) ? null : { act, o: { bow: -1 } };
+    }, T + 4);
+  }
+  assert(jump < 0.02, '칸이 바뀔 때 자리가 튄다 ' + jump);
+  for (const side of ['L', 'R']) for (const [name, act, sec, t0] of [['charge', ACTS.charge(side), 4.4, CFG.MON.BURST], ['lockerJump', ACTS.lockerJump(side === 'L' ? Math.PI / 2 : -Math.PI / 2), 3.5, 0], ['pass', ACTS.pass(side), 9], ['gaze', ACTS.gaze(side, { at: 2, end: 4.4 }), 7], ['gaze', ACTS.gaze(side, { at: 2, end: 6.2 }), 9], ['hunt', ACTS.hunt(side), CFG.MON.HUNT]]) {
+    const o = {}, tip = watch(name, (t) => { if (t0 !== undefined) o.jumpT = t - t0; return { act, o }; }, sec);
+    if (t0 !== undefined) for (const at of HITS) assert(tip(t0 + at - 0.2) - tip(t0 + at + 0.05) > 0.8, name + ': 맞는 순간과 방망이가 어긋난다 ' + at);
+  }
+  assert(fast < 9, '한순간에 너무 멀리 간다 ' + fast); assert(slip < 0.2, '딛은 발이 미끄러진다 ' + slip);
+  console.log(`움직임 검사 통과 (복도 이동 ${walks}번, 가장 빠를 때 ${fast.toFixed(1)}m/s, 칸이 바뀔 때 어긋남 ${(jump * 100).toFixed(1)}cm, 한 장면에서 딛은 발이 밀린 거리 최대 ${(slip * 100).toFixed(0)}cm)`);
 }

@@ -28,7 +28,10 @@ let lastUi = 0, lastTick = -1, forceChart = true, lastFrame = performance.now(),
 let timers = { drum: 2, knock: 3, step: 2 };
 let cctvSide = 'L', cctvFrom = 'office', peepSide = null; // peepSide: 문구멍으로 보고 있는 문('L'|'R'|null, 사무실 화면 안의 상태)
 const playing = () => S.mode !== 'title' && !S.ending;
-const doorNear = () => S.mon.pos >= 3 || fakeActive(S); // 문 앞에 누군가 있다(진짜·가짜 노크 공통)
+// 괴물이 문 앞까지 걸어오는 모습을 보고 있는 동안(doorWait)에는 아직 문 앞이 아니다: 노크·붉은 빛·음악은 멈춰 설 때 함께 시작된다. 규칙의 시각(events.js)은 그대로고, 안 보고 있으면 기다리지 않는다
+let doorWait = null, lockWait = null, hidWalk = false;   // lockWait: 잠긴 문까지 걸어오는 중 { side, at }. 손잡이에 닿을 때 덜컥인다 · hidWalk: 노크가 나기 전, 걸어오는 것을 보고 숨었다(사망 안내 문구용. 판정은 노크 중에 숨은 것과 같다)
+const monNear = () => (doorWait ? Math.min(2, S.mon.pos) : S.mon.pos), watching = (side) => (S.mode === 'office' || S.mode === 'cctv') && office.sees(side);
+const doorNear = () => monNear() >= 3 || fakeActive(S); // 문 앞에 누군가 있다(진짜·가짜 노크 공통)
 // 문 앞에 누군가 있는 동안 거래 화면은 흔들지 않는다: 차트 테두리와 소리만 바뀌고 숫자·버튼은 제자리(클릭이 빗나가지 않게)
 const crtShake = (ms) => { if (S.mode === 'trade' && doorNear()) return; shakeScreen(ms); };
 
@@ -369,7 +372,7 @@ function renderHud() {
   $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? peekHint() || '은신 중…' : ''; // 남은 시간은 보여 주지 않는다: 언제 나가는지 모르는 채 숨소리·심장 소리로 견딘다
   const cd = hideCooldownLeft(S);
   $('cc-time').textContent = clockText(S.elapsedTime);
-  office.updateScreen(drawMini, S.mon.pos >= 3 || fakeActive(S) ? '#FF4040' : '#00E676');
+  office.updateScreen(drawMini, doorNear() ? '#FF4040' : '#00E676');
 }
 // 사무실 큰 CRT 모니터에 비치는 축소판 거래 화면(512×360): 상단 지표 · 종목 목록 · 선택 종목 캔들 · 주문 패널. 3D 화면에서 0.25초마다 다시 그린다.
 function drawMini(g, W, H) {
@@ -461,12 +464,16 @@ function doorThreat(side) {
   sysLog('[경고] 누군가 문을 두드린다! 지금 숨으면 들킨다. 문고리가 돌면 사물함(E). 아무도 없는 노크일 수도 있다.', 'horror');
   sfx.call(); sfx.knock(side); office.knockDoor(side); crtShake(250); timers.knock = knockGap();
 }
+// 걸어오던 괴물이 문 앞에 멈춰 섰거나, 더는 보고 있지 않다: 미뤄 둔 노크를 시작한다. 그사이 숨었으면 노크 없이 곧장 들어온다(events.js의 heard)
+function doorArrive() { const side = doorWait; doorWait = null; if (S.mon.pos >= 3 && !S.hiding && !S.mon.burstAt) { doorThreat(side); firstKnockTip(); if (beforeHush(S, 2.2)) timers.last = true; } }   // 정적 직전에 닿았으면 이 노크가 마지막 노크다
+function lockRattle(side) { lockWait = null; sysLog(`[잠금] ${side === 'L' ? '왼쪽' : '오른쪽'} 문고리가 덜컥거리다 멈췄다… 발소리가 멀어진다.`); sfx.rattle(side); }
 const knockGap = () => CFG.MON.KNOCK_GAP[0] + Math.random() * (CFG.MON.KNOCK_GAP[1] - CFG.MON.KNOCK_GAP[0]);
 function tryHide() {
   if (!playing() || S.paused || S.mode === 'hide') return;
   const fooled = fakeActive(S), r = startHide(S);
   if (!r.ok) { if (r.msg) toast(r.msg); return; }
   if (fooled) rec().fooled++;
+  hidWalk = !!doorWait;
   sfx.hideSound(); setMode('hide'); toast(''); // 숨었으니 "지금 숨어라" 같은 지난 안내를 지운다
 }
 // 숙이기(사물함 안): Ctrl이나 터치 버튼을 누르고 있는 동안. 판정은 events.js(S.crouch)
@@ -550,7 +557,7 @@ function start(loaded, stage = 1, perks = {}) {
   if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; h.debt = h.debt || 0; } loaded.mon = loaded.mon || newMon(); const lm = loaded.market; lm.orders = lm.orders || []; lm.fills = lm.fills || []; lm.seq = lm.seq || Object.fromEntries(STOCKS.map((x) => [x.sym, lm.candles[x.sym].length])); lm.fees = lm.fees || 0; loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1;
     if (!loaded.news) { loaded.news = buildNews(); const i = loaded.news.findIndex((n) => n.t > loaded.elapsedTime); loaded.newsIdx = i < 0 ? loaded.news.length : i; } } // 예전 저장: 남은 뉴스를 새로 만든다
   office.reset();
-  S = loaded || createState(Math.random, stage, perks); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 };
+  S = loaded || createState(Math.random, stage, perks); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 }; doorWait = lockWait = null;
   tickFeed = null; setMtab('order'); oddClear(); office.setTraces(S.stage || 1); office.setMess((S.rec && S.rec.mess) || '');
   $('log').innerHTML = ''; $('log-pend').innerHTML = ''; fillSeen = new WeakSet();
   for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
@@ -611,7 +618,7 @@ function showEnding() {
   if (k === 'BAD' && !S.mon.doomed) { // 왜 죽었는지: 노크 중에 숨음 / 은신 대기 중 / 숨지 않음
     const end = ' 장부의 당신 이름 옆에 붉은 글씨가 찍혔다. 「손실 처리」', sec = handleSec(S).toFixed(1);
     if (S.mon.spotted) { T[3] = '사물함 틈으로 그것과 눈이 마주쳤다.' + end; tip = `발소리가 사물함 앞에서 멈추면 ${isTouch() ? '숙이기 버튼' : 'Ctrl'}을 누르고 있으세요. 아래 틈에서 발이 사라진 뒤에 떼야 합니다.`; }
-    else if (S.mon.lockerBurst) { T[3] = '노크가 멈추기 전에 사물함에 들어갔다. 그것은 철문 닫히는 소리를 들었다.' + end; tip = '노크가 들리는 동안에는 숨지 마세요. 노크가 멈추고 문고리가 돌아간 뒤에 숨어야 합니다.'; }
+    else if (S.mon.lockerBurst) { T[3] = `${hidWalk ? '그것이 문 앞으로 걸어오는 동안' : '노크가 멈추기 전에'} 사물함에 들어갔다. 그것은 철문 닫히는 소리를 들었다.` + end; tip = `${hidWalk ? '다가오는 모습이 보여도 바로 숨지 마세요.' : '노크가 들리는 동안에는 숨지 마세요.'} 노크가 멈추고 문고리가 돌아간 뒤에 숨어야 합니다.`; }
     else if (S.hideCooldownUntil > S.mon.burstAt - CFG.MON.BURST) { T[3] = '사물함에서 나온 지 얼마 되지 않았다. 다시 숨기도 전에 문이 열렸다.' + end; tip = `한 번 숨고 나오면 ${hideCooldown(S)}초 동안 다시 숨을 수 없습니다. 가짜 노크인지 문구멍이나 CCTV로 먼저 확인하세요.`; }
     else { T[3] = '문고리가 돌아갔지만 숨지 못했다. 문이 벌컥 열리고 그것이 달려들었다.' + end; tip = `문고리 소리가 나면 ${sec}초 안에 사물함에 숨으세요.`; }
   }
@@ -714,8 +721,8 @@ function handle(events) {
     if (e.type === 'news') { addMark(e.item); log(e.item.tag, e.item.text); if (quiet) { /* 소리 없음 */ } else if (e.item.fx === 'drum') sfx.drum(1); else if (e.item.list) sfx.listing(); else sfx.news(); if (e.item.list) { buildList(); crtShake(200); } }
     else if (e.type === 'hideEnd') { if (peekSeen) { peekSeen = false; try { localStorage.setItem(PEEK_KEY, '1'); } catch { /* 무시 */ } } if (isTouch()) setCrouch(false); if (e.early || !stole) sysLog(e.early ? '[경고] 너무 일찍 숨었다! 아직 문 앞에 있다…' : `은신 완료. (재사용 대기 ${e.cooldown}초)`, e.early ? 'horror' : 'sys'); sfx.lockerOut(); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
     else if (e.type === 'monMove') {
-      if (e.pos === 2) sfx.step(0.3);
-      else if (e.pos === 3) { doorThreat(S.mon.side); rec().door++; firstKnockTip(); }
+      if (e.pos === 2) { if (S.mode !== 'cctv' && !peepSide || !watching(e.side)) sfx.step(0.3); }   // 보고 있으면 걸음마다 소리가 난다(ambience)
+      else if (e.pos === 3) { rec().door++; if (watching(e.side)) doorWait = e.side; else { doorThreat(S.mon.side); firstKnockTip(); } }
     }
     else if (e.type === 'orderFill') {
       const o = e.order, r = e.r;
@@ -724,7 +731,7 @@ function handle(events) {
       if (S.mode === 'trade') renderTrade(true);
     }
     // doorRattle(숨을 순간)은 글·경고음·화면 흔들림으로 알리지 않는다: 문고리 덜컥 소리(모든 화면), 사무실 화면(문이 살짝 열림), 문구멍(괴물이 숙여 손잡이를 잡음)
-    else if (e.type === 'monEnter') { timers.peek = 0; if (e.hunting) sysLog('문이 열렸다… 발소리가 곧장 이쪽으로 온다.', 'horror'); sfx.doorEnter(e.side); if (e.hunting) sfx.growl(); if (e.hunting) { timers.step = 0; } }
+    else if (e.type === 'monEnter') { timers.peek = 0; if (e.hunting) sysLog('문이 열렸다… 발소리가 곧장 이쪽으로 온다.', 'horror'); sfx.doorEnter(e.side); if (e.hunting) sfx.growl(); }
     else if (e.type === 'lockerBurst') { // 너무 일찍 숨었거나(소리) 틈으로 눈이 마주쳤다: 사물함 철문이 벌컥
       if (e.spotted) sfx.growl(); sfx.lockerBurst(); crtShake(600); document.body.classList.add('shaking');
       const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.75; requestAnimationFrame(() => { f.style.transition = 'opacity .4s'; f.style.opacity = 0; });
@@ -740,14 +747,15 @@ function handle(events) {
     else if (e.type === 'steal') { rec().hid++; sysLog(`[습격] 숨어서 넘겼다. 사무실을 뒤지고 현금 ${fe(e.amount)}원(${(stealRate(S) * 100).toFixed(1)}%)을 가져갔다. 보유 주식은 무사. (은신 재사용 대기 ${hideCooldown(S)}초)`, 'horror'); toast(`…현금 ${fe(e.amount)}원이 사라졌다`); sfx.laugh(); crtShake(250); if (S.mode === 'trade') renderTrade(true); }
     else if (e.type === 'hunt') { sysLog('[!!] 현금 2,000만 원 달성. …복도 끝에서 북소리가 빨라진다. 06:00까지 살아남아라. (사냥 모드: 퉁퉁퉁사후르가 더 자주, 더 빨리 온다)', 'horror'); toast('목표 달성! 이제 06:00까지 버텨라 — 퉁퉁퉁사후르가 사냥을 시작했다'); sfx.laugh(); crtShake(300); }
     else if (e.type === 'fakeKnock') { doorThreat(e.side); rec().fakes++; firstKnockTip(); }   // 가짜 노크: 거래 화면에서는 진짜 도착과 똑같다
-    else if (e.type === 'lockRepel') { rec().locks++; sysLog(`[잠금] ${e.side === 'L' ? '왼쪽' : '오른쪽'} 문고리가 덜컥거리다 멈췄다… 발소리가 멀어진다.`); sfx.rattle(e.side); }
+    else if (e.type === 'lockRepel') { rec().locks++; const w = watching(e.side) ? office.repel(e.side, S.elapsedTime) : 0; if (w > 0) lockWait = { side: e.side, at: S.elapsedTime + w }; else lockRattle(e.side); }
     else if (e.type === 'fakeEnd') sysLog('문 앞의 기척이 사라졌다.');
     else if (e.type === 'monLeave') { if (e.from >= 3 && !stole) sysLog('문 앞의 기척이 물러갔다.'); if (e.inside) { sfx.doorLeave(e.side); const r = rec(); r.mess = ((r.mess || '') + e.side).slice(0, 6); office.setMess(r.mess); } } // 뒤지고 나간 사무실은 어질러져 있다
     else if (e.type === 'ending') onEnding(e.ending);
   }
 }
 function ambience(dt) {
-  const pos = S.mon.pos;
+  const pos = monNear(), steps = office.takeSteps();   // steps: 보이는 괴물이 바닥을 디딘 횟수. 보고 있을 때는 발이 닿는 순간 소리가 난다
+  if (lockWait && (S.elapsedTime >= lockWait.at || !watching(lockWait.side))) lockRattle(lockWait.side);
   if (S.hiding && S.mon.peekAt) { // 들여다보기: 발소리가 사물함 앞에서 멎고 → 나무가 삐걱이며 허리를 숙인다 → (오래 볼 때) 반 걸음 물러나는 척
     const k = S.elapsedTime - S.mon.peekAt, len = S.mon.peekEnd - S.mon.peekAt;
     if (timers.peek === 0 && k > -0.75) { timers.peek = 1; sfx.lean(); }
@@ -760,12 +768,13 @@ function ambience(dt) {
   const fk = fakeActive(S) && pos === 0, fkKnock = fk && S.elapsedTime < S.mon.fakeKnockEnd; // 가짜 노크 중(노크 → 조용)
   if (pos === 0 && !fk && S.elapsedTime > 20 && (timers.decoy = (timers.decoy ?? 12) - dt) <= 0) { [() => sfx.drum(0.3), () => sfx.step(0.3), () => sfx.whisper(0.5), () => sfx.drag()][Math.floor(Math.random() * 4)](); timers.decoy = 10 + Math.random() * 14; } // 가짜 기척
   if ((pos >= 2 || fk) && !hushed(S) && !beforeHush(S, 1.3) && (timers.drum -= dt) <= 0) { pos === 2 ? sfx.tungChant(0.5) : sfx.drum(0.7); timers.drum = (pos === 2 ? 4.5 : 2.5) + Math.random(); } // 북소리
-  if (pos === 2 && (timers.step -= dt) <= 0) { sfx.step(0.3); timers.step = 1.8; }            // 문 근처: 희미한 발소리
+  if (S.mode === 'cctv' || peepSide) { if (steps) { sfx.step(0.3); timers.step = 1.8; } }            // 보고 있다: 걸음마다
+  else if (pos === 2 && (timers.step -= dt) <= 0) { sfx.step(0.3); timers.step = 1.8; }            // 문 근처: 희미한 발소리
   const mn = S.mon;
-  if (beforeHush(S, 1.3)) { if (!timers.last && !S.hiding) { timers.last = true; const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); } } else timers.last = false; // 마지막 노크는 늘 정적 바로 앞에: 똑똑똑, 그리고 뚝
+  if (beforeHush(S, 1.3)) { if (!timers.last && !S.hiding && !doorWait) { timers.last = true; const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); } } else if (!beforeHush(S, 2.2)) timers.last = false; // 마지막 노크는 늘 정적 바로 앞에: 똑똑똑, 그리고 뚝
   if ((pos >= 3 && !mn.rattled && !mn.burstAt || fkKnock) && !beforeHush(S, 2.2) && !S.hiding && (timers.knock -= dt) <= 0) { const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); timers.knock = knockGap(); } // 문 앞: 노크(간격이 들쭉날쭉해 멈춘 건지 쉬는 건지 소리로는 알기 어렵다)
   if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && S.elapsedTime >= handleAt(S) && S.mode !== 'jumpscare') { if (sfx.hasSample('handle')) { if (!timers.handle) { sfx.handleOpen(S.mon.side); timers.handle = true; } } else if ((timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(S.mon.side); timers.rattle = 0.55; } } if (!mn.rattled) timers.handle = false; // 문고리 덜컥 소리: 숨을 신호. 어느 화면에서든 들린다(2026-12-18 사용자 요청)
-  if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && !office.gazing && (timers.step -= dt) <= 0) { sfx.stepInside(1, mn.hunting); timers.step = mn.hunting ? 0.45 : 0.9; }   // 은신 중: 사무실 안 발소리(발톱이 바닥을 긁는다)
+  if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && !office.gazing && steps) sfx.stepInside(1, mn.hunting);   // 은신 중: 사무실 안 발소리(발톱이 바닥을 긁는다). 아래 틈으로 보이는 발과 맞는다
   if (S.hiding && (mn.inside || mn.hunting) && (timers.heart = (timers.heart ?? 0) - dt) <= 0) { sfx.heart(); timers.heart = 0.55; }   // 심장 박동
   if (!S.hiding) timers.breath = 4.7; else if (!mn.inside && !mn.hunting && (timers.breath = (timers.breath ?? 4.7) - dt) <= 0) { sfx.breath(); timers.breath = 2.1; }   // 떨리는 숨: hideSound(4.6초)에 이어서. 그것이 들어오면 숨을 참고 심장 소리만 남는다
   if (S.hiding && mn.inside && (timers.sniff = (timers.sniff ?? 1) - dt) <= 0) { sfx.sniff(); timers.sniff = 2.2; }   // 사물함 앞에서 킁킁
@@ -808,7 +817,7 @@ function odd(dt) {
 function music() {
   let n = null;
   if (S.mode === 'title') n = 'title';
-  else if (playing()) n = S.mon.pos >= 3 || fakeActive(S) ? 'door' : S.elapsedTime >= CFG.GAME_SECONDS / 2 ? 'dawn' : S.mode === 'trade' ? 'trade' : 'office';
+  else if (playing()) n = doorNear() ? 'door' : S.elapsedTime >= CFG.GAME_SECONDS / 2 ? 'dawn' : S.mode === 'trade' ? 'trade' : 'office';
   sfx.setHush(playing() && hushed(S));   // 노크가 멈추면 뚝: 진짜·가짜 똑같이
   sfx.setBgm(n); sfx.audioTick();
 }
@@ -825,24 +834,28 @@ function frame(now) {
   }
   const near = playing() && doorNear(); if (!near) knockTip = false;
   document.body.classList.toggle('door-near', near); document.body.classList.toggle('knock-tip', knockTip); placeTips();
-  crtRisk(playing() && S.mode !== 'trade' ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && (S.mon.inside || S.mon.hunting || S.mon.lockerBurst) ? 22 : peepSide ? [0, 0, 8, 28][S.mon.pos] : S.mode === 'cctv' ? [0, 0, 15, 30][fakeActive(S) ? 3 : S.mon.pos] : [0, 0, 15, 90][fakeActive(S) ? 3 : S.mon.pos])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게. CCTV는 문 앞(가짜 노크 포함)에서도 노이즈를 덜 얹어 실루엣이 보이게 한다 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가. 거래 화면은 노이즈·떨림 없이 차트 테두리만
+  crtRisk(playing() && S.mode !== 'trade' ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && (S.mon.inside || S.mon.hunting || S.mon.lockerBurst) ? 22 : peepSide ? [0, 0, 8, 28][monNear()] : S.mode === 'cctv' ? [0, 0, 15, 30][fakeActive(S) ? 3 : monNear()] : [0, 0, 15, 90][fakeActive(S) ? 3 : monNear()])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게. CCTV는 문 앞(가짜 노크 포함)에서도 노이즈를 덜 얹어 실루엣이 보이게 한다 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가. 거래 화면은 노이즈·떨림 없이 차트 테두리만
   const m = S.mode, ni = (m === 'title' ? 1 : S.stage || 1) - 1;
   office.setNight(CFG.STAGE.FLICKER[ni], CFG.STAGE.DIM[ni]);   // 단계가 오를수록 형광등이 잦게 꺼지고 조금 어둡다
   if (m === 'title') {
     const d = new Date(); office.setClock(d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60); // 타이틀: 실제 현재 시각
-    office.setStage(1, 12); office.setMonster(null, 0, 0); office.update(dt, now / 1000); office.render(now);
-  } else if (m === 'trade') { if (!S.paused) odd(dt); if (now - lastUi > 250 || forceChart || S.market.tickN !== lastTick) { lastUi = now; renderTrade(false); } }
+    office.setStage(1, 12); office.setMonster(null); office.update(dt, now / 1000); office.render(now);
+  } else if (m === 'trade') { if (doorWait) doorArrive(); if (!S.paused) odd(dt); if (now - lastUi > 250 || forceChart || S.market.tickN !== lastTick) { lastUi = now; renderTrade(false); } }
   else if (m === 'office' || m === 'hide' || m === 'cctv') {
     if (S.paused) return;
     office.setClock(S.elapsedTime); // 게임 시각 (실제 1초 = 게임 1분): 00:00에 12시, 06:00에 6시
-    const dpos = fakeActive(S) && !S.mon.pos ? 3 : S.mon.pos; // 가짜 노크도 형광등 깜빡임은 진짜 문 앞과 같다
+    const dpos = fakeActive(S) && !S.mon.pos ? 3 : monNear(); // 가짜 노크도 형광등 깜빡임은 진짜 문 앞과 같다
     office.setStage(dpos, dpos * 30); const blind = S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil; // CCTV 신호 끊김: 괴물이 화면에 안 잡힌다
     if (peepSide) { office.setPeep(peepSide, blind); if (office.doorAngle(peepSide) > 0.3) setPeep(null); } // 문구멍도 복도 불이 꺼지면(신호 끊김) 괴물이 안 보인다. 문이 열리면 빠진다
     office.setFake(fakeActive(S) && !S.mon.pos ? S.mon.fakeSide : null); // 가짜 노크: 사무실 화면도 붉은 빛·노크는 같고, 문이 열리지 않는다. 문구멍·CCTV로는 빈 복도
-    const mn = S.mon; office.setMonster(blind ? null : mn.side, blind ? 0 : mn.pos, mn.lockerBurst ? 'locker' : mn.burstAt ? 'burst' : mn.hunting ? 'hunt' : mn.inside ? 'inside' : mn.rattled && S.elapsedTime >= handleAt(S) ? 'rattle' : 'wait', mn.inside ? S.elapsedTime - mn.insideAt : 0); office.setGaze(mn.peekAt ? { at: mn.peekAt - mn.insideAt, end: mn.peekEnd - mn.insideAt } : null); office.setCrouch(!!S.crouch); /* 문틈·숙인 자세는 문고리 소리와 함께: 정적 중에는 화면으로도 진짜인지 알 수 없다 */ office.update(dt, now / 1000); office.render(now);
+    const mn = S.mon, B = CFG.MON, T = S.elapsedTime, phase = mn.lockerBurst ? 'locker' : mn.burstAt ? 'burst' : mn.hunting ? 'hunt' : mn.inside ? 'inside' : mn.rattled && T >= handleAt(S) ? 'rattle' : 'wait';
+    office.setMonster({ side: mn.side, pos: mn.pos, near: blind ? 0 : monNear(), phase, T, blind, by: mn.pos === 3 && !mn.doomed ? mn.attackAt - doorCue(S) - 1.4 - T : 9, gaze: mn.peekAt ? { at: mn.peekAt - mn.insideAt, end: mn.peekEnd - mn.insideAt } : null,
+      at: { locker: mn.burstAt - B.LOCKER_BURST, burst: mn.burstAt - B.BURST, hunt: mn.lockerAt - B.HUNT, inside: mn.insideAt, rattle: handleAt(S), wait: 0 }[phase] });
+    if (doorWait && (!office.arriving || beforeHush(S, 1.3))) doorArrive();
+    office.setCrouch(!!S.crouch); /* 문틈·숙인 자세는 문고리 소리와 함께: 정적 중에는 화면으로도 진짜인지 알 수 없다 */ office.update(dt, now / 1000); office.render(now);
     if (now - lastUi > 250) { lastUi = now; renderHud(); }
   } else if (m === 'jumpscare') {
-    const hits = office.jumpHits, last = hits[hits.length - 1];   // 방망이가 내려치는 순간들 (office.js JUMP_HITS)
+    const hits = office.jumpHits, last = hits[hits.length - 1];   // 방망이가 내려치는 순간들 (motion.js HITS)
     const hitNow = hits.findIndex((h) => jumpT <= h && jumpT + dt > h);
     jumpT += dt; office.update(dt, now / 1000); office.render(now);
     if (hitNow >= 0) { sfx.batHit(hitNow === hits.length - 1); crtShake(hitNow === hits.length - 1 ? 900 : 500); }

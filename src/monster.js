@@ -1,11 +1,13 @@
 // 퉁퉁퉁사후르 (공포판, 직접 만든 모델): 울퉁불퉁한 그을린 통나무 몸통(정수리는 쪼개진 나무 가시)에 얼굴이 새겨져 있고,
 // 찡그린 눈썹·튀어나온 눈·비명 지르는 입·가는 팔다리·앞으로 뻗은 큰 손. 기본 도형만 사용, 재질별로 합쳐 Draw Call 최소화.
+// 뼈대와 움직임은 motion.js. 여기서는 그 뼈에 붙일 모양만 만든다.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Merger, M, limbMatrix, tint } from './mesh-util.js';
 import { radial } from './textures.js';
+import { createRig, HIP } from './motion.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const HIP = 0.98; // 상체(head 그룹)의 회전 중심 높이
 
 // 발의 뼈대: 발가락 다섯과 뒤꿈치 가시. 발목 기준 [바깥쪽 x, 높이 y, 앞쪽 z, 굵기 r]이고 마지막 점은 발톱 끝이다.
 // 모델(아래 '다리 + 발')과 바닥의 발자국(office.js)이 같은 값을 써서 모양이 늘 같다
@@ -20,9 +22,10 @@ export const FOOT_RAYS = (() => {
 export function createMonster(T) {
   // 괴물 전용 보조광: 어느 화면에서든 얼굴과 몸의 굴곡이 드러나게 옆·아래에서 비추는 빛 하나와, 뒤쪽 어둠에서 떼어 내는 옅은 테두리 빛.
   // 씬의 광원 수를 늘리지 않고 괴물 재질에서만 계산한다. uKeyP.w: 1 = 그 자리의 등(거리만큼 어두워진다), 0 = 그 방향에서 오는 고른 빛
-  const key = { uKeyP: { value: new THREE.Vector4(0, 1, 1, 0) }, uKeyC: { value: new THREE.Color(0, 0, 0) }, uRimC: { value: new THREE.Color(0, 0, 0) } };
+  // uShade: 1 = 그대로, 0 = 어둠 속(복도에서 나타나고 사라질 때)
+  const key = { uKeyP: { value: new THREE.Vector4(0, 1, 1, 0) }, uKeyC: { value: new THREE.Color(0, 0, 0) }, uRimC: { value: new THREE.Color(0, 0, 0) }, uShade: { value: 1 } };
   const std = (o) => { const m = new THREE.MeshStandardMaterial(o); m.customProgramCacheKey = () => 'monster';
-    m.onBeforeCompile = (s) => { Object.assign(s.uniforms, key); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uKeyP; uniform vec3 uKeyC, uRimC;').replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
+    m.onBeforeCompile = (s) => { Object.assign(s.uniforms, key); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uKeyP; uniform vec3 uKeyC, uRimC; uniform float uShade;').replace('#include <opaque_fragment>', 'outgoingLight *= uShade;\n#include <opaque_fragment>').replace('#include <lights_fragment_begin>', `#include <lights_fragment_begin>
         vec3 keyV = ( viewMatrix * uKeyP ).xyz - geometryPosition * uKeyP.w; float keyD = length( keyV );
         directLight.direction = keyV / keyD; directLight.color = uKeyC / mix( 1.0, keyD * keyD + 0.15, uKeyP.w ); directLight.visible = true;
         RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
@@ -40,9 +43,15 @@ export function createMonster(T) {
   const ball = (geo, mid, rim) => { const g = geo.toNonIndexed(), p = g.attributes.position, a = new THREE.Color(mid), b = new THREE.Color(rim), c = new THREE.Color(), col = []; for (let i = 0; i < p.count; i++) { const z = Math.max(0, p.getZ(i) / Math.hypot(p.getX(i), p.getY(i), p.getZ(i))); c.copy(b).lerp(a, Math.min(1, z * 1.15) ** 1.6); col.push(c.r, c.g, c.b); } g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g; };
   const eyeM = glowM, pupilM = glowM, hiM = glowM, mouthM = glowM, tongueM = wetM, lipM = wetM, teethM = wetM;
 
-  const group = new THREE.Group(), head = new THREE.Group();
-  head.position.y = HIP; group.add(head);
-  const up = new Merger(), low = new Merger();
+  const rig = createRig(), { group, head } = rig;
+  // 나무 조각(limbM)은 저마다 따라갈 뼈를 적어 스킨 메시 하나로 합친다: 관절마다 따로 움직여도 Draw Call은 하나다. at = 그 조각의 좌표를 적은 기준점(모델 좌표)
+  const wood = [], on = (bone, at = V(0, 0, 0)) => ({ add(geo, mat, matrix) {
+    const g = geo.index ? geo.toNonIndexed() : geo.clone(), n = g.attributes.position.count, b = rig.bones.indexOf(bone);
+    if (matrix) g.applyMatrix4(matrix); g.translate(at.x, at.y, at.z); if (!g.attributes.color) tint(g, 0xffffff);
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint16Array(n * 4).map((_, i) => (i % 4 ? 0 : b)), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Float32Array(n * 4).map((_, i) => (i % 4 ? 0 : 1)), 4));
+    wood.push(g); return this;
+  } });
+  const face = new Merger(), faceWood = on(head, V(0, HIP, 0)), up = { add: (geo, mat, matrix) => (mat === limbM ? faceWood : face).add(geo, mat, matrix) };   // 상체: 몸통·눈·입은 상체 뼈에 바로 붙인다
   const h = (x, y, z, rx, ry, rz, sx, sy, sz) => M(x, y - HIP, z, rx, ry, rz, sx, sy, sz); // 상체 좌표(월드 높이 기준으로 적고 HIP만큼 내림)
   const sphere = (r, ws = 12, hs = 8) => new THREE.SphereGeometry(r, ws, hs);
   // 앞쪽 절반만 있는 공: 뒤가 몸통에 파묻혀 안 보이는 눈·볼·입속용(보이는 면은 sphere와 같다). 그만큼 발가락에 쓴다
@@ -132,20 +141,17 @@ export function createMonster(T) {
   for (let i = 0; i < 5; i++) { const x = -0.06 + i * 0.03, ht = 0.032 * tw[5 - i]; up.add(C(new THREE.BoxGeometry(0.024, ht, 0.02), 0x8a7a50), teethM, h(x, 1.409 + ht / 2, 0.236 - x * x * 2.5, 0, 0, tr[i + 1])); }
 
   // 팔: 어깨를 축으로 따로 움직이는 두 팔(걸을 때 앞뒤로 흔든다). +x 팔은 나무 방망이를 쥐고, -x 팔은 빈손.
-  // 팔 좌표: 어깨가 원점, 아래(-y)로 늘어진다. rotation.x가 음수면 앞(+z)으로 든다.
+  // 팔 좌표: 어깨가 원점, 아래(-y)로 늘어진다. 위팔·아래팔·손이 저마다 제 뼈를 따라간다.
   const batM = limbM; // 방망이도 팔과 같은 그을린 나무 재질(쥔 손과 한 메시로 그린다). 손때 묻은 낡은 방망이
-  const arms = {}, grip = new THREE.Group();
   for (const s of [1, -1]) {
-    const pivot = new THREE.Group(); pivot.position.set(s * 0.27, 1.45 - HIP, 0.02); head.add(pivot);
-    const am = new Merger(), A = (geo, mat, m) => am.add(geo, mat, m);
-    const cap = (a, b, r, seg = 6, c = 2) => { const { len, matrix } = limbMatrix(a, b); A(new THREE.CapsuleGeometry(r, len, c, seg), limbM, matrix); };
+    const at = rig.rest.get(rig.arm[s]), P = V(...at), upper = on(rig.arm[s], P), fore = on(rig.fore[s], P), hand = on(rig.hand[s], P), A = (geo, mat, m) => hand.add(geo, mat, m);
+    const cap = (a, b, r, seg = 6, c = 2, m = hand) => { const { len, matrix } = limbMatrix(a, b); m.add(new THREE.CapsuleGeometry(r, len, c, seg), limbM, matrix); };
     const sh = V(0, 0, 0), el = V(s * 0.04, -0.32, 0.02), wr = V(s * 0.03, -0.6, 0.07);
-    cap(sh, el, 0.04, 6, 1); cap(el, wr, 0.035, 6, 1); A(sphere(0.046, 6, 4), limbM, M(el.x, el.y, el.z));
+    cap(sh, el, 0.04, 6, 1, upper); cap(el, wr, 0.035, 6, 1, fore); upper.add(sphere(0.046, 6, 4), limbM, M(el.x, el.y, el.z));
     const mid = sh.clone().lerp(el, 0.55), tw = limbMatrix(mid, mid.clone().add(V(s * 0.06, -0.02, -0.05)));
-    A(new THREE.ConeGeometry(0.014, tw.len, 5, 1), limbM, tw.matrix);                        // 팔에 부러진 잔가지
+    upper.add(new THREE.ConeGeometry(0.014, tw.len, 5, 1), limbM, tw.matrix);                        // 팔에 부러진 잔가지
     if (s === 1) { // 방망이 쥔 주먹
-      grip.position.set(wr.x, wr.y - 0.05, wr.z + 0.01); pivot.add(grip);
-      const gm = new Merger();   // 쥔 손 + 방망이를 메시 하나로 (같은 그을린 나무 재질)
+      const gm = on(rig.hand[s], V(...rig.rest.get(rig.hand[s])));   // 쥔 손 + 방망이: 손 뼈(쥔 자리)를 원점으로 적는다
       { // 손잡이를 감아쥔 손(grip 기준이라 방망이와 함께 움직인다): 손등은 바깥(+x), 네 손가락은 손잡이를 앞으로 감아 반대편까지 돌아오고 엄지는 반대 방향으로 검지 위를 덮는다
         const hm = gm, H = (geo, m) => hm.add(geo, limbM, m);
         const hcap = (a, b, r) => { const { len, matrix } = limbMatrix(a, b); H(new THREE.CapsuleGeometry(r, len, 1, 4), matrix); };
@@ -166,7 +172,6 @@ export function createMonster(T) {
       bm.add(new THREE.CylinderGeometry(0.03, 0.08, 1.12, 8, 1), batM, M(0, -0.5, 0));
       bm.add(new THREE.CylinderGeometry(0.044, 0.044, 0.025, 8), batM, M(0, 0.07, 0));          // 손잡이 끝 마개
       bm.add(sphere(0.08, 8, 4), batM, M(0, -1.06, 0, 0, 0, 0, 1, 0.45, 1));                       // 둥근 끝
-      bm.build(grip);
     } else { // 빈손: 축 늘어진 손가락
       const palm = V(wr.x, wr.y - 0.07, wr.z + 0.01);
       A(sphere(0.07, 7, 5), limbM, M(palm.x, palm.y, palm.z, 0, 0, 0, 0.45, 1.15, 1));
@@ -189,25 +194,21 @@ export function createMonster(T) {
       });
       finger(V(palm.x - s * 0.01, palm.y - 0.02, palm.z + 0.05), V(-s * 0.25, -0.55, 1), [0.045, 0.036], 0.018, [0.1, 0.35]);   // 엄지: 두 마디, 옆으로 벌어졌다가 손바닥 쪽으로 굽는다
     }
-    am.build(pivot); arms[s === 1 ? 'bat' : 'free'] = pivot;
   }
-  // 팔 자세: bat/free = 어깨 앞뒤 각도(rotation.x), g = 방망이 각도(팔 기준, 음수면 앞으로 기운다), spread = 겨드랑이 벌림
-  const setArms = (bat, free, g = -0.95, spread = 0.12, spreadFree = spread) => {
-    arms.bat.rotation.set(bat, 0, spread); arms.free.rotation.set(free, 0, -spreadFree); grip.rotation.x = g;
-  };
-  setArms(0, 0);
 
   // 다리 (가늘고 무릎이 살짝 굽음) + 발
   for (const s of [-1, 1]) {
     const hip = V(s * 0.12, 1.0, 0), knee = V(s * 0.15, 0.55, 0.07), ank = V(s * 0.13, 0.09, 0);
-    for (const [a, b, r] of [[hip, knee, 0.05], [knee, ank, 0.042]]) along(low, (len) => { const g = new THREE.CylinderGeometry(r, r, len, 5, 1, true), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, (1 + uv.getY(i)) / 3); return g; }, limbM, a, b);   // 나뭇결은 캡슐 몸통과 같게(v 1/3~2/3). 양 끝은 몸통·무릎·복사뼈 속에 묻혀 뚜껑이 필요 없다
-    low.add(sphere(0.051, 6, 4), limbM, M(knee.x, knee.y, knee.z));
-    const mid = knee.clone().lerp(ank, 0.4); twig(low, mid, mid.clone().add(V(s * 0.07, 0.03, 0.02)), 0.016); // 정강이 잔가지
-    low.add(sphere(0.046, 6, 4), limbM, M(s * 0.132, 0.088, 0.004, 0.3, 0.5, 0, 1.08, 0.95, 1.15));   // 불거진 복사뼈
-    for (const ray of FOOT_RAYS) root(low, ray.map(([x, y, z, r]) => [s * (0.13 + x), y, z, r]));   // 뿌리처럼 갈라진 발가락이 마디에서 솟았다가 발톱으로 바닥을 찍는다
+    const thigh = on(rig.thigh[s]), shin = on(rig.shin[s]), foot = on(rig.foot[s]);
+    for (const [m, a, b, r] of [[thigh, hip, knee, 0.05], [shin, knee, ank, 0.042]]) along(m, (len) => { const g = new THREE.CylinderGeometry(r, r, len, 5, 1, true), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, (1 + uv.getY(i)) / 3); return g; }, limbM, a, b);   // 나뭇결은 캡슐 몸통과 같게(v 1/3~2/3). 양 끝은 몸통·무릎·복사뼈 속에 묻혀 뚜껑이 필요 없다
+    shin.add(sphere(0.051, 6, 4), limbM, M(knee.x, knee.y, knee.z));
+    const mid = knee.clone().lerp(ank, 0.4); twig(shin, mid, mid.clone().add(V(s * 0.07, 0.03, 0.02)), 0.016); // 정강이 잔가지
+    foot.add(sphere(0.046, 6, 4), limbM, M(s * 0.132, 0.088, 0.004, 0.3, 0.5, 0, 1.08, 0.95, 1.15));   // 불거진 복사뼈
+    for (const ray of FOOT_RAYS) root(foot, ray.map(([x, y, z, r]) => [s * (0.13 + x), y, z, r]));   // 뿌리처럼 갈라진 발가락이 마디에서 솟았다가 발톱으로 바닥을 찍는다
   }
 
-  up.build(head); low.build(group);
+  face.build(head);
+  { const limbs = new THREE.SkinnedMesh(mergeGeometries(wood), limbM); group.add(limbs); group.updateMatrixWorld(true); limbs.bind(new THREE.Skeleton(rig.bones)); limbs.frustumCulled = false; }   // 자세마다 차지하는 자리가 달라 화면 밖 판정을 끈다(괴물은 보일 때만 켠다)
   // 눈 주변 붉은 광채(가짜 빛 번짐)
   const glowTex = radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
   for (const s of [-1, 1]) {
@@ -215,14 +216,16 @@ export function createMonster(T) {
     sp.position.set(s * 0.105, 1.855 - HIP, 0.26); sp.scale.set(0.34, 0.26, 1); head.add(sp);
   }
   // 바닥 그림자(가짜): 실시간 그림자 대신 반투명 원판
-  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: radial('rgba(0,0,0,0.75)', 'rgba(0,0,0,0)'), transparent: true, depthWrite: false }));
+  const shadowM = new THREE.MeshBasicMaterial({ map: radial('rgba(0,0,0,0.75)', 'rgba(0,0,0,0)'), transparent: true, depthWrite: false }), shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), shadowM);
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.012; group.add(shadow);
   // CCTV(적외선 카메라) 시점: 어두운 몸통에도 윤곽이 보이도록 몸을 살짝 밝힌다. 굴곡은 보조광(setKey)이 드러낸다
   const glows = head.children.filter((c) => c.isSprite);
   const setIR = (on) => {
     bodyM.emissive.setHex(on ? 0x382a20 : 0x1e0803); limbM.emissive.setHex(on ? 0x3a2c20 : 0x160502); lipM.emissive.setHex(on ? 0x140d0a : 0x0d0201);
-    for (const g of glows) { g.scale.set(on ? 0.4 : 0.34, on ? 0.3 : 0.26, 1); g.material.opacity = on ? 0.4 : 0.75; }
+    for (const g of glows) g.scale.set(on ? 0.4 : 0.34, on ? 0.3 : 0.26, 1); setGlow(on ? 0.4 : 0.75);
   };
-  const setGlow = (k) => { for (const g of glows) g.material.opacity = k; };   // 코앞에서는 눈 광채가 얼굴을 덮지 않게 줄인다
-  return { group, head, setIR, setArms, setKey, setGlow };
+  let glowK = 0.75, shade = 1; const dim = () => { for (const g of glows) g.material.opacity = glowK * shade; };
+  const setGlow = (k) => { glowK = k; dim(); };   // 코앞에서는 눈 광채가 얼굴을 덮지 않게 줄인다
+  const setShade = (k) => { shade = key.uShade.value = shadowM.opacity = k; glowM.color.setScalar(k); dim(); };
+  return { group, rig, setIR, setKey, setGlow, setShade };
 }
