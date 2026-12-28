@@ -653,7 +653,7 @@ let knockTip = false;
 function firstKnockTip() {
   try { if (localStorage.getItem(TIP_KEY) === '2') return; localStorage.setItem(TIP_KEY, '2'); } catch { return; }
   knockTip = true;
-  log('info', '[처음 듣는 노크] 밝아진 아이콘을 봐라. 사무실 화면(SPACE)에서 문을 클릭하면 문구멍, C는 CCTV. 문고리 소리와 문틈의 얼굴은 두드리는 그 문에서 나온다.');
+  log('info', '[처음 듣는 노크] 밝아진 아이콘을 봐라. 사무실 화면(SPACE)에서 문을 클릭하면 문구멍, C는 CCTV. 문고리 소리가 나면 두드리던 그 문이 살짝 벌어진다.');
   if (S.mode !== 'trade') toast('처음 듣는 노크: 밝아진 문을 클릭하면 문구멍, 작은 모니터는 CCTV');
 }
 // 사무실 화면: 밝힌 아이콘을 양쪽 문과 작은 TV 위에 맞춘다
@@ -754,7 +754,7 @@ function frame(now) {
     office.setStage(dpos, dpos * 30); const blind = S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil; // CCTV 신호 끊김: 괴물이 화면에 안 잡힌다
     if (peepSide) { office.setPeep(peepSide, blind); if (office.doorAngle(peepSide) > 0.3) setPeep(null); } // 문구멍도 복도 불이 꺼지면(신호 끊김) 괴물이 안 보인다. 문이 열리면 빠진다
     office.setFake(fakeActive(S) && !S.mon.pos ? S.mon.fakeSide : null); // 가짜 노크: 사무실 화면도 붉은 빛·노크는 같고, 문이 열리지 않는다. 문구멍·CCTV로는 빈 복도
-    const mn = S.mon; office.setMonster(blind ? null : mn.side, blind ? 0 : mn.pos, mn.lockerBurst ? 'locker' : mn.burstAt ? 'burst' : mn.hunting ? 'hunt' : mn.inside ? 'inside' : mn.rattled ? 'rattle' : 'wait'); office.update(dt, now / 1000); office.render(now);
+    const mn = S.mon; office.setMonster(blind ? null : mn.side, blind ? 0 : mn.pos, mn.lockerBurst ? 'locker' : mn.burstAt ? 'burst' : mn.hunting ? 'hunt' : mn.inside ? 'inside' : mn.rattled && S.elapsedTime >= handleAt(S) ? 'rattle' : 'wait'); /* 문틈·숙인 자세는 문고리 소리와 함께: 정적 중에는 화면으로도 진짜인지 알 수 없다 */ office.update(dt, now / 1000); office.render(now);
     if (now - lastUi > 250) { lastUi = now; renderHud(); }
   } else if (m === 'jumpscare') {
     const hits = office.jumpHits, last = hits[hits.length - 1];   // 방망이가 내려치는 순간들 (office.js JUMP_HITS)

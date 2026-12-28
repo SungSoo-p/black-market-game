@@ -502,7 +502,7 @@ export function createOffice(canvas) {
       if (!show || monPhase !== 'inside') insideT0 = 0;
     } else if (monPos > 0) { // 복도: 사무실에서는 벽·문에 가려지고, 문이 열리면 틈으로 보인다. CCTV로는 먼저 보인다.
       show = true; monsterPos.set(sx, 0, MON_Z[monPos]);
-      if (monPos >= 3 && monPhase === 'rattle') { if (peep) { monsterPos.y -= 0.45; head.rotation.x = 0.12; } else { monsterPos.z += 0.35; head.rotation.x = 0.45; } } // 숨을 신호: 문구멍에서는 손잡이를 잡으려 몸을 숙여 얼굴이 렌즈 아래로 내려가고 눈만 치켜뜬다. 사무실 화면에서는 문 쪽으로 붙어 벌어진 문 틈으로 얼굴이 보인다
+      if (monPos >= 3 && monPhase === 'rattle') { if (peep) { monsterPos.y -= 0.45; head.rotation.x = 0.12; } } // 숨을 신호: 문구멍에서는 손잡이를 잡으려 몸을 숙여 얼굴이 렌즈 아래로 내려가고 눈만 치켜뜬다. 사무실 화면의 문틈으로는 괴물이 안 보인다(render의 behindDoor)
       if (monPos >= 3 && monPhase === 'burst') { // 철문을 박차고 사무실 안으로 달려든다
         if (!burstT0) burstT0 = t;
         const k = Math.min(1, (t - burstT0) / 0.75), e = k * k;
@@ -802,10 +802,11 @@ export function createOffice(canvas) {
       camScreen.material.uniforms.time.value = t;
       const hallView = !!(cctv || peep), doorsOpen = doors.L.angle > 0.01 || doors.R.angle > 0.01;
       const monInHall = monster.visible && !jumping && monster.position.z < -3.95;   // 복도(문 밖)에 있는 괴물
-      setDetail(hallView, !hallView && (monster.visible || !doorsOpen));   // (room 빼기, hall 빼기)   // 복도를 볼 땐 사무실 소품을, 괴물이 사무실에 보이거나 문이 닫혀 있으면 복도 디테일을 뺀다
+      const behindDoor = !hallView && monInHall && (monPhase === 'wait' || monPhase === 'rattle');   // 사무실 화면: 들어오기 전에는 벌어진 문틈으로도 괴물이 안 보인다(작은 TV·CCTV·문구멍에는 보인다)
+      setDetail(hallView, !hallView && (monster.visible && !behindDoor || !doorsOpen));   // (room 빼기, hall 빼기)   // 복도를 볼 땐 사무실 소품을, 괴물이 사무실에 보이거나 문이 닫혀 있으면 복도 디테일을 뺀다
       const shut = (k) => doors[k].angle <= 0.01;   // 닫힌 쪽 복도의 빛 번짐은 문에 가려 안 보인다
       const hidden = hallView ? [...roomOnly, ...hallFx[cctv === 'L' || peep === 'L' ? 'R' : 'L']] : !doorsOpen ? (monInHall ? [...hallOnly, monster] : hallOnly)
-        : [...(shut('L') ? hallFx.L : []), ...(shut('R') ? hallFx.R : [])];
+        : [...(shut('L') ? hallFx.L : []), ...(shut('R') ? hallFx.R : []), ...(behindDoor ? [monster] : [])];
       hideWhile(hidden, () => { renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); });
       renderer.render(titleView ? postScene : gradeScene, postCam);
     },
