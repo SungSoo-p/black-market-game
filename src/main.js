@@ -28,6 +28,7 @@ let lastUi = 0, lastTick = -1, forceChart = true, lastFrame = performance.now(),
 let timers = { drum: 2, knock: 3, step: 2 };
 let cctvSide = 'L', cctvFrom = 'office', peepSide = null; // peepSide: 문구멍으로 보고 있는 문('L'|'R'|null, 사무실 화면 안의 상태)
 const playing = () => S.mode !== 'title' && !S.ending;
+const canTrade = () => playing() && !S.paused && !S.hiding;   // 일시정지 창이 떠 있어도 포커스는 수량 칸에 남아 Enter가 들어온다
 // 괴물이 문 앞까지 걸어오는 모습을 보고 있는 동안(doorWait)에는 아직 문 앞이 아니다: 노크·붉은 빛·음악은 멈춰 설 때 함께 시작된다. 규칙의 시각(events.js)은 그대로고, 안 보고 있으면 기다리지 않는다
 let doorWait = null, lockWait = null, hidWalk = false;   // lockWait: 잠긴 문까지 걸어오는 중 { side, at }. 손잡이에 닿을 때 덜컥인다 · hidWalk: 노크가 나기 전, 걸어오는 것을 보고 숨었다(사망 안내 문구용. 판정은 노크 중에 숨은 것과 같다)
 const monNear = () => (doorWait ? Math.min(2, S.mon.pos) : S.mon.pos), watching = (side) => (S.mode === 'office' || S.mode === 'cctv') && office.sees(side);
@@ -92,7 +93,7 @@ function setMode(m) {
   const prev = S.mode;
   if (peepSide) { peepSide = null; office.setPeep(null); }
   if ((prev === 'trade' && m === 'office') || (prev === 'office' && m === 'trade')) { crtBurst(150, zoomScreen(m === 'trade')); sfx.staticBurst(); } else stopZoom();
-  if (m !== 'trade') oddClear();
+  if (m !== 'trade') { oddClear(); closeMenu(); }
   S.mode = m; document.body.dataset.mode = m;
   if (m !== 'office') hoverTip(null);
   if (m === 'cctv' && prev !== 'cctv') { crtBurst(150); sfx.staticBurst(); }
@@ -131,7 +132,7 @@ function setCamLabel() {
   $('cc-name').textContent = cctvSide === 'L' ? 'CAM 1 · 왼쪽 복도' : 'CAM 2 · 오른쪽 복도';
   document.querySelectorAll('#cctv [data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === cctvSide));
 }
-function setCam(side) { if (S.mode !== 'cctv' || side === cctvSide) return; cctvSide = side; office.setCctv(side); setCamLabel(); crtBurst(120); sfx.staticBurst(); }
+function setCam(side) { if (S.mode !== 'cctv' || S.paused || side === cctvSide) return; cctvSide = side; office.setCctv(side); setCamLabel(); crtBurst(120); sfx.staticBurst(); }
 function toggleCctv() {
   if (!playing() || S.paused || S.hiding) return;
   if (S.mode === 'cctv') setMode(cctvFrom);
@@ -273,7 +274,7 @@ function renderPositions() {
   $('pos-total').innerHTML = rows.length ? `<span class="${tot >= 0 ? 'up' : 'dn'}">${tot >= 0 ? '+' : ''}${fe(tot)}</span>` : '';
 }
 function closePos(sym) {
-  if (!playing() || S.hiding) return;
+  if (!canTrade()) return;
   const h = S.market.holdings[sym], a = h.qty > 0 ? 'sell' : 'cover', q = h.qty || h.sq; if (!q) return;
   const r = SIDES[a](S.market, sym, q, 1);
   sfx.blip(r.ok ? 'sell' : 'err');
@@ -429,7 +430,7 @@ function drawMini(g, W, H) {
 
 // ── 행동
 function trade(kind) {
-  if (!playing() || S.hiding) return;
+  if (!canTrade()) return;
   if (otype === 'limit') { placeOrder(kind, $('lprice').value); return; }
   const r = SIDES[kind](S.market, sel, $('qty').value, lev());
   sfx.blip(r.ok ? (kind === 'buy' || kind === 'short' ? 'buy' : 'sell') : 'err');
@@ -443,7 +444,7 @@ function trade(kind) {
 }
 // 지정가 주문 (하단 지정가 입력 또는 차트 클릭 메뉴에서)
 function placeOrder(kind, price) {
-  if (!playing() || S.hiding) return;
+  if (!canTrade()) return;
   const r = placeLimit(S.market, sel, kind, $('qty').value, price, lev());
   sfx.blip(r.ok ? (r.immediate ? 'fill' : 'order') : 'err');
   if (!r.ok) toast(r.msg);
@@ -501,7 +502,7 @@ function toggleLook() {
 function pause(v) {
   if (!playing()) return;
   S.paused = v; $('pause').classList.toggle('hidden', !v); sfx.suspendAudio(v);
-  if (v) hoverTip(null); // 사무실 이름표가 일시정지 창 위에 남지 않게
+  if (v) { hoverTip(null); if (document.activeElement) document.activeElement.blur(); } // 사무실 이름표가 일시정지 창 위에 남지 않게, 멈춘 동안 친 숫자가 뒤의 수량 칸에 들어가지 않게
   // 은신 중에는 저장하지 않으므로(saveGame) 버튼 문구로 알린다: 이전 저장이 있으면 그대로 남는다
   $('btn-menu').textContent = S.hiding ? '메인 메뉴로 (은신 중 · 저장 안 됨)' : '메인 메뉴로 (진행 상황 저장)';
   if (!v) lastFrame = performance.now();
@@ -869,7 +870,13 @@ function frame(now) {
 }
 
 // ── 입력
-$('stocks').addEventListener('click', (e) => { const el = e.target.closest('.stock'); if (!el) return; sel = el.dataset.sym; buildList(); forceChart = true; renderTrade(true); });
+// 종목을 바꾸면 차트에 띄운 주문 메뉴를 닫고 지정가 칸도 그 종목의 가격으로: 앞 종목의 가격으로 주문이 나가지 않게
+function selectStock(sym) {
+  if (sym !== sel) { sel = sym; closeMenu(); if (otype === 'limit') $('lprice').value = S.market.prices[sel]; }
+  buildList(); forceChart = true; renderTrade(true);
+}
+$('trade').addEventListener('pointerdown', (e) => { if (!e.target.closest('#cmenu')) closeMenu(); });   // 메뉴에 적힌 수량·배율이 지금 값과 달라지지 않게
+$('stocks').addEventListener('click', (e) => { const el = e.target.closest('.stock'); if (el) selectStock(el.dataset.sym); });
 // % 버튼: 진입이면 살 수 있는 최대 수량, 청산이면 보유 수량 기준
 document.querySelectorAll('.pct').forEach((b) => b.addEventListener('click', () => {
   const p = Number(b.dataset.p), hh = S.market.holdings[sel], a = action();
@@ -892,7 +899,7 @@ for (const id of ['qty', 'lprice']) { $(id).addEventListener('input', renderTick
 document.querySelectorAll('.ftabs button').forEach((b) => { b.onclick = () => setFeed(b.dataset.f); });
 $('positions').addEventListener('pointerdown', (e) => {   // 1초마다 다시 그려지므로 click 대신 누르는 순간 처리
   const c = e.target.closest('[data-close]'); if (c) { closePos(c.dataset.close); return; }
-  const r = e.target.closest('[data-pos]'); if (r) { sel = r.dataset.pos; buildList(); forceChart = true; renderTrade(true); }
+  const r = e.target.closest('[data-pos]'); if (r) selectStock(r.dataset.pos);
 });
 $('ot-mkt').onclick = () => setOtype('market');
 $('ot-lmt').onclick = () => setOtype('limit');
@@ -902,7 +909,7 @@ const chartEl = $('chart');
 chartEl.addEventListener('mousemove', (e) => { hoverY = e.offsetY; if (S && S.mode === 'trade') redrawChart(); });
 chartEl.addEventListener('mouseleave', () => { hoverY = null; if (S && S.mode === 'trade') redrawChart(); });
 chartEl.addEventListener('click', (e) => {
-  const mp = chartEl._map; if (!mp || !playing() || S.hiding || !S.market.listed[sel]) return;
+  const mp = chartEl._map; if (!mp || !canTrade() || !S.market.listed[sel]) return;
   if (e.offsetY < mp.top || e.offsetY > mp.top + mp.plotH || e.offsetX > mp.plotW) { closeMenu(); return; }
   const price = mp.toPrice(e.offsetY), h = S.market.holdings[sel], q = $('qty').value, below = price < S.market.prices[sel];
   const btn = (side, label, ok) => `<button data-side="${side}" class="cm-${side}" ${ok ? '' : 'disabled'}>${label}</button>`;
@@ -916,7 +923,7 @@ chartEl.addEventListener('click', (e) => {
   menu.style.left = Math.min(cr.left - box.left + e.offsetX + 8, box.width - 210) + 'px'; menu.style.top = Math.min(cr.top - box.top + e.offsetY + 8, box.height - 230) + 'px';
 });
 $('cmenu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const side = b.dataset.side, price = Number($('cmenu').dataset.price); closeMenu(); if (side) placeOrder(side, price); });
-$('btn-panic').onclick = () => { if (!playing() || S.hiding) return; toast(`비상 전량 청산(롱 매도·숏 환매): ${fe(sellAll(S.market))}원 회수`); renderTrade(true); };
+$('btn-panic').onclick = () => { if (!canTrade()) return; const any = Object.values(S.market.holdings).some((h) => h.qty || h.sq); sfx.blip(any ? 'sell' : 'err'); toast(any ? `비상 전량 청산(롱 매도·숏 환매): ${fe(sellAll(S.market))}원 회수` : '정리할 포지션이 없습니다.'); renderTrade(true); };
 $('btn-look').onclick = toggleLook;
 $('btn-cctv').onclick = toggleCctv; $('cc-close').onclick = toggleCctv; $('cc-lock').onclick = tryLock;
 document.querySelectorAll('#cctv [data-cam]').forEach((b) => { b.onclick = () => setCam(b.dataset.cam); });
@@ -1095,6 +1102,7 @@ soundLabels();
 $('btn-set-back').onclick = () => menuAct('settings');
 
 addEventListener('keydown', (e) => {
+  if (e.repeat && ['Enter', 'NumpadEnter', 'Space'].includes(e.code)) { e.preventDefault(); return; }   // 누르고 있는 동안 계약서·단계 선택·비밀 문서가 저절로 넘어가지 않게
   if (document.body.classList.contains('off')) { if (e.code === 'Enter' || e.code === 'NumpadEnter') $('poweroff').onclick(); return; } // 꺼진 TV는 클릭·Enter로만 켠다
   if (secretOpen()) { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); closeSecret(); } return; }
   if (inTitle()) {
@@ -1120,14 +1128,18 @@ addEventListener('keydown', (e) => {
     else if (k === 'KeyB') toggleMusic();
     return;
   }
+  if (e.repeat) return;   // 누르고 있으면 화면이 1초에 수십 번 뒤집힌다
+  if ((e.ctrlKey || e.metaKey || e.altKey) && e.code !== 'KeyE') return;   // Ctrl+C·Ctrl+F 등은 브라우저의 것. E는 숙이려고 Ctrl을 미리 누른 채로도 숨는다
+  // 입력칸은 모두 숫자 칸이라 글자 키는 늘 단축키다: 수량을 치고 Enter로 주문한 뒤에도(포커스가 칸에 남는다) E·SPACE·C가 바로 듣는다
   const typing = e.target && e.target.tagName === 'INPUT';
+  if (['Space', 'KeyE', 'KeyC', 'KeyF', 'KeyM', 'KeyB'].includes(e.code)) { e.preventDefault(); if (typing && !S.paused) e.target.blur(); }
   if (e.code === 'Escape') { if (!$('cmenu').classList.contains('hidden')) { closeMenu(); return; } if (peepSide && !S.paused) { setPeep(null); e.preventDefault(); return; } pause(!S.paused); e.preventDefault(); }
-  else if (e.code === 'KeyM' && !typing) toggleMute();
-  else if (e.code === 'KeyB' && !typing) toggleMusic();
-  else if (e.code === 'Space' && !typing) { e.preventDefault(); toggleLook(); }
-  else if (e.code === 'KeyE' && !typing) tryHide();
-  else if (e.code === 'KeyC' && !typing) toggleCctv();
-  else if (e.code === 'KeyF' && !typing) tryLock();
+  else if (e.code === 'KeyM') toggleMute();
+  else if (e.code === 'KeyB') toggleMusic();
+  else if (e.code === 'Space') toggleLook();
+  else if (e.code === 'KeyE') tryHide();
+  else if (e.code === 'KeyC') toggleCctv();
+  else if (e.code === 'KeyF') tryLock();
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit1' || e.code === 'ArrowLeft')) setCam('L');
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit2' || e.code === 'ArrowRight')) setCam('R');
 });
