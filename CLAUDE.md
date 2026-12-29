@@ -16,7 +16,7 @@
 - 타이머(setInterval 등)를 중복 생성하지 않는다. 게임 루프는 하나만 둔다. 배경음악도 루프가 부르는 `audioTick()`으로 예약한다.
 - 로직을 바꾼 뒤에는 `node src/sim.test.mjs`를 통과시킨다. 밸런스를 건드렸다면 `node src/balance.mjs [판수]`로 엔딩 비율을 확인한다.
 - 배포 파일(`docs/index.html`, `docs/sounds.html`)은 직접 고치지 않는다. `npm run build` 후 `dist/index.html`·`dist/sounds.html`을 `docs/`로 복사해 갱신한다.
-- 수정이 끝나면 매번 빌드하고 GitHub에 올려 https://sungsoo-p.github.io/black-market-game/ 에서 확인할 수 있게 한다(사용자 상시 요청). 순서: 테스트 통과 → `npm run build` → `docs/` 복사 → 클론한 작업 폴더에서 커밋·푸시 → Pages 배포 성공과 사이트 반영 확인. 8장 참고.
+- 배포는 사용자가 "올려줘"라고 할 때만 한다. 수정은 작업 브랜치에서 테스트하고 커밋까지만 한 뒤, 바뀐 점과 아직 올리지 않았다는 것을 알리고 기다린다. `main`에 푸시하면 두 사이트가 저절로 새로 배포되므로 푸시도 그때 한다(문서만 고쳤을 때도 같다). 순서는 8장.
 
 ## 2. 기술 스택
 
@@ -243,16 +243,17 @@ node src/sim.test.mjs      # 로직 테스트
 node src/balance.mjs 300   # 밸런스 시뮬레이션 (인자: 판수 [은신 반응확률] [스테이지])
 ```
 
-- 원격 저장소: https://github.com/SungSoo-p/black-market-game (main 브랜치). 작업 폴더는 이 저장소를 `git clone`한 폴더이고, 그 안에서 바로 수정·커밋·푸시한다.
+- 원격 저장소: https://github.com/SungSoo-p/black-market-game (main 브랜치). 작업 폴더는 이 저장소를 `git clone`한 폴더이고, 그 안에서 작업 브랜치를 만들어 수정·커밋한다. 푸시는 배포할 때만 한다(1장).
   ```bash
   git clone https://github.com/SungSoo-p/black-market-game.git
   cd black-market-game && npm install
   ```
-- 배포: GitHub Pages가 `main` 브랜치의 `/docs` 폴더를 서비스한다 (https://sungsoo-p.github.io/black-market-game/).
-  1. `node src/sim.test.mjs` 통과 (밸런스를 바꿨다면 `balance.mjs`도)
-  2. `npm run build` 후 `dist/index.html`·`dist/sounds.html`을 `docs/`로 복사 (`dist/`, `node_modules/`는 `.gitignore`로 제외)
-  3. 작업 전 `git pull`로 최신화, 바뀐 소스와 `docs/index.html`을 함께 커밋 → `git push origin main`
-  4. Actions의 "pages build and deployment" 성공 확인(`gh run list`) → 사이트 HTML이 로컬 `docs/index.html`과 같은지 확인
+- 배포(사용자가 "올려줘"라고 한 뒤에만, 1장): `main`에 푸시하면 두 곳이 저절로 새로 배포된다. GitHub Pages는 `main` 브랜치의 `/docs` 폴더를 서비스하고(https://sungsoo-p.github.io/black-market-game/), Netlify는 `main`을 직접 빌드해 `dist/`를 서비스한다(https://blackmarket-game.netlify.app/).
+  1. `main`을 `git pull`로 최신화하고 작업 브랜치를 합친다(`git merge --ff-only`)
+  2. `node src/sim.test.mjs` 통과 (밸런스를 바꿨다면 `balance.mjs`도)
+  3. `npm run build` 후 `dist/index.html`·`dist/sounds.html`을 `docs/`로 복사 (`dist/`, `node_modules/`는 `.gitignore`로 제외)
+  4. `docs/`의 두 파일을 "배포: 무엇을 바꿨는지"로 따로 커밋 → `git push origin main`
+  5. Actions의 "pages build and deployment" 성공 확인(`gh run list`) → 두 사이트의 HTML이 로컬 `docs/index.html`과 같은지 확인. Netlify는 자기 스크립트 한 줄을(`sounds.html`에는 안내 주석도) 끼워 넣으므로 그 부분은 빼고 비교한다
 - 강제 푸시(`--force`)는 하지 않는다. 커밋 메시지는 무엇을 왜 바꿨는지 적는다.
 - Windows에서 `core.autocrlf=true`면 작업 폴더는 CRLF, 저장소는 LF로 저장된다. 그래서 로컬 빌드와 사이트 HTML을 바이트 비교하면 줄바꿈만 다를 수 있으니, 다르면 CR을 지우고(`diff --strip-trailing-cr`) 다시 비교한다.
 - README.md는 2026-12-16에 현재 코드 기준으로 갱신했다(스테이지·사냥·강탈·보상, 클론 기준 개발·배포 순서 포함). 2026-12-17부터 README에도 플레이어용 '변경 기록'을 둔다(최신이 위). 게임 동작을 바꾸면 README와 이 파일 12장을 함께 고친다.
@@ -310,6 +311,7 @@ node src/balance.mjs 300   # 밸런스 시뮬레이션 (인자: 판수 [은신 �
 
 ### 2026-12-29
 
+- **배포는 "올려줘"라고 할 때만** (사용자 요청: "CLAUDE.md 문서도 지금 방식에 맞게 고쳐줘". 문서만 바꿈): 1장에 "수정이 끝나면 매번 빌드하고 GitHub에 올린다"(2026-12-16, `c945ee1`)고 적혀 있었지만, 2026-12-28부터는 사용자가 "올려줘"라고 할 때만 올려 왔다. 1장과 8장을 실제로 하는 순서에 맞추고, `main`에 푸시하면 Netlify도 함께 배포된다는 것을 적었다.
 - **시작 화면에서 괴물이 문을 열고 내다본다** (사용자 요청: "처음 게임 시작화면에서 괴물이 문을 열고 빼꼼해서 쳐다보다가 다시 가고 문이 닫히는 연출이 있으면 좋겠어". 커밋 `2ea573a`. 난이도 수치와 `events.js`는 그대로):
   - 오른쪽 문으로 정한 이유: 왼쪽 문은 로고와 메뉴 뒤의 어두운 쪽이라 거의 안 보인다. 문이 복도 쪽으로 열려 80도를 넘어야 틈이 보이므로 거의 끝까지(1.5rad) 연다. 얼굴이 작게 보여 카메라가 문 쪽으로 천천히 다가간다.
   - 순서(초, 문고리가 도는 때가 0): 음악이 멎음 -1 → 문고리 0 → 삐걱 열림 0.9~3.4 → 한쪽 눈 3.8 → 두 눈으로 빤히 5.2~7.1 → 물러남 7.5 → 삐걱 닫힘 8.3 → 쿵 9.8 → 카메라 제자리 12.4. 소리는 게임의 문고리·우두둑·쿵을 그대로 쓰고 쿵만 0.6배(`FX.VISIT_THUD`).
