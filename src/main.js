@@ -138,7 +138,8 @@ function toggleCctv() {
   if (S.mode === 'cctv') setMode(cctvFrom);
   else if (S.mode === 'trade' || S.mode === 'office') { cctvFrom = S.mode; setMode('cctv'); }
 }
-const resize3d = () => office && office.setSize(innerWidth, innerHeight, quality.scale);
+let redrawTill = 0;   // 크기나 화질을 바꾸면 3D 그림이 지워진다: 일시정지 중에도 이때까지는 다시 그린다
+const resize3d = () => { if (!office) return; office.setSize(innerWidth, innerHeight, quality.scale); redrawTill = performance.now() + 200; };
 
 // ── 2D 거래 화면
 // 선택 종목에 맞춰 레버리지 선택지를 다시 만든다 (종목별 최대 배율)
@@ -848,7 +849,7 @@ function frame(now) {
     office.setStage(1, 12); office.setMonster(null); office.update(dt, now / 1000); office.render(now);
   } else if (m === 'trade') { if (doorWait) doorArrive(); if (!S.paused) odd(dt); if (now - lastUi > 250 || forceChart || S.market.tickN !== lastTick) { lastUi = now; renderTrade(false); } }
   else if (m === 'office' || m === 'hide' || m === 'cctv') {
-    if (S.paused) return;
+    if (S.paused) { if (now < redrawTill) office.render(now); return; }
     office.setClock(S.elapsedTime); // 게임 시각 (실제 1초 = 게임 1분): 00:00에 12시, 06:00에 6시
     const dpos = fakeActive(S) && !S.mon.pos ? 3 : monNear(); // 가짜 노크도 형광등 깜빡임은 진짜 문 앞과 같다
     office.setStage(dpos, dpos * 30); const blind = S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil; // CCTV 신호 끊김: 괴물이 화면에 안 잡힌다
@@ -1149,7 +1150,7 @@ addEventListener('keydown', (e) => {
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit2' || e.code === 'ArrowRight')) setCam('R');
 });
 function bendMaps() { if (isPhone()) return; updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map'); drawBezel($('bezel')); }
-addEventListener('resize', () => { bendMaps(); if (S.mode === 'office' || S.mode === 'hide' || S.mode === 'cctv' || S.mode === 'title') resize3d(); forceChart = true; });
+addEventListener('resize', () => { bendMaps(); if (S.mode !== 'trade' && S.mode !== 'end') resize3d(); forceChart = true; });
 
 initCrt();
 office = createOffice($('gl'));
