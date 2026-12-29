@@ -5,6 +5,7 @@ import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, b
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
+import { VISIT } from './motion.js';
 import * as sfx from './audio.js';
 import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap, drawBezel } from './crt.js';
 import { initMobile, isPhone, isTouch, tt } from './mobile.js';
@@ -557,6 +558,7 @@ addEventListener('beforeunload', saveGame);
 
 function start(loaded, stage = 1, perks = {}) {
   if (S.mode === 'end') sfx.cutFx();   // 지난 밤의 종소리·비명 꼬리를 새 밤까지 끌고 오지 않게
+  stopVisit();
   sfx.initAudio(); sfx.startSound(); office.setFpsCap(quality.fps);
   if (!loaded) clearSave();
   if (loaded) { loaded.stage = loaded.stage || 1; loaded.hunt = !!loaded.hunt; loaded.perks = loaded.perks || {}; loaded.stolen = loaded.stolen || 0; }
@@ -823,12 +825,36 @@ function odd(dt) {
   oddLast = pick(ks); ODD[oddLast]();
 }
 
+// ── 타이틀의 방문(motion.js VISIT): 시작 화면을 보고 있으면 오른쪽 문이 열리고, 괴물이 고개만 내밀어 쳐다보다가 간다. 그림과 소리뿐이고 게임에는 영향이 없다
+let visitT = null, visitIn = FX.VISIT_FIRST;   // visitT: 지금 몇 초째인지(방문 중이 아니면 null) · visitIn: 다음 방문까지 남은 초
+const VISIT_CUES = [[0, () => sfx.handleOpen('R')], [4.4, () => sfx.lean('R')], [VISIT.CLOSE, () => sfx.hasSample('handle') && sfx.handleOpen('R', 2)], [VISIT.SHUT, () => sfx.doorLeave('R', FX.VISIT_THUD)]];   // 문고리와 삐걱임 → 나무 몸이 우두둑 기운다 → 같은 녹음의 긴 삐걱임(2초부터)으로 닫힌다 → 쿵
+// 문이 놓일 자리. 가운데에 뜬 창(계약서, 단계 선택)이 있으면 그 오른쪽 빈 곳으로 비키고, 문이 들어갈 만큼 비어 있지 않으면 null
+function visitSpot() {
+  const box = storyOpen() ? $('t-story') : stageOpen() ? $('t-stage') : null, r = box ? box.getBoundingClientRect().right : 0;
+  return innerWidth - r < innerHeight * 0.3 ? null : Math.max(VISIT.AT, r / innerWidth);
+}
+const visitHush = () => visitT !== null && visitT < VISIT.SHUT + 1;   // 문이 열리기 전부터 닫힐 때까지: 음악이 멎고 문 위에 겹치는 공지가 흐려진다
+function titleVisit(dt) {
+  $('title').classList.toggle('visit', visitHush());
+  if (visitT === null) {
+    if (document.body.classList.contains('off') || (visitIn -= dt) > 0) return;
+    if (visitSpot() === null) { visitIn = 1; return; }   // 가려서 안 보인다: 창이 닫히면 온다
+    visitT = -VISIT.LEAD; office.setFpsCap(quality.fps);
+  }
+  const was = visitT; visitT += dt;
+  for (const [at, cue] of VISIT_CUES) if (was < at && visitT >= at) cue();
+  if (visitT < VISIT.END) office.setVisit(visitT, visitSpot() ?? VISIT.AT);
+  else { visitT = null; visitIn = span(FX.VISIT_GAP); office.setVisit(null); office.setFpsCap(30); }
+}
+// 방문 중에 게임을 시작하거나 전원을 끈다: 삐걱임이 게임까지 따라오면 숨을 신호로 들린다
+function stopVisit() { if (visitT !== null) { visitT = null; sfx.cutFx(); office.setVisit(null); office.setFpsCap(30); } visitIn = FX.VISIT_FIRST; }
+
 // 배경음악: 상황에 맞는 곡 하나만 (교차 페이드는 audio.js)
 function music() {
   let n = null;
   if (S.mode === 'title') n = 'title';
   else if (playing()) n = doorNear() ? 'door' : S.elapsedTime >= CFG.GAME_SECONDS / 2 ? 'dawn' : S.mode === 'trade' ? 'trade' : 'office';
-  sfx.setHush(playing() && hushed(S));   // 노크가 멈추면 뚝: 진짜·가짜 똑같이
+  sfx.setHush(playing() ? hushed(S) : visitHush());   // 노크가 멈추면 뚝: 진짜·가짜 똑같이
   sfx.setBgm(n); sfx.audioTick();
 }
 // ── 메인 루프: 시장·시간·괴물은 항상 갱신, 렌더는 현재 모드만
@@ -849,7 +875,7 @@ function frame(now) {
   office.setNight(CFG.STAGE.FLICKER[ni], CFG.STAGE.DIM[ni]);   // 단계가 오를수록 형광등이 잦게 꺼지고 조금 어둡다
   if (m === 'title') {
     const d = new Date(); office.setClock(d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60); // 타이틀: 실제 현재 시각
-    office.setStage(1, 12); office.setMonster(null); office.update(dt, now / 1000); office.render(now);
+    titleVisit(dt); office.setStage(1, 12); office.setMonster(null); office.update(dt, now / 1000); office.render(now);
   } else if (m === 'trade') { if (doorWait) doorArrive(); if (!S.paused) odd(dt); if (now - lastUi > 250 || forceChart || S.market.tickN !== lastTick) { lastUi = now; renderTrade(false); } }
   else if (m === 'office' || m === 'hide' || m === 'cctv') {
     if (S.paused) { if (now < redrawTill) office.render(now); return; }
@@ -1055,7 +1081,7 @@ function menuAct(act) {
   else if (act === 'story') openStory(true);
   else if (act === 'continue') { const sv = hasSave() && loadSave(); if (sv && sv.market) start(sv); else { sfx.blip('err'); tmsg('저장된 기록이 없습니다.'); } }
   else if (act === 'settings') { $('t-set').classList.toggle('hidden'); $('menu').classList.toggle('hidden'); tmsg(''); }
-  else if (act === 'quit') { tmsg(''); document.body.classList.add('off'); sfx.powerOff(); setTimeout(() => { if (document.body.classList.contains('off')) sfx.suspendAudio(true); }, 1100); }
+  else if (act === 'quit') { tmsg(''); stopVisit(); document.body.classList.add('off'); sfx.powerOff(); setTimeout(() => { if (document.body.classList.contains('off')) sfx.suspendAudio(true); }, 1100); }
 }
 MENU.forEach((b, k) => { b.onmouseenter = () => menuSel(k); b.onclick = () => menuAct(b.dataset.act); });
 $('poweroff').onclick = () => {
@@ -1203,4 +1229,4 @@ MENU[1].classList.toggle('dim', !hasSave());
 let recSec = 0;
 setInterval(() => { if (inTitle()) { recSec++; $('rec-time').textContent = [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); } }, 1000);
 requestAnimationFrame(frame);
-window.__bm = { remapPointer, bendSrc, get state() { return S; }, get office() { return office; }, setMode, setPeep, start, odd: (k) => { oddClear(); ODD[k](); }, step: (n) => handle(advance(S, n)) }; // 디버그용
+window.__bm = { remapPointer, bendSrc, get state() { return S; }, get office() { return office; }, setMode, setPeep, start, odd: (k) => { oddClear(); ODD[k](); }, visit: (n) => { if (n !== undefined) visitIn = n; return visitT; }, step: (n) => handle(advance(S, n)) }; // 디버그용

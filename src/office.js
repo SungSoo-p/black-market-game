@@ -5,7 +5,7 @@ import { makeTextures, radial } from './textures.js';
 import { Merger, M, boxGeo, bevelBox, tint, worldUV, cull } from './mesh-util.js';
 import { createBaker, halton } from './bake.js';
 import { createMonster, FOOT_RAYS } from './monster.js';
-import { Motion, Hall, ACTS, HITS, LOCKER_X, DOOR_X, HOME_Z, HIP, GATE } from './motion.js';
+import { Motion, Hall, ACTS, HITS, LOCKER_X, DOOR_X, HOME_Z, HIP, GATE, VISIT } from './motion.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CFG, TRACES } from './config.js';
 
@@ -672,7 +672,9 @@ export function createOffice(canvas) {
   const NONE = { side: null, pos: 0, near: 0, phase: 'wait', at: 0, T: 0, blind: false, gaze: null };
   let mon = NONE, grp = '', seenT = 0, gazing = false;   // grp: 지난 프레임에 괴물이 나온 장면(바뀌면 이어 붙이지 않고 그 자리에서 시작한다) · seenT: 그때의 시각 · gazing: 틈을 들여다보는 중
   let yaw = 0, pitch = 0, tyaw = 0, tpitch = 0;
-  const coarse = matchMedia('(pointer:coarse)').matches, gaps = [];
+  let visit = null, visitX = 0, visitTo = 0;   // 타이틀의 방문(motion.js VISIT)이 지금 몇 초째인지(없으면 null) · visitX: 그동안 문이 놓이는 화면 자리(visitTo로 부드럽게 옮겨 간다)
+  const litSide = () => mon.side || fakeSide || (visit === null ? null : 'R');   // 붉은 빛이 비치는 문
+  const coarse = matchMedia('(pointer:coarse)').matches, still = matchMedia('(prefers-reduced-motion:reduce)'), gaps = [];
   let fpsCap = 60, lastRender = 0, lastNow = 0, beat = 0, bakeN = 8, bakeAt = 0;   // beat: 모니터가 화면을 한 번 바꾸는 시간(ms)
   const jumpLook = new THREE.Vector3();   // 덮칠 때 카메라가 보는 곳(괴물의 얼굴을 따라간다)
 
@@ -687,6 +689,7 @@ export function createOffice(canvas) {
     else if (hiding) { // 사물함 안: 사무실로 들어온 괴물이 환기구 틈 너머로 보인다
       if (mon.pos >= 3 && phase === 'inside') { key = mon.gaze ? 'gaze' : 'pass'; g = 'hide'; make = () => (mon.gaze ? ACTS.gaze(door, mon.gaze) : ACTS.pass(door)); gazing = !!mon.gaze && tt > 1.2 && tt < mon.gaze.end; }
       else if (mon.pos >= 3 && (phase === 'hunt' || phase === 'locker')) { key = phase; g = 'hide'; make = () => (phase === 'hunt' ? ACTS.hunt(door) : ACTS.locker(h)); }
+    } else if (visit !== null) { key = g = 'visit'; tt = visit; make = ACTS.visit;   // 타이틀: 문을 열고 고개만 내민다
     } else { // 복도: 사무실에서는 벽과 문에 가려지고 작은 TV에만 나온다
       const v = hallNow(), map = peep ? 'real' : 'tv';
       if (v && !mon.blind && !halls[v].over(map, T)) { key = g = `${map} ${v}`; tt = T; make = () => ACTS.hall(halls[v], map); o.bow = peep && phase === 'rattle' ? T - at : -1; for (const h of doors[v].hits) if (t >= h - 0.09 && t < h + 0.3) o.tap = t < h ? 1 - (h - t) / 0.09 : Math.max(o.tap || 0, Math.exp((h - t) * 14)); }   // bow: 숨을 신호. 문구멍에서는 손잡이를 잡으려 몸을 숙인다 · tap: 문 치는 소리(노크, 잠긴 문 덜컥)가 나는 순간마다 손이 문에 닿는다
@@ -698,6 +701,7 @@ export function createOffice(canvas) {
     // 문: 손잡이 덜컥(흔들림·살짝 열림) → 들어옴(열림) / 철문 벌컥(활짝, 빠르게)
     for (const k of ['L', 'R']) {
       const d = doors[k], mine = side === k && mon.pos === 3;
+      if (visit !== null && k === 'R') { d.angle = d.target = VISIT.door(visit); if (visit > 0.1 && visit < 0.55) d.shake = 0.12; continue; }   // 타이틀의 방문: 문도 정해진 시각대로 움직인다
       d.target = !mine ? 0 : phase === 'burst' ? 1.95 : phase === 'inside' || phase === 'hunt' || phase === 'locker' ? 1.3 : phase === 'rattle' ? 0.14 + 0.05 * THREE.MathUtils.smoothstep(T - at, 0.85, 1.5) + 0.05 * THREE.MathUtils.smoothstep(T - at, 2, 3.4) : 0; // 손잡이가 돌면 문이 바로 한 뼘 벌어져 붉은 복도 빛이 샌다(숨을 신호). 그 뒤로는 녹음에서 삐걱일 때마다(0.9초, 2~3.4초) 조금씩 더 밀린다. 0.3을 넘으면 문구멍에서 빠지므로 그 아래로 둔다(main.js)
       d.fast = mine && phase === 'burst';
       if (mine && phase === 'rattle') d.shake = Math.max(d.shake, 0.12);
@@ -730,6 +734,8 @@ export function createOffice(canvas) {
     if (titleView) { // 타이틀: 가운데 모니터 중심, 좌우 문이 함께 보이는 고정 구도
       camera.position.set(-0.4 + Math.sin(t * 0.25) * 0.08 + yaw * 0.2, 1.45, 2.4);
       camera.lookAt(-0.7 + yaw * 0.6, 1.22 + pitch * 0.3, -3.65);
+      const k = visit === null || still.matches ? 0 : VISIT.look(visit), z = 1 + (VISIT.ZOOM - 1) * k; visitX += (visitTo - visitX) * Math.min(1, dt * 3);   // 방문: 문 쪽으로 천천히 다가간다
+      if (z !== camera.zoom) { camera.zoom = z; camera.updateProjectionMatrix(); } if (k) camera.rotateY(-k * visitTurn());
       return;
     }
     camera.position.copy(hiding ? CAM_LOCKER : CAM_HOME);
@@ -739,6 +745,9 @@ export function createOffice(canvas) {
     if (hiding) { d.set(-Math.sin(yaw) * 0.12, pitch * 0.18 + Math.sin(t * 1.7) * 0.01 - 0.07 * crouchK, 1).normalize(); camera.position.y += Math.sin(t * 1.7) * 0.002; } // 사물함 안에서는 방 쪽(+z)으로 돌아서 있어 화면 오른쪽이 -x다: 좌우 부호를 뒤집어야 마우스를 둔 쪽을 본다. 고개만 돌고 눈 자리는 그대로라 틈으로 보이는 것은 달라지지 않는다. 숨죽인 숨: 아주 미세하게 들썩인다
     camera.lookAt(camera.position.clone().add(d));
   }
+
+  // 타이틀의 방문 동안 그 문 쪽으로 돌릴 각도(rad): 화면 비율과 상관없이 문이 visitX 자리에 오게 한다. 휴대폰 세로 화면은 평소 그 문이 화면 밖에 있다
+  const visitTurn = () => Math.atan2(DOOR_X.R - VISIT.EYE[0], VISIT.EYE[1] + 4) + 0.05 - Math.atan(visitX * Math.tan(camera.fov * Math.PI / 360) * camera.aspect / VISIT.ZOOM);
 
   let nightFlick = 1, nightDim = 0;
   function setLights(risk) {
@@ -760,11 +769,12 @@ export function createOffice(canvas) {
     }
     else { // 문 앞에 괴물이 서면 그쪽 문 주변이 붉게 깜빡인다
       corridorLamp.color.setHex(0xff3020);
-      corridorLamp.position.set(DOOR_X[mon.side || fakeSide] || 0, 2.0, -3.0);
+      corridorLamp.position.set(DOOR_X[litSide()] || 0, 2.0, -3.0);
       if (hiding && crouchK > 0.3) { // 숙이면 발치가 보여야 한다: 열린 문에서 바닥을 타고 드는 붉은 빛(들어온 동안), 형광등이 바닥에 비친 약한 빛(그 밖)
         const inn = mon.near >= 3 && mon.phase === 'inside';
         corridorLamp.color.setHex(inn ? 0xff6a48 : 0x9fb8ae); corridorLamp.position.set(LOCKER_X - 0.5, 0.3, -3.36); corridorLamp.intensity = (inn ? 7 + Math.sin(t * 5) * 0.6 : 1.6) * crouchK;
       }
+      else if (visit !== null) corridorLamp.intensity = 5 * THREE.MathUtils.smoothstep(doors.R.angle, 0.3, 1.45) * (1 + 0.12 * Math.sin(t * 5));   // 문이 열리는 만큼 붉은 복도 빛이 새어 든다
       else corridorLamp.intensity = (mon.near >= 3 || fakeSide) && !hiding ? 24 + Math.sin(t * 9) * 18 : hiding && mon.near >= 3 && mon.phase === 'inside' ? 9 + Math.sin(t * 5) * 4 : 0; // 열린 문으로 붉은 빛이 새어 들어온다
     }
     scene.fog.color.setRGB(0.012 + risk / 2500, 0.018, 0.02); scene.background.copy(scene.fog.color);
@@ -772,7 +782,7 @@ export function createOffice(canvas) {
 
   // 붉은 등·복도등이 쓸 그림자와 복도의 구운 빛
   function hallLight(view) {   // view: 'cctv' | 'peep' | null(사무실)
-    const U = bake.U, side = mon.side || fakeSide, red = !view && !(hiding && crouchK > 0.3);
+    const U = bake.U, side = litSide(), red = !view && !(hiding && crouchK > 0.3);
     U.uHallView.value = view ? 1 : 0; U.uSel.value.set(red && side === 'L' ? 1 : 0, red && side === 'R' ? 1 : 0, red && side ? 0 : 1);
     U.uH.value[0].copy(corridorLamp.color).multiplyScalar(view ? corridorLamp.intensity * BOUNCE : 0);
     U.uH.value[1].setHex(0x9fe8cf).multiplyScalar(view === 'cctv' ? 2 : 0); U.uAmb.value = view ? 26 : 12;
@@ -786,6 +796,7 @@ export function createOffice(canvas) {
     else if (view === 'peep') setKey(X - 0.55, 0.85, -4.0, 1, 0xffab70, peepDark ? 0 : 5, 0.004);              // 문구멍: 문 밑으로 새는 불빛이 얼굴을 아래에서 비춘다
     else if (jumping) jumpLocker ? setKey(LOCKER_X + 0.45, 0.75, -3.45, 1, 0xff6a42, 14, 0.012) : setKey(0.75, 0.55, 1.15, 1, 0xff6a42, 34, 0.015);   // 덮칠 때: 아래쪽 비스듬한 붉은 빛
     else if (hiding) gazing ? setKey(LOCKER_X + s * 0.4, 1.28, -3.42, 1, 0xff7850, 3, 0.004) : setKey(LOCKER_X + s * 1.0, 1.75, -3.35, 1, 0xff7850, 8, 0.006);                               // 사물함 앞: 열린 문 쪽에서 드는 빛
+    else if (visit !== null) setKey(2.1, 1.1, -2.9, 1, 0xffc09a, 27, 0.05);                                        // 타이틀의 방문: 문 앞 아래쪽에서 얼굴을 비스듬히 비춘다
     else setKey(X * 0.5, 1.2, 0.6, 1, 0xd6efe4, 14, 0.006);                                                       // 사무실로 달려들 때
   }
   const hallRange = (all) => { for (const l of leaves) l.visible = all; for (const m of hallMeshes) { m.visible = all || m.userData.r[1] > 0; m.geometry.setDrawRange(0, all ? Infinity : m.userData.r[1]); } for (const g of hallFx) g.visible = all; };
@@ -934,7 +945,9 @@ export function createOffice(canvas) {
     setMess, setTraces,
     // 문구멍(side: 'L'|'R'|null). 화각을 넓혀 셰이더 어안 렌즈가 복도 전체를 담게 한다. dark: 복도 불 꺼짐(괴물이 안 보인다)
     setPeep(side, dark = false) { if (side !== peep) { peep = side; baseFov = side ? 100 : cctv ? 70 : 65; fitFov(); } peepDark = dark; },
-    setTitleView(v) { titleView = v; baseFov = v ? 72 : 65; fitFov(); },
+    setTitleView(v) { titleView = v; baseFov = v ? 72 : 65; visit = null; camera.zoom = 1; fitFov(); },
+    // 타이틀의 방문이 지금 몇 초째인지(없으면 null)와 문이 놓일 자리. 시각은 main.js가 잰다
+    setVisit(v, at = VISIT.AT) { if (visit === null) visitX = at; visit = v; visitTo = at; },
     look(nx, ny) { tyaw = nx * 0.6; tpitch = -ny * 0.22; },
     lookBy(dx, dy) { tyaw = Math.min(0.7, Math.max(-0.7, tyaw + dx * 1.1)); tpitch = Math.min(0.25, Math.max(-0.25, tpitch - dy * 0.6)); }, // 터치로 밀기: 화면 폭만큼 밀면 1.1rad
     // 문을 친다: 소리가 나는 때(지금부터 몇 초 뒤)마다 문짝이 떨린다. 실제 시각으로 적어 두어, 다른 화면에서 난 노크가 사무실로 돌아왔을 때 뒤늦게 떨리지 않는다
@@ -977,7 +990,7 @@ export function createOffice(canvas) {
       t = time;
       yaw += (tyaw - yaw) * Math.min(1, dt * 6); pitch += (tpitch - pitch) * Math.min(1, dt * 6);
       if (jumping) jumpT += dt;
-      if ((feedSwapT += dt) > 5) { feedSwapT = 0; feedSide = feedSide === 'L' ? 'R' : 'L'; drawCamLabel(); } // CCTV 모니터: 5초마다 좌·우 카메라 교대
+      if (visit === null && (feedSwapT += dt) > 5) { feedSwapT = 0; feedSide = feedSide === 'L' ? 'R' : 'L'; drawCamLabel(); } // CCTV 모니터: 5초마다 좌·우 카메라 교대. 타이틀의 방문 동안에는 멈춰 둔다(빈 복도라 티가 안 나고, 괴물을 두 번 그리지 않는다)
       { const sTick = Math.floor(t), key = sTick * 100000 + Math.floor(clockMin * 6); if (key !== faceKey) { faceKey = key; drawFace(clockMin, sTick); } }
       dust.rotation.y = Math.sin(t * 0.03) * 0.15; dust.position.y = Math.sin(t * 0.11) * 0.08;
       // 사물함 철문: 'locker' 단계에서 벌컥(빠르게) 열린다
@@ -999,14 +1012,14 @@ export function createOffice(canvas) {
       lastRender = now;
       if (cold) { cold = false; warmUp(); }
       const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && !peep && (mon.near >= 3 || fakeSide) ? 1 : 0; u.peep.value = peep ? 1 : 0;
-      if (!cctv && !peep && !hiding && !jumping && now - feedT > (fpsCap > 30 ? (monster.visible && !coarse ? 45 : 85) : 160)) { feedT = now; renderFeed(); }
+      if (visit === null && !cctv && !peep && !hiding && !jumping && now - feedT > (fpsCap > 30 ? (monster.visible && !coarse ? 45 : 85) : 160)) { feedT = now; renderFeed(); }
       camScreen.material.uniforms.time.value = t;
       if (bake.busy) { const gap = now - bakeAt; bakeN = Math.min(32, Math.max(4, bakeN * (gap > 75 ? 0.6 : gap < 50 ? 1.3 : 1))); bake.step(bake.ready ? 3 : Math.round(bakeN)); }   // 첫 굽기는 꺼진 화면 뒤에서 기기가 버티는 만큼 빠르게, 다시 굽기는 조금씩
       bakeAt = now;
       bake.U.uOn.value += ((bake.ready ? 1 : 0) - bake.U.uOn.value) * 0.2;
       const hallView = cctv ? 'cctv' : peep ? 'peep' : null, open = ['L', 'R'].find((k) => doors[k].angle > 0.01), hallSide = cctv || peep || open;
       const monInHall = monster.visible && !jumping && monster.position.z < -3.95;   // 복도(문 밖)에 있는 괴물
-      const behindDoor = !hallView && monInHall && (mon.phase === 'wait' || mon.phase === 'rattle');   // 사무실 화면: 들어오기 전에는 벌어진 문틈으로도 괴물이 안 보인다(작은 TV·CCTV·문구멍에는 보인다)
+      const behindDoor = !hallView && monInHall && visit === null && (mon.phase === 'wait' || mon.phase === 'rattle');   // 사무실 화면: 들어오기 전에는 벌어진 문틈으로도 괴물이 안 보인다(작은 TV·CCTV·문구멍에는 보인다)
       hallG.visible = !!hallSide; if (hallSide) placeHall(hallSide); hallLight(hallView); keyLight(hallView); backG.visible = hiding;   // 복도는 볼 때만(두 문이 닫혀 있으면 벽에 가려 안 보인다), 뒤쪽 벽은 사물함 안에서만
       for (const m of roomMeshes) m.geometry.setDrawRange(hiding ? m.userData.r[0] : 0, Infinity);                  // 앞벽 소품은 사무실에서만
       hallRange(!!hallView);

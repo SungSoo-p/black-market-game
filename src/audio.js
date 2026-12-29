@@ -35,9 +35,9 @@ function loadSamples() {
   }
 }
 export const hasSample = (k) => !!smp[k];
-function playSample(k, side, from = 0) {   // 문 쪽 방향(doorBus)으로 재생한다(from: 녹음의 이 초부터). 버퍼가 없으면 null
+function playSample(k, side, from = 0, v = 1) {   // 문 쪽 방향(doorBus)으로 재생한다(from: 녹음의 이 초부터, v: 음량 배수). 버퍼가 없으면 null
   if (!smp[k]) return null;
-  const s = A.createBufferSource(), g = A.createGain(); s.buffer = smp[k]; g.gain.value = SAMPLE_GAIN[k];
+  const s = A.createBufferSource(), g = A.createGain(); s.buffer = smp[k]; g.gain.value = SAMPLE_GAIN[k] * v;
   s.connect(g).connect(doorBus(side)); s.start(now(), from); return { s, g };
 }
 function ensure() {
@@ -355,8 +355,8 @@ export const knock = guard((side) => {   // 노크: 녹음 mp3(문 쪽 방향으
 });
 // 숨을 신호: 노크가 멈추고 문고리가 돌아간 뒤 문이 천천히 삐걱 열린다(녹음 4초, 한 번). 디코드 전이면 합성 덜컥
 let handleNow = null, handleAt = -99;
-export const handleOpen = guard((side) => {
-  const h = playSample('handle', side);
+export const handleOpen = guard((side, from) => {
+  const h = playSample('handle', side, from);
   if (!h) { rattle(side); return; }
   handleNow = h; handleAt = now(); h.s.onended = () => { if (handleNow === h) handleNow = null; };
 });
@@ -370,8 +370,8 @@ export const doorEnter = guard((side) => {   // 괴물이 들어온다: 문고�
   if (!playSample('slam', side, SLAM_AT)) creak();
 });
 const LEAVE_THUD = 1.51;   // 나가는 문 녹음에서 '쿵'(1.54초) 바로 앞의 조용한 곳(초). 그 앞은 살며시 여는 소리라 거의 들리지 않는다(파일 분석값)
-export const doorLeave = guard((side) => {   // 괴물이 사무실을 뒤지고 나가며 문을 닫는다(녹음). 문이 닫히는 순간(monLeave, office.setMonster)에 '쿵'이 나게 그 자리부터 튼다. 디코드 전이면 합성 '쿵'
-  if (playSample('leave', side, LEAVE_THUD)) return;
+export const doorLeave = guard((side, v) => {   // 괴물이 사무실을 뒤지고 나가며 문을 닫는다(녹음). 문이 닫히는 순간(monLeave, office.setMonster)에 '쿵'이 나게 그 자리부터 튼다. 디코드 전이면 합성 '쿵'
+  if (playSample('leave', side, LEAVE_THUD, v)) return;
   const d = doorBus(side);
   O('sine', 75, 0, 0.5, 0.7, { to: 40, dest: d }); N(0, 0.12, 0.6, { brown: true, type: 'lowpass', f: 700, dest: d }); N(0.12, 0.02, 0.3, { f: 1800, q: 1, dest: d });
 });
@@ -424,7 +424,7 @@ export const hideSound = guard(() => {   // 사물함에 들어감(화면이 바
   for (let i = 0; i < 2; i++) { const t0 = 0.6 + i * 2.1; N(t0, 0.95, 0.25, { f: 1150, q: 0.8, a: 0.7, wet: 0.1 }); N(t0 + 1.0, 1.0, 0.18, { f: 700, q: 0.9, a: 0.08, wet: 0.1 }); }
 });
 export const breath = guard(() => { N(0, 0.95, 0.2, { f: 1150, q: 0.8, a: 0.7, wet: 0.1 }); N(1.0, 1.0, 0.15, { f: 700, q: 0.9, a: 0.08, wet: 0.1 }); }); // 은신 중 숨: 들이쉬고 내쉬기 한 번
-export const lean = guard(() => { O('sawtooth', 78, 0, 0.75, 0.05, { to: 52 }); O('triangle', 132, 0.05, 0.6, 0.14, { to: 84 }); for (const [t, v] of [[0.02, 0.3], [0.19, 0.2], [0.31, 0.34], [0.52, 0.24]]) N(t, 0.035, v, { f: rnd(900, 1700), q: 2.5, wet: 0.12 }); }); // 들여다보기 예고: 사물함 앞에서 나무 몸통이 우두둑 굽는다
+export const lean = guard((side) => { const dest = side && doorBus(side); O('sawtooth', 78, 0, 0.75, 0.05, { to: 52, dest }); O('triangle', 132, 0.05, 0.6, 0.14, { to: 84, dest }); for (const [t, v] of [[0.02, 0.3], [0.19, 0.2], [0.31, 0.34], [0.52, 0.24]]) N(t, 0.035, v, { f: rnd(900, 1700), q: 2.5, wet: 0.12, dest }); }); // 들여다보기 예고: 사물함 앞에서 나무 몸통이 우두둑 굽는다 (side: 타이틀에서 그쪽 문 너머로)
 export const doorLock = guard(() => { metal(0, 1300, 0.22, 0.1); metal(0.05, 820, 0.28, 0.16); N(0.04, 0.05, 0.25, { type: 'highpass', f: 2200 }); }); // 문 잠금: 걸쇠가 '찰칵' 걸린다
 export const lockerOut = guard(() => { metal(0, 460, 0.35, 0.3); O('sawtooth', 220, 0.08, 0.4, 0.05, { to: 320, bp: 900, q: 8 }); });
 export const heart = guard(() => { O('sine', 62, 0, 0.16, 0.7, { to: 40 }); O('sine', 55, 0.18, 0.2, 0.45, { to: 38 }); });

@@ -4,7 +4,7 @@ import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxB
 import assert from 'node:assert';
 import { CFG } from './config.js';
 import { placeLimit, checkLimits, cancelOrder, feeOf } from './market.js';
-import { createRig, Motion, Hall, ACTS, HALL_Z, HITS, DOOR_X, GATE } from './motion.js';
+import { createRig, Motion, Hall, ACTS, HALL_Z, HITS, DOOR_X, GATE, VISIT, HIP } from './motion.js';
 const FEE = CFG.FEE_RATE; CFG.FEE_RATE = 0; // 기존 검사는 수수료 0으로, 아래 수수료 검사에서 되돌린다
 let x = 7; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
 function run(name, plan) {
@@ -360,10 +360,26 @@ console.log('정확성 검사 통과');
     const h = new Hall(side); h.move(0, 0); h.move(1, 1); assert(h.door('tv', 1, 1.8) > 1); h.move(2, 1.8, true); for (const map of ['tv', 'real']) for (let k = 0; k < 3; k++) assert.equal(h.door(map, k, 1.81), GATE.idle[k]);
     h.move(0, 5, true); assert(h.gone(5) && h.door('tv', 1, 5.1) === GATE.idle[1]);
   }
-  for (const side of ['L', 'R']) for (const [name, act, sec, t0] of [['charge', ACTS.charge(side), 4.4, CFG.MON.BURST], ['lockerJump', ACTS.lockerJump(side === 'L' ? Math.PI / 2 : -Math.PI / 2), 3.5, 0], ['pass', ACTS.pass(side), 9], ['gaze', ACTS.gaze(side, { at: 2, end: 4.4 }), 7], ['gaze', ACTS.gaze(side, { at: 2, end: 6.2 }), 9], ['hunt', ACTS.hunt(side), CFG.MON.HUNT]]) {
+  for (const side of ['L', 'R']) for (const [name, act, sec, t0] of [['charge', ACTS.charge(side), 4.4, CFG.MON.BURST], ['lockerJump', ACTS.lockerJump(side === 'L' ? Math.PI / 2 : -Math.PI / 2), 3.5, 0], ['pass', ACTS.pass(side), 9], ['gaze', ACTS.gaze(side, { at: 2, end: 4.4 }), 7], ['gaze', ACTS.gaze(side, { at: 2, end: 6.2 }), 9], ['hunt', ACTS.hunt(side), CFG.MON.HUNT], ['visit', ACTS.visit(), VISIT.END]]) {
     const o = {}, tip = watch(name, (t) => { if (t0 !== undefined) o.jumpT = t - t0; return { act, o }; }, sec);
     if (t0 !== undefined) for (const at of HITS) assert(tip(t0 + at - 0.2) - tip(t0 + at + 0.05) > 0.8, name + ': 맞는 순간과 방망이가 어긋난다 ' + at);
   }
   assert(fast < 9, '한순간에 너무 멀리 간다 ' + fast); assert(slip < 0.2, '딛은 발이 미끄러진다 ' + slip);
   console.log(`움직임 검사 통과 (복도 이동 ${walks}번, 가장 빠를 때 ${fast.toFixed(1)}m/s, 칸이 바뀔 때 어긋남 ${(jump * 100).toFixed(1)}cm, 한 장면에서 딛은 발이 밀린 거리 최대 ${(slip * 100).toFixed(0)}cm, 옆 철문으로 드나듦 ${doors}번, 몸 한가운데와 문짝 사이 최소 ${(gap * 100).toFixed(0)}cm)`);
+}
+{ // 타이틀의 방문(motion.js VISIT): 괴물은 복도에 선 채 고개만 내밀고 문짝에 부딪히지 않는다. 가만히 서서 흔들리는 박자가 언제 시작하든, 쳐다보는 동안에는 두 눈이 다 보이고 문이 여닫히는 동안에는 안 보인다
+  const act = ACTS.visit(), dt = 1 / 60, { door, look, EYE } = VISIT; let gap = 9, eye = 9;
+  for (let n = 0; n < 24; n++) {
+    const rig = createRig(), mo = new Motion(rig), p = rig.group.position, v = p.clone(); mo.clock = n * 1.7;
+    for (let i = 0; i * dt < VISIT.LEAD + VISIT.END; i++) {
+      const t = i * dt - VISIT.LEAD, a = door(t); mo.play('visit', act, t, dt, {}, !i); rig.group.updateMatrixWorld(true);
+      const u = Math.max(0, Math.min(0.8, (3.4 - p.x) * Math.cos(a) + (-4 - p.z) * Math.sin(a))); gap = Math.min(gap, Math.hypot(3.4 - u * Math.cos(a) - p.x, -4 - u * Math.sin(a) - p.z));   // 문짝: 경첩 (3.4, -4), 너비 0.8, 복도 쪽으로 열린다(office.js pivot)
+      const eyes = [-1, 1].map((s) => { rig.head.localToWorld(v.set(s * 0.105, 1.855 - HIP, 0.22)); return v.x - (EYE[0] + (2.6 - EYE[0]) * (EYE[1] - v.z) / (EYE[1] + 3.93)); });   // 왼쪽 문틀(2.6, -3.93)을 스치는 시선에서 눈까지(m). 양수면 타이틀 카메라에서 보인다
+      assert(p.z < -4.6 && Math.abs(p.x - DOOR_X.R) < 0.3, '타이틀의 괴물이 복도를 벗어난다 ' + [t, p.x, p.z]);
+      if (t > 5.4 && t < 7) eye = Math.min(eye, ...eyes); else if (t < 3.3 || t > 8) assert(Math.max(...eyes) < 0, '문이 여닫히는 동안 괴물이 보인다 ' + t);
+    }
+  }
+  assert(gap > 0.4, '타이틀의 괴물이 문짝에 부딪힌다 ' + gap); assert(eye > 0.04, '쳐다보는 눈이 문틀에 가린다 ' + eye);
+  assert(door(0.8) === 0 && door(3.6) > 1.4 && door(VISIT.CLOSE) > 1.4 && door(VISIT.SHUT) === 0 && look(0) === 0 && look(VISIT.END) === 0, '방문의 시각이 어긋난다');   // 문고리가 돌고 나서 열리고, '쿵' 하는 순간(SHUT)에 닫히고, 끝나면 카메라도 제자리다
+  console.log(`타이틀 방문 검사 통과 (몸과 문짝 사이 최소 ${(gap * 100).toFixed(0)}cm, 쳐다보는 두 눈은 문틀에서 최소 ${(eye * 100).toFixed(0)}cm 밖)`);
 }
