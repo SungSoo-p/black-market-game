@@ -34,7 +34,8 @@ export function createBaker(renderer, { size = 2048, texel = 42, cube = 384 } = 
     return out;
   }
   // 빛을 받는 메시(정점이 풀린 지오메트리). k: 해상도 배율
-  function receive(mesh, { hall = false, k = 1 } = {}) { recv.push({ mesh, hall, k, ch: chartsOf(mesh.geometry) }); }
+  // as: 굽는 동안만 쓰는 모양(정점 순서는 같다). 여닫히는 문짝처럼 면마다 빛을 재는 자세가 다를 때
+  function receive(mesh, { hall = false, k = 1, as = mesh.geometry } = {}) { recv.push({ mesh, hall, k, as, ch: chartsOf(mesh.geometry) }); }
   // 그림자를 드리우는 메시. 그릴 때 뺀 뒷면까지 있는 원본(userData.full)을 쓴다. albedo: 되튀는 빛의 비율
   function occlude(mesh, { hall = false, albedo = 0.3 } = {}) { cast.push({ mesh, hall, albedo }); }
 
@@ -77,7 +78,7 @@ export function createBaker(renderer, { size = 2048, texel = 42, cube = 384 } = 
 
   // ── 굽기용 메시: 칸마다 사각형 하나. 텍셀 가운데가 면의 가장자리와 딱 맞게 반 텍셀 넓혀 그린다
   function buildCharts() {
-    const all = [false, true].flatMap((hall) => recv.filter((r) => r.hall === hall).flatMap((r) => { r.mesh.updateWorldMatrix(true, false); return r.ch.map((c) => [c, r.mesh, hall]); }));
+    const all = [false, true].flatMap((hall) => recv.filter((r) => r.hall === hall).flatMap((r) => { r.mesh.updateWorldMatrix(true, false); return r.ch.map((c) => [c, r, hall]); }));
     const n = all.length + 1, pos = new Float32Array(n * 12), nor = new Float32Array(n * 12), clip = new Float32Array(n * 8), idx = new Uint32Array(n * 6);
     const P = [0, 1, 2, 3].map(() => new V3()), N = [0, 1, 2, 3].map(() => new V3()), a = new V3(), b = new V3();
     let room = 0;
@@ -93,8 +94,8 @@ export function createBaker(renderer, { size = 2048, texel = 42, cube = 384 } = 
     };
     for (let j = 0; j < 4; j++) { P[j].set((j > 1 ? 1 : -1) * 0.4, 1.1, -1.6 + (j % 3 ? 0.4 : -0.4)); N[j].set(0, 0.7, 0.7); }
     quad(0, 0, 0, size, 2, 1, 1); room = 6;
-    all.forEach(([c, mesh, hall], k) => {
-      const g = mesh.geometry, w = mesh.matrixWorld, get = (j, v) => { P[j].fromBufferAttribute(g.attributes.position, c.i + v).applyMatrix4(w); N[j].fromBufferAttribute(g.attributes.normal, c.i + v).transformDirection(w); };
+    all.forEach(([c, { mesh, as: g }, hall], k) => {
+      const w = mesh.matrixWorld, get = (j, v) => { P[j].fromBufferAttribute(g.attributes.position, c.i + v).applyMatrix4(w); N[j].fromBufferAttribute(g.attributes.normal, c.i + v).transformDirection(w); };
       get(0, 0); get(1, 1); get(3, 2);
       if (c.quad) get(2, 4); else { P[2].copy(P[1]).add(P[3]).sub(P[0]); N[2].copy(N[1]).add(N[3]).sub(N[0]); }
       quad(k + 1, c.x, c.y, c.W, c.H, c.w, c.h); if (!hall) room += 6;

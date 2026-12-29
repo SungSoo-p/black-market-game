@@ -2,10 +2,10 @@
 // 입체감: 앞·중간·뒤에 놓인 실제 구조물 + 구운 빛(bake.js: 부드러운 그림자·반사광·달빛) + 고개를 돌릴 때 함께 움직이는 머리(시차). 실시간 그림자·추가 후처리 패스 없음.
 import * as THREE from 'three';
 import { makeTextures, radial } from './textures.js';
-import { Merger, M, boxGeo, bevelBox, tint, worldUV } from './mesh-util.js';
+import { Merger, M, boxGeo, bevelBox, tint, worldUV, cull } from './mesh-util.js';
 import { createBaker, halton } from './bake.js';
 import { createMonster, FOOT_RAYS } from './monster.js';
-import { Motion, Hall, ACTS, HITS, LOCKER_X, DOOR_X, HOME_Z, HIP } from './motion.js';
+import { Motion, Hall, ACTS, HITS, LOCKER_X, DOOR_X, HOME_Z, HIP, GATE } from './motion.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CFG, TRACES } from './config.js';
 
@@ -17,8 +17,8 @@ const LAMP = 20, BOUNCE = 1.4, MOONLIGHT = 1.1;      // 형광등 밝기, 되튄
 const FOG = 0.085, CCTV_FOG = 0.045;             // 안개 밀도. CCTV는 옅게 해 약 17m 떨어진 문 앞 실루엣이 보이게 한다(0.085면 87%, 0.045면 44% 가려짐)
 const CCTV_LAMP_Z = -9, CCTV_LAMP = 2.4;                        // CCTV(IR) 조명 위치: 카메라(문 위) 앞쪽. 복도 끝의 괴물은 setIR의 자체 발광으로 보인다
 // CCTV 카메라: 문 위 천장에서 복도 끝을 본다. 괴물이 다가올수록 커지고, 문 앞에서는 화면을 채운다
-// 천장 구석(가운데에 두면 매달린 전등이 복도 끝 괴물을 가린다). 옆 철문의 맞은편 구석이라 왼쪽 복도는 문과 괴물이 화면 왼쪽에, 오른쪽 복도는 오른쪽에 온다: 이름표를 안 봐도 어느 쪽인지 안다
-const aimCctv = (cam, side) => { const x = DOOR_X[side], m = Math.sign(x); cam.position.set(x - m * 0.32, 2.5, -4.35); cam.lookAt(x - m * 0.04, 0.85, -9); };
+// 천장 구석(가운데에 두면 매달린 전등이 복도 끝 괴물을 가린다). 옆 철문이 안쪽 벽에 있으므로 그 맞은편인 바깥쪽 구석에 단다: 왼쪽 복도는 문이 화면 오른쪽에, 오른쪽 복도는 화면 왼쪽에 온다
+const aimCctv = (cam, side) => { const x = DOOR_X[side], m = Math.sign(x); cam.position.set(x + m * 0.32, 2.5, -4.35); cam.lookAt(x + m * 0.04, 0.85, -9); };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TIP_SPOT = { L: V(DOOR_X.L, 2.38, -3.95), R: V(DOOR_X.R, 2.38, -3.95), cctv: V(-1.62, 1.45, -3.4) }; // 첫 노크 아이콘 자리: 양쪽 문 바로 위(문틈의 얼굴을 가리지 않게), 작은 TV 위
 
@@ -338,44 +338,57 @@ export function createOffice(canvas) {
   { const C = P(0x2b1512), X = 1.3; rbox(1.9, 0.22, 0.74, 0.04, X, 0.27, 2.05, C); rbox(1.9, 0.52, 0.2, 0.06, X, 0.62, 2.34, C, -0.12); for (const s of [-1, 1]) { rbox(0.2, 0.44, 0.76, 0.05, X + s * 0.95, 0.4, 2.05, C); rbox(0.82, 0.15, 0.6, 0.05, X + s * 0.42, 0.44, 2.0, C); }
     for (const [x, w, h] of [[0.6, 0.5, 0.62], [1.45, 0.7, 0.5], [2.35, 0.42, 0.55]]) { for (const s of [-1, 1]) { box(w + 0.06, 0.04, 0.035, x, 1.72 + s * h / 2, 2.475, trimM); box(0.04, h, 0.035, x + s * w / 2, 1.72, 2.475, trimM); } box(w, h, 0.01, x, 1.72, 2.488, P(0x1a1712), 0); } }
 
-  // ── 복도: 하나만 만들어 왼쪽·오른쪽 문 뒤로 옮겨 쓴다(오른쪽은 거울에 비친 모양. 두 복도가 한 화면에 나오는 일은 없다). 좌표는 복도 가운데가 x=0
+  // ── 복도: 하나만 만들어 왼쪽·오른쪽 문 뒤로 옮겨 쓴다(두 복도가 한 화면에 나오는 일은 없다). 좌표는 복도 가운데가 x=0, 옆 철문이 있는 안쪽 벽이 -x: 오른쪽 복도는 이대로, 왼쪽 복도는 거울에 비친 모양이다(placeHall)
   // 아래는 타일, 위는 칠 벗겨진 벽. 2.6m마다 기둥과 들보가 되풀이되어 끝까지의 거리가 보인다
   const hallG = new THREE.Group(), hl = new Merger(); hallG.position.x = DOOR_X.L; scene.add(hallG); to = hl;
-  const RIB = P(0x59635d), DARK = P(0x171c19), RUST = P(0x6a2417);
+  const RIB = P(0x59635d), DARK = P(0x171c19), RUST = P(0x6a2417), STEEL = P(0x98a29b);
   wbox(1.2, 0.1, 17.9, 0, -0.05, -13.1, concM, 2.6); wbox(1.3, 0.1, 17.9, 0, 2.85, -13.1, concM, 1.2);
-  for (const s of [-1, 1]) {
-    wbox(0.1, 1.42, 17.9, s * 0.6, 0.71, -13.1, tileM, 0.9); wbox(0.1, 1.4, 17.9, s * 0.62, 2.11, -13.1, tileM, 0.9);
-    box(0.06, 0.05, 17.9, s * 0.565, 1.44, -13.1, RIB, 0); box(0.04, 0.13, 17.9, s * 0.54, 0.065, -13.1, DARK, 0);
-  }
-  hl.tag = 'extra';   // 여기부터는 CCTV·문구멍에서만 그린다: 사무실에서는 문이 열려도 문 바로 앞 2m 벽만 보인다
+  const hallWall = (s, a, b) => { const L = a - b, z = (a + b) / 2;
+    wbox(0.1, 1.42, L, s * 0.6, 0.71, z, tileM, 0.9); wbox(0.1, 1.4, L, s * 0.62, 2.11, z, tileM, 0.9);
+    box(0.06, 0.05, L, s * 0.565, 1.44, z, RIB, 0); box(0.04, 0.13, L, s * 0.54, 0.065, z, DARK, 0); };
+  hallWall(1, -4.15, -22.05);
+  hl.tag = 'extra';   // 여기부터는 CCTV·문구멍에서만 그린다: 사무실에서는 문이 열려도 문 바로 앞 2m의 바깥쪽 벽만 보인다
+  { const cut = [-4.15, ...GATE.z.flatMap((z) => [z + GATE.w / 2 + 0.02, z - GATE.w / 2 - 0.02]), -22.05]; for (let i = 0; i < cut.length; i += 2) hallWall(-1, cut[i], cut[i + 1]); }   // 안쪽 벽은 옆 철문 자리마다 실제로 뚫려 있다
   wbox(1.3, 2.8, 0.1, 0, 1.4, -22, tileM, 0.75);
   for (let i = 0; i < 6; i++) { const z = -8.0 - i * 2.6; for (const s of [-1, 1]) { wbox(0.12, 2.8, 0.26, s * 0.56, 1.4, z, RIB, 1.1); box(0.15, 0.16, 0.3, s * 0.56, 0.08, z, DARK, 0); } wbox(1.2, 0.1, 0.26, 0, 2.75, z, RIB, 1.1); }   // 기둥 5cm·들보 10cm만 튀어나온다: 카메라 바로 옆 벽을 가리지 않게
   cylZ(0.055, 17.9, -0.38, 2.7, -13.1, metalM, 7); cylZ(0.035, 17.9, 0.34, 2.71, -13.1, metalM, 6); cylZ(0.022, 17.9, 0.42, 2.66, -13.1, RUST, 5);   // 천장 배관
-  for (const z of [-7.0, -12.2, -17.4]) { // 옆 철문: 두꺼운 문틀 속으로 들어간 문짝 + 손잡이 + 번호판. 가운데 것은 조금 열려 안이 캄캄하다(괴물이 드나드는 곳, motion.js DEN). 모두 바깥쪽 벽: 왼쪽 복도는 왼쪽, 오른쪽 복도는 오른쪽
-    const s = -1, x = s * 0.55, open = z === -12.2;
-    for (const d of [-1, 1]) box(0.12, 2.08, 0.08, x, 1.04, z + d * 0.44, frameM, 0); box(0.12, 0.09, 0.96, x, 2.1, z, frameM, 0);
-    if (open) { box(0.004, 2.0, 0.8, x - s * 0.002, 1.0, z, P(0x000000), 0); box(0.045, 1.98, 0.78, x - s * 0.13, 1.0, z - 0.03, metalM, 1, 0, s * 0.34); }
-    else { box(0.02, 2.0, 0.8, x - s * 0.005, 1.0, z, metalM, 1); box(0.05, 0.03, 0.13, x - s * 0.045, 1.0, z + 0.27, brassM, 0); box(0.014, 0.09, 0.17, x - s * 0.02, 1.62, z, paperM, 0); }
+  for (const z of GATE.z) { // 옆 철문의 자리: 뚫린 벽 위쪽을 막고 두꺼운 문틀과 문턱을 두른다
+    const { w, h } = GATE; wbox(0.1, 2.81 - h, w + 0.04, -0.62, (2.81 + h) / 2, z, tileM, 0.9);
+    for (const d of [-1, 1]) box(0.2, h, 0.08, -0.585, h / 2, z + d * (w / 2 + 0.04), STEEL, 0); box(0.2, 0.09, w + 0.16, -0.585, h + 0.045, z, STEEL, 0); box(0.2, 0.02, w, -0.585, 0.01, z, metalM, 0.5);
+    to.add(new THREE.BoxGeometry(1.1, h + 0.2, w + 0.3), P(0x000000), M(-1.24, h / 2 + 0.08, z, 0, 0, 0, -1));   // 안팎을 뒤집은 상자: 안쪽 면만 보이는 캄캄한 방
   }
   // 등: 켜진 것(z -9), 희미한 것(-17.4), 줄 하나에 매달려 기운 것(-14.8)
   for (const z of [-9, -17.4]) { box(0.17, 0.05, 1.05, 0, 2.625, z, metalM, 0.5); cylZ(0.015, 0.92, 0, 2.588, z, corrTubeM, 6); for (const s of [-1, 1]) box(0.014, 0.17, 0.014, 0, 2.72, z + s * 0.4, metalM, 0); }   // 봉에 매달려 천장도 비춘다
   box(0.17, 0.05, 1.0, 0.1, 2.33, -14.8, metalM, 0.5, 0.42, 0.15, 0.3); stick(V(0.03, 2.8, -15.2), V(0.05, 2.52, -15.22), 0.006, cableM, 4);
   box(0.13, 0.6, 0.46, 0.5, 1.12, -10, RUST, 0); box(0.012, 0.44, 0.32, 0.432, 1.14, -10, P(0x0c1012), 0); box(0.03, 0.05, 0.02, 0.425, 1.12, -9.8, brassM, 0);   // 소화전
   box(0.34, 0.32, 0.4, 0.3, 0.16, -6.75, cardM, 0, 0, 0.12); box(0.27, 0.2, 0.3, 0.32, 0.42, -6.78, P(0x43331f), 0, 0, -0.2);                                        // 상자
-  for (const y of [0.18, 0.62]) box(0.3, 0.025, 0.62, -0.33, y, -14.5, metalM, 0.4, 0, 0.1); for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.022, 0.84, 0.022, -0.33 + a * 0.13 + b * 0.03, 0.44, -14.5 + b * 0.29, metalM, 0.3); box(0.2, 0.16, 0.24, -0.33, 0.71, -14.45, P(0x5a5f58), 0, 0, 0.3);   // 버려진 손수레
+  for (const y of [0.18, 0.62]) box(0.3, 0.025, 0.62, -0.33, y, -15.2, metalM, 0.4, 0, 0.1); for (const a of [-1, 1]) for (const b of [-1, 1]) box(0.022, 0.84, 0.022, -0.33 + a * 0.13 + b * 0.03, 0.44, -15.2 + b * 0.29, metalM, 0.3); box(0.2, 0.16, 0.24, -0.33, 0.71, -15.15, P(0x5a5f58), 0, 0, 0.3);   // 버려진 손수레(가운데 철문이 열리는 자리를 비켜 둔다)
   box(0.5, 0.025, 0.55, 0.22, 0.24, -11.3, ceilM, 0.6, 0.85, 0, 0.25);                                                                                               // 떨어진 천장판
   for (let i = 0; i < 2; i++) { const z = -6.6 - i * 5.3, x = -0.16 + i * 0.3; tube([V(x, 2.8, z), V(x + 0.05, 2.1 + i * 0.12, z - 1.0), V(x + 0.09, 2.8, z - 2.2)], 0.012, 8, cableM, 4); }
   for (let i = 0; i < 6; i++) to.add(new THREE.OctahedronGeometry(0.05 + (i % 3) * 0.04), i % 2 ? RIB : P(0x55564e), M((i % 2 ? 1 : -1) * 0.34, 0.03, -5.9 - i * 2.35, i, i * 2, 0, 1.4, 0.5, 1));
   box(0.86, 2.08, 0.05, 0, 1.04, -21.93, metalM, 1); for (const s of [-1, 1]) box(0.09, 2.2, 0.12, s * 0.47, 1.1, -21.9, frameM, 0); box(1.03, 0.1, 0.12, 0, 2.15, -21.9, frameM, 0); box(0.6, 0.045, 0.06, 0, 1.0, -21.88, brassM, 0);
   for (const s of [-1, 1]) { box(0.3, 0.03, 0.03, 0, 1.6 + s * 0.17, -21.89, frameM, 0); box(0.03, 0.34, 0.03, s * 0.14, 1.6, -21.89, frameM, 0); } box(0.26, 0.32, 0.01, 0, 1.6, -21.9, corrTubeM, 0);   // 끝 철문의 작은 창: 괴물의 윤곽이 비친다
-  const hallEyes = [V(-0.34, 2.5, -4.35), V(0.34, 2.5, -4.35), V(0, 1.62, -4.1)]; for (const x of [2.5, 3.5]) for (const y of [1.2, 1.6]) hallEyes.push(V(x, y, 1.4));
-
+  const hallEyes = [V(0.34, 2.5, -4.35), V(0, 1.62, -4.1)]; for (const x of [-2.5, -3.5]) for (const y of [1.2, 1.6]) hallEyes.push(V(x, y, 1.4));   // CCTV, 문구멍, 열린 문 너머로 보는 사무실
+  // 옆 철문의 문짝: 경첩은 먼 쪽 문틀에 있고 복도로 열린다. 활짝 열리면 뒷면이 카메라 쪽을 본다. 여닫는 때는 motion.js(Hall.door)가 정한다
+  const leafM = bake.patch(metalM.clone()); leafM.vertexColors = true; leafM.metalness = 0.05; leafM.roughness = 0.75; leafM.color.setRGB(3.6, 4.0, 3.7);   // 바랜 회녹색 페인트: 어두운 복도에서도 문으로 보여야 한다
+  const leaves = GATE.z.map((z) => {
+    const g = new THREE.Group(), lm = new Merger(), W = GATE.w - 0.015, H = GATE.h - 0.02, D = 0.04; g.position.set(-0.515, 0, z - GATE.w / 2 + 0.005); hallG.add(g);
+    const put = (w, h, d, x, y, zz, c, keep, tile = 0) => lm.add(tint(cull(boxGeo(w, h, d, tile).toNonIndexed(), (a, b, e, n) => keep(n.x)), c), leafM, M(x, y, zz)), out = (n) => n > -0.5, back = (n) => n < 0.5, IRON = 0xffffff, DIM = 0xb4b8b6, SHUT = 0xcbcbcb, KNOB = 0x8f928f;   // 닫힌 면은 문틀보다 어둡게: 같은 밝기면 벽에 박힌 문이 아니라 복도에 세워 둔 판으로 보인다
+    lm.tag = 'front'; put(D, H, W, -D / 2, H / 2 + 0.015, W / 2, SHUT, (n) => n > 0.5, 1);                                                             // 복도 쪽 면: 닫혔을 때 보인다
+    put(0.012, 0.2, 0.06, 0.006, 1.02, W - 0.08, KNOB, out); put(0.03, 0.02, 0.02, 0.025, 1.06, W - 0.08, KNOB, out); put(0.018, 0.024, 0.14, 0.046, 1.06, W - 0.13, KNOB, out); put(0.01, 0.1, 0.2, 0.005, 1.62, W / 2, 0x8e8878, out);   // 손잡이와 번호판
+    lm.tag = 'core'; put(D, H, W, -D / 2, H / 2 + 0.015, W / 2, IRON, back, 1);                                                                       // 뒷면과 옆면: 열렸을 때 보인다
+    for (const y of [0.32, 1.12, 1.86]) put(0.02, 0.07, W - 0.12, -D - 0.01, y, W / 2, DIM, back); put(0.03, 0.02, 0.02, -D - 0.015, 1.24, W - 0.08, DIM, back); put(0.018, 0.024, 0.14, -D - 0.036, 1.24, W - 0.13, DIM, back);   // 보강대와 손잡이
+    const m = lm.build(g)[0], as = m.geometry.clone(), k = Math.cos(1.65), q = Math.sin(1.65);
+    for (const at of [as.attributes.position, as.attributes.normal]) for (let i = m.userData.r[0]; i < at.count; i++) { const x = at.getX(i), zz = at.getZ(i); at.setXYZ(i, x * k + zz * q, at.getY(i), zz * k - x * q); }   // 뒷면이 받는 빛은 활짝 열린 자리에서 잰다
+    g.userData.mesh = m; g.userData.as = as; return g;
+  });
 
   const roomMeshes = st.build(roomG, { front: seenRoom, core: seenAny, extra: seenAny }, 'extra'), backMeshes = bk.build(backG, seenPeek), hallMeshes = hl.build(hallG, (a, b, c, n) => faces(hallEyes, a, n));
   const OCC = new Map([[wallM, 0.3], [ceilM, 0.45], [floorM, 0.22], [wainM, 0.16], [trimM, 0.16], [metalM, 0.25], [propM, 0.2], [tileM, 0.35], [concM, 0.2]]);   // 되튀는 빛의 비율(재질별)
   const baked = (m, hall, k = 1) => { bake.receive(m, { hall, k }); if (m.material !== tubeM && m.material !== corrTubeM) bake.occlude(m, { hall, albedo: OCC.get(m.material) || 0.2 }); };
   for (const m of [...roomMeshes, ...backMeshes]) if (m.material !== tubeM) baked(m, false, m.material === floorM ? 1.5 : m.material === ceilM ? 0.6 : m.parent === backG ? 0.6 : 1);
   for (const m of hallMeshes) baked(m, true, 0.62);
+  for (const { userData: { mesh, as } } of leaves) { bake.receive(mesh, { hall: true, k: 0.62, as }); bake.occlude(mesh, { hall: true, albedo: 0.25 }); }
   // 창밖 밤거리: 창보다 1.1m 뒤에 있는 그림. 고개를 움직이면 창틀과 어긋난다
   const night = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.6), new THREE.MeshBasicMaterial({ map: T.night })); night.position.set(-5.35, 1.75, -1.2); night.rotation.y = Math.PI / 2; roomG.add(night);
 
@@ -769,14 +782,14 @@ export function createOffice(canvas) {
   function keyLight(view) {
     const X = DOOR_X[peep || mon.side] || 0, s = Math.sign(X) || 1;
     setGlow(view === 'cctv' ? 0.4 : hiding && gazing ? 0.1 : 0.75);
-    if (view === 'cctv') setKey((cctv || feedSide) === 'L' ? 1 : -1, 0.5, 0.3, 0, 0xc4e6d2, 15, 0.06);         // 적외선: 카메라가 달린 구석 쪽 위에서 고르게(멀리 있어도 같은 밝기)
+    if (view === 'cctv') setKey((cctv || feedSide) === 'L' ? -1 : 1, 0.5, 0.3, 0, 0xc4e6d2, 15, 0.06);         // 적외선: 카메라가 달린 구석 쪽 위에서 고르게(멀리 있어도 같은 밝기)
     else if (view === 'peep') setKey(X - 0.55, 0.85, -4.0, 1, 0xffab70, peepDark ? 0 : 5, 0.004);              // 문구멍: 문 밑으로 새는 불빛이 얼굴을 아래에서 비춘다
     else if (jumping) jumpLocker ? setKey(LOCKER_X + 0.45, 0.75, -3.45, 1, 0xff6a42, 14, 0.012) : setKey(0.75, 0.55, 1.15, 1, 0xff6a42, 34, 0.015);   // 덮칠 때: 아래쪽 비스듬한 붉은 빛
     else if (hiding) gazing ? setKey(LOCKER_X + s * 0.4, 1.28, -3.42, 1, 0xff7850, 3, 0.004) : setKey(LOCKER_X + s * 1.0, 1.75, -3.35, 1, 0xff7850, 8, 0.006);                               // 사물함 앞: 열린 문 쪽에서 드는 빛
     else setKey(X * 0.5, 1.2, 0.6, 1, 0xd6efe4, 14, 0.006);                                                       // 사무실로 달려들 때
   }
-  const hallRange = (all) => { for (const m of hallMeshes) { m.visible = all || m.userData.r[1] > 0; m.geometry.setDrawRange(0, all ? Infinity : m.userData.r[1]); } for (const g of hallFx) g.visible = all; };
-  const placeHall = (side) => { hallG.position.x = DOOR_X[side]; hallG.scale.x = side === 'L' ? 1 : -1; };
+  const hallRange = (all) => { for (const l of leaves) l.visible = all; for (const m of hallMeshes) { m.visible = all || m.userData.r[1] > 0; m.geometry.setDrawRange(0, all ? Infinity : m.userData.r[1]); } for (const g of hallFx) g.visible = all; };
+  const placeHall = (side) => { hallG.position.x = DOOR_X[side]; hallG.scale.x = side === 'L' ? -1 : 1; leaves.forEach((l, k) => { l.rotation.y = halls[side].door(peep ? 'real' : 'tv', k, mon.T); }); };
 
   // ── 타이틀 전용 CRT 후처리: 배럴 왜곡(볼록 화면) + 가장자리 색수차. 풀스크린 사각형 1장, 패스 1회.
   const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
@@ -889,7 +902,7 @@ export function createOffice(canvas) {
     renderer.setRenderTarget(tiny); renderer.render(scene, camera); renderer.setRenderTarget(null); tiny.dispose();
     for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; }
   }
-  bake.start('all'); canvas.addEventListener('webglcontextrestored', () => { cold = true; bake.restart(); });
+  bake.start('all'); canvas.addEventListener('webglcontextrestored', () => { cold = true; hallG.position.x = DOOR_X.L; hallG.scale.x = 1; for (const l of leaves) l.rotation.y = 0; bake.restart(); });   // 굽는 등은 왼쪽 자리, 닫힌 문을 기준으로 적어 두었다
   prepare();
   return {
     setSize(w, h, scale) {
@@ -911,7 +924,7 @@ export function createOffice(canvas) {
     sees,
     get arriving() { return mon.pos >= 3 && mon.phase === 'wait' && sees(mon.side) && halls[mon.side].left(peep ? 'real' : 'tv', mon.T) > 0; },   // 문 앞까지 걸어오는 모습이 보이는 중
     // 잠긴 문: 보고 있으면 문 앞까지 와서 손잡이를 흔들어 보고 돌아선다. 손잡이에 닿을 때까지 걸리는 초를 돌려준다(안 보이면 0)
-    repel(side, T) { if (!sees(side)) return 0; const h = halls[side], from = h.where(T); h.move(0, T); h.repel(T, from); return h.left(peep ? 'real' : 'tv', T); },
+    repel(side, T) { if (!sees(side)) return 0; const h = halls[side]; h.repel(T); return h.left(peep ? 'real' : 'tv', T); },
     takeSteps() { const n = monster.visible ? motion.steps : 0; motion.steps = 0; return n; },   // 지난번 뒤로 바닥을 디딘 횟수(발소리를 발에 맞춘다)
     setCrouch(v) { crouch = v; },
     setCctv(side) { cctv = side; setIR(!!side); scene.fog.density = side ? CCTV_FOG : FOG; baseFov = side ? 70 : 65; fitFov(); },

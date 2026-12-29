@@ -4,7 +4,7 @@ import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxB
 import assert from 'node:assert';
 import { CFG } from './config.js';
 import { placeLimit, checkLimits, cancelOrder, feeOf } from './market.js';
-import { createRig, Motion, Hall, ACTS, HALL_Z, HITS, DOOR_X } from './motion.js';
+import { createRig, Motion, Hall, ACTS, HALL_Z, HITS, DOOR_X, GATE } from './motion.js';
 const FEE = CFG.FEE_RATE; CFG.FEE_RATE = 0; // 기존 검사는 수수료 0으로, 아래 수수료 검사에서 되돌린다
 let x = 7; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
 function run(name, plan) {
@@ -297,7 +297,7 @@ console.log('정확성 검사 통과');
   console.log(`정적 검사 통과 (진짜 ${real}회, 가짜 ${fake}회, 문고리 소리 뒤 남는 시간 최소 ${minLeft.toFixed(2)}초)`);
 }
 { // 움직임(motion.js): 칸이 바뀌는 순간 자리가 튀지 않고, 문 앞에는 정해 준 시간(by) 안에 닿고, 딛은 발은 바닥에 붙어 있고, 방망이는 소리가 나는 순간(HITS)에 내려온다
-  const dt = 1 / 60; let walks = 0, fast = 0, slip = 0, jump = 0;
+  const dt = 1 / 60; let walks = 0, fast = 0, slip = 0, jump = 0, doors = 0, gap = 9;
   const watch = (name, scene, sec) => { // scene(T): 그 시각의 장면. 없으면 안 보이는 중
     const rig = createRig(), mo = new Motion(rig), foot = {}, p = rig.group.position, v = p.clone(), tip = []; let was = null, sum = 0;
     for (let i = 0; i * dt < sec; i++) {
@@ -311,26 +311,36 @@ console.log('정확성 검사 통과');
     slip = Math.max(slip, sum); return (T) => tip[Math.round(T / dt)];
   };
   for (let n = 0; n < 80; n++) {
-    const map = n % 2 ? 'real' : 'tv', h = new Hall(n % 4 < 2 ? 'L' : 'R'), act = ACTS.hall(h, map), plan = [], gap = () => 0.4 + rnd() * 4; let T = 0.5; h.move(0, 0);
-    for (const pos of [1, ...(rnd() < 0.3 ? [] : [2]), ...(rnd() < 0.3 ? [] : [3]), 0]) { plan.push([T, pos, pos === 3 ? 2 + rnd() * 5 : 9]); T += gap(); }
+    const map = n % 2 ? 'real' : 'tv', side = n % 4 < 2 ? 'L' : 'R', h = new Hall(side), act = ACTS.hall(h, map), plan = [], wait = () => 0.4 + rnd() * 4; let T = 0.5, seen = false, inside = false; h.move(0, 0);
+    // 옆 철문: 안쪽 벽(사무실 쪽)에만 있다. 몸은 열린 문으로만 벽을 넘고, 문짝에 부딪히지 않고, 문 너머에서 나타나고 사라진다(office.js 옆 철문·aimCctv와 짝)
+    const gates = (t) => {
+      const on = !h.over(map, t), p = on && h.at(map, t), x = on && (Math.abs(p.x) - Math.abs(DOOR_X[side])), k = on ? GATE.z.findIndex((z) => Math.abs(p.z - z) < 0.2) : -1;
+      if (on !== seen) { if (on) assert(x < GATE.wall - 0.6, side + ': 괴물이 문 너머가 아닌 곳에서 나타난다 ' + x); else assert(inside, side + ': 괴물이 문으로 들어가지 않고 사라진다'); seen = on; }
+      if (!on) return; assert(x < 0.35, side + ': 괴물이 바깥쪽 벽으로 간다 ' + x); const was = inside; inside = x < GATE.wall; if (was !== inside && t > 0.52) doors++;
+      if (x < GATE.wall + 0.25) assert(k >= 0 && (x < GATE.wall - 0.35 || h.door(map, k, t) > 1.2), side + ': 닫힌 문이나 벽을 뚫고 지나간다 ' + [x, p.z, k, k < 0 ? '' : h.door(map, k, t)]);
+      if (x > GATE.wall - 0.1) GATE.z.forEach((z, j) => { const a = h.door(map, j, t), hx = GATE.wall + 0.035, hz = z - GATE.w / 2, u = Math.max(0, Math.min(GATE.w, (x - hx) * Math.sin(a) + (p.z - hz) * Math.cos(a))); gap = Math.min(gap, Math.hypot(x - hx - u * Math.sin(a), p.z - hz - u * Math.cos(a))); });
+    };
+    for (const pos of [1, ...(rnd() < 0.3 ? [] : [2]), ...(rnd() < 0.3 ? [] : [3]), 0]) { plan.push([T, pos, pos === 3 ? 2 + rnd() * 5 : 9]); T += wait(); }
     watch('복도', (t) => {
       while (plan.length && t >= plan[0][0]) {
         const [, pos, by] = plan.shift(), a = h.where(t); h.move(pos, t, false, by); const b = h.where(t); walks++;
         if (a && b) jump = Math.max(jump, Math.hypot(a[map][0] - b[map][0], a[map][1] - b[map][1]));
         if (pos === 3) assert(h.left(map, t) <= by && Math.abs(h.at(map, t + by).z - HALL_Z[map][2]) < 0.01, '문 앞에 늦게 닿는다');
       }
-      return h.over(map, t) ? null : { act, o: { bow: -1 } };
-    }, T + 4);
+      gates(t); return h.over(map, t) ? null : { act, o: { bow: -1 } };
+    }, T + 6);
+    assert(!seen && GATE.z.every((z, k) => Math.abs(h.door(map, k, T + 6) - GATE.idle[k]) < 1e-6), side + ': 지나간 문이 닫히지 않는다');
   }
   assert(jump < 0.02, '칸이 바뀔 때 자리가 튄다 ' + jump);
-  for (const side of ['L', 'R']) { // CCTV 이름표와 같은 쪽: 왼쪽 복도의 괴물은 왼쪽 벽 문에서, 오른쪽 복도의 괴물은 오른쪽 벽 문에서 나오고 그리로 돌아간다(office.js 옆 철문·aimCctv와 짝)
-    const h = new Hall(side), out = (T) => (h.at('tv', T).x - DOOR_X[side]) * Math.sign(DOOR_X[side]); h.move(0, 0); h.move(1, 1); const came = out(1.1); h.move(0, 5);
-    assert(came > 0.3 && out(6.5) > 0.3, side + ': 괴물이 이름표와 반대쪽 벽에서 드나든다');
+  assert(doors > 140 && gap > 0.3, '괴물과 문짝이 부딪힌다 ' + [doors, gap]);
+  for (const side of ['L', 'R']) { // 안 보이는 동안(신호 끊김, 다른 화면)에는 문도 움직이지 않는다: 열린 문이 괴물의 자리를 알려 주지 않게
+    const h = new Hall(side); h.move(0, 0); h.move(1, 1); assert(h.door('tv', 1, 1.8) > 1); h.move(2, 1.8, true); for (const map of ['tv', 'real']) for (let k = 0; k < 3; k++) assert.equal(h.door(map, k, 1.81), GATE.idle[k]);
+    h.move(0, 5, true); assert(h.gone(5) && h.door('tv', 1, 5.1) === GATE.idle[1]);
   }
   for (const side of ['L', 'R']) for (const [name, act, sec, t0] of [['charge', ACTS.charge(side), 4.4, CFG.MON.BURST], ['lockerJump', ACTS.lockerJump(side === 'L' ? Math.PI / 2 : -Math.PI / 2), 3.5, 0], ['pass', ACTS.pass(side), 9], ['gaze', ACTS.gaze(side, { at: 2, end: 4.4 }), 7], ['gaze', ACTS.gaze(side, { at: 2, end: 6.2 }), 9], ['hunt', ACTS.hunt(side), CFG.MON.HUNT]]) {
     const o = {}, tip = watch(name, (t) => { if (t0 !== undefined) o.jumpT = t - t0; return { act, o }; }, sec);
     if (t0 !== undefined) for (const at of HITS) assert(tip(t0 + at - 0.2) - tip(t0 + at + 0.05) > 0.8, name + ': 맞는 순간과 방망이가 어긋난다 ' + at);
   }
   assert(fast < 9, '한순간에 너무 멀리 간다 ' + fast); assert(slip < 0.2, '딛은 발이 미끄러진다 ' + slip);
-  console.log(`움직임 검사 통과 (복도 이동 ${walks}번, 가장 빠를 때 ${fast.toFixed(1)}m/s, 칸이 바뀔 때 어긋남 ${(jump * 100).toFixed(1)}cm, 한 장면에서 딛은 발이 밀린 거리 최대 ${(slip * 100).toFixed(0)}cm)`);
+  console.log(`움직임 검사 통과 (복도 이동 ${walks}번, 가장 빠를 때 ${fast.toFixed(1)}m/s, 칸이 바뀔 때 어긋남 ${(jump * 100).toFixed(1)}cm, 한 장면에서 딛은 발이 밀린 거리 최대 ${(slip * 100).toFixed(0)}cm, 옆 철문으로 드나듦 ${doors}번, 몸 한가운데와 문짝 사이 최소 ${(gap * 100).toFixed(0)}cm)`);
 }
