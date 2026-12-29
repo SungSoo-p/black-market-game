@@ -442,7 +442,7 @@ export function createOffice(canvas) {
     dm.tag = 'core'; for (const hy of [0.3, 1.1, 1.9]) dm.add(new THREE.CylinderGeometry(0.011, 0.011, 0.1, 4, 1, true), knobM, M(dir * 0.005, hy, 0.03)); // 경첩
     scene.add(pivot); const meshes = dm.build(pivot); for (const m of meshes) bake.receive(m, { still: true });   // 언제 다시 굽든 닫힌 자리에서 빛을 받는다(괴물이 나갈 때 문이 열린 채로 구우면 손잡이 쪽이 까매져, 닫혀도 벌어진 문처럼 보인다). 그림자는 드리우지 않는다
     pivot.traverse((c) => { c.userData.tag = 'door' + side; }); // 문 클릭 = 문구멍으로 복도 보기
-    doors[side] = { pivot, meshes, dir, angle: 0, target: 0, shake: 0 };
+    doors[side] = { pivot, meshes, dir, angle: 0, target: 0, shake: 0, hits: [] };   // shake: 문고리가 도는 동안의 잔떨림 · hits: 문을 치는 시각들(노크, 잠긴 문 덜컥)
   }
 
   // ── 클릭 대상: TV 두 대와 사물함. 모양은 앞벽 소품(fr)에 합쳐 그리고, 여기에는 그리지 않는 판정용 상자만 둔다. 화면은 가운데가 살짝 볼록한 곡면.
@@ -937,13 +937,14 @@ export function createOffice(canvas) {
     setTitleView(v) { titleView = v; baseFov = v ? 72 : 65; fitFov(); },
     look(nx, ny) { tyaw = nx * 0.6; tpitch = -ny * 0.22; },
     lookBy(dx, dy) { tyaw = Math.min(0.7, Math.max(-0.7, tyaw + dx * 1.1)); tpitch = Math.min(0.25, Math.max(-0.25, tpitch - dy * 0.6)); }, // 터치로 밀기: 화면 폭만큼 밀면 1.1rad
-    knockDoor(side = mon.side) { if (doors[side]) doors[side].shake = 0.5; },
+    // 문을 친다: 소리가 나는 때(지금부터 몇 초 뒤)마다 문짝이 떨린다. 실제 시각으로 적어 두어, 다른 화면에서 난 노크가 사무실로 돌아왔을 때 뒤늦게 떨리지 않는다
+    jolt(side = mon.side, hits) { const d = doors[side], n = performance.now() / 1000; if (d) d.hits = (hits || [0]).map((h) => n + h); },
     setFake(side) { fakeSide = side; },
     // 새 판 시작·메인 메뉴 복귀: 점프 스케어·은신·문·괴물 상태를 처음으로 되돌린다
     reset() {
       jumping = false; jumpT = 0; hiding = false; peep = null; cctv = null; fakeSide = null; mon = NONE; grp = ''; halls.L.reset(); halls.R.reset(); crouch = false; crouchK = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
       monster.visible = false; setIR(false); scene.fog.density = FOG;
-      for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.fast = false; d.pivot.rotation.y = 0; }
+      for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.hits = []; d.fast = false; d.pivot.rotation.y = 0; }
       yaw = pitch = tyaw = tpitch = 0; chair.visible = true; setMess('');
     },
     jumpHits: HITS,
@@ -987,7 +988,8 @@ export function createOffice(canvas) {
       for (const d of Object.values(doors)) {
         d.angle += (d.target - d.angle) * Math.min(1, dt * (d.fast ? 16 : 5));
         d.shake = Math.max(0, d.shake - dt);
-        d.pivot.rotation.y = d.dir * (d.angle + (d.shake > 0 ? Math.sin(t * 70) * 0.03 * (d.shake / 0.5) : 0));
+        let j = d.shake > 0 ? Math.sin(t * 70) * 0.06 * d.shake : 0; for (const h of d.hits) if (t >= h && t < h + 0.45) j += Math.sin((t - h) * 50) * 0.034 * Math.exp((h - t) * 9);
+        d.pivot.rotation.y = d.dir * (d.angle + j);
       }
       placeMonster(dt); setLights(this._risk || 0); updateCamera(dt);
     },

@@ -257,7 +257,7 @@ export function audioTick() {
 }
 
 // ── 효과음
-const guard = (fn) => (...a) => { if (ensure()) fn(...a); };
+const guard = (fn) => (...a) => (ensure() ? fn(...a) : undefined);
 export const drum = guard((v = 1) => { for (let i = 0; i < 3; i++) wood(i * 0.3, [0.9, 0.7, 0.6][i] * v, 0.85, { wet: 0.5 }); });
 export const tungChant = guard((v = 1) => { for (let i = 0; i < 3; i++) { wood(i * 0.62, 0.9 * v, 0.9, { wet: 0.45 }); voice(i * 0.62, TUNG, { pitch: 78, vol: 0.55 * v, growl: 2.5 }); } });
 export const whisper = guard((v = 1) => { voice(0, SAHUR, { whisper: true, vol: 1.6 * v, wet: 0.6 }); voice(0.6, SAHUR, { whisper: true, vol: 0.9 * v, wet: 0.8 }); });
@@ -320,6 +320,7 @@ function doorBus(side) {   // 문 위치(좌/우)로 소리를 기울이고, 큰
 }
 // 속 빈 나무 문의 고유 진동(주파수, 길이, 세기): 손마디가 치면 문판 전체가 짧게 '퉁' 울린다
 const DOOR_MODES = [[86, 0.2, 0.85], [138, 0.15, 0.6], [201, 0.11, 0.48], [297, 0.08, 0.34], [452, 0.055, 0.22], [668, 0.035, 0.13], [1010, 0.022, 0.07]];
+const KNOCK_HITS = [0.02, 0.325, 0.635];   // 노크 녹음에서 두드리는 때(초, 파일 분석값)
 const knockSynth = guard((side) => {   // (대체용 합성 노크) 진짜 노크(세게, v ×1.8): 손마디 '똑' + 문판 '퉁' 울림 + 문틀 걸쇠 미세한 떨림, 문 쪽 방향에서
   const d = doorBus(side), gap = rnd(0.15, 0.2);
   const times = Math.random() < 0.3 ? [0, gap, gap * 2, gap * 3.4] : [0, gap * 0.95, gap * 2];
@@ -331,10 +332,11 @@ const knockSynth = guard((side) => {   // (대체용 합성 노크) 진짜 노�
     N(t + 0.002, 0.05, 0.2 * v, { f: 1500 * p, q: 3, dest: d });                       // 문판 표면 울림
     if (Math.random() < 0.5) N(t + 0.008, 0.035, 0.06 * v, { f: 3200, q: 6, dest: d }); // 문틀 속 걸쇠가 미세하게 떨림
   });
+  return times;
 });
-export const knock = guard((side) => {   // 노크: 녹음 mp3(문 쪽 방향으로 기울임). 아직 디코드 전이면 합성 노크
-  const k = playSample('knock', side); if (!k) { knockSynth(side); return; }
-  knocksOn.add(k); k.s.onended = () => knocksOn.delete(k);
+export const knock = guard((side) => {   // 노크: 녹음 mp3(문 쪽 방향으로 기울임). 아직 디코드 전이면 합성 노크. 두드리는 때(지금부터 몇 초 뒤)를 돌려준다: 문이 그때마다 떨린다(office.jolt)
+  const k = playSample('knock', side); if (!k) return knockSynth(side);
+  knocksOn.add(k); k.s.onended = () => knocksOn.delete(k); return KNOCK_HITS;
 });
 // 숨을 신호: 노크가 멈추고 문고리가 돌아간 뒤 문이 천천히 삐걱 열린다(녹음 4초, 한 번). 디코드 전이면 합성 덜컥
 let handleNow = null, handleAt = -99;
@@ -358,13 +360,13 @@ export const doorLeave = guard((side) => {   // 괴물이 사무실을 뒤지고
   const d = doorBus(side);
   O('sine', 75, 0, 0.5, 0.7, { to: 40, dest: d }); N(0, 0.12, 0.6, { brown: true, type: 'lowpass', f: 700, dest: d }); N(0.12, 0.02, 0.3, { f: 1800, q: 1, dest: d });
 });
-export const rattle = guard((side) => {   // 잠긴 문 손잡이(세게 비틂, v ×1.8): 쇠 울림 없이 둔탁한 '철컥'(걸쇠가 잠금에 걸림) + '덜컥'(문짝이 문틀에 부딪힘)
-  const d = doorBus(side), n = Math.random() < 0.6 ? 2 : 1;
+export const rattle = guard((side) => {   // 잠긴 문 손잡이(세게 비틂, v ×1.8): 쇠 울림 없이 둔탁한 '철컥'(걸쇠가 잠금에 걸림) + '덜컥'(문짝이 문틀에 부딪힘). 부딪히는 때(초)를 돌려준다(office.jolt)
+  const d = doorBus(side), n = Math.random() < 0.6 ? 2 : 1, hits = [];
   let t = 0;
   for (let i = 0; i < n; i++) {
     const v = rnd(0.75, 1) * 1.8, turn = rnd(0.05, 0.09), p = rnd(0.9, 1.1);
     N(t, turn, 0.06 * v, { brown: true, type: 'lowpass', f: 1200, a: 0.02, dest: d });          // 손잡이를 돌리는 둔한 마찰
-    const c = t + turn;
+    const c = t + turn; hits.push(c);
     N(c, 0.015, 0.6 * v, { f: 1800 * p, q: 0.9, dest: d });                                    // 철-
     N(c + rnd(0.012, 0.02), 0.02, 0.45 * v, { f: 1300 * p, q: 0.9, dest: d });                 // -컥
     N(c, 0.07, 0.45 * v, { brown: true, type: 'lowpass', f: 380, dest: d });                   // 덜-
@@ -375,6 +377,7 @@ export const rattle = guard((side) => {   // 잠긴 문 손잡이(세게 비틂,
     N(r, 0.03, 0.15 * v, { brown: true, type: 'lowpass', f: 600, dest: d });
     t = r + rnd(0.04, 0.08);
   }
+  return hits;
 });
 export const creak = guard(() => {
   if (now() - handleAt < 5) return;   // 방금 문고리·문 열림 녹음이 났으면 합성 삐걱은 생략

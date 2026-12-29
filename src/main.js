@@ -461,13 +461,14 @@ function setOtype(t) {
 function submit() { trade(action()); }
 function closeMenu() { $('cmenu').classList.add('hidden'); }
 // 문 앞 노크 시작(진짜 도착과 가짜 노크 공통): 글·소리가 같아 거래 화면만으로는 구분할 수 없다
+const knock = (side) => office.jolt(side, sfx.knock(side));   // 노크 소리와 문짝의 떨림은 늘 함께: 진짜와 가짜가 똑같다
 function doorThreat(side) {
   sysLog('[경고] 누군가 문을 두드린다! 지금 숨으면 들킨다. 문고리가 돌면 사물함(E). 아무도 없는 노크일 수도 있다.', 'horror');
-  sfx.call(); sfx.knock(side); office.knockDoor(side); crtShake(250); timers.knock = knockGap();
+  sfx.call(); knock(side); crtShake(250); timers.knock = knockGap();
 }
 // 걸어오던 괴물이 문 앞에 멈춰 섰거나, 더는 보고 있지 않다: 미뤄 둔 노크를 시작한다. 그사이 숨었으면 노크 없이 곧장 들어온다(events.js의 heard)
 function doorArrive() { const side = doorWait; doorWait = null; if (S.mon.pos >= 3 && !S.hiding && !S.mon.burstAt) { doorThreat(side); firstKnockTip(); if (beforeHush(S, 2.2)) timers.last = true; } }   // 정적 직전에 닿았으면 이 노크가 마지막 노크다
-function lockRattle(side) { lockWait = null; sysLog(`[잠금] ${side === 'L' ? '왼쪽' : '오른쪽'} 문고리가 덜컥거리다 멈췄다… 발소리가 멀어진다.`); sfx.rattle(side); }
+function lockRattle(side) { lockWait = null; sysLog(`[잠금] ${side === 'L' ? '왼쪽' : '오른쪽'} 문고리가 덜컥거리다 멈췄다… 발소리가 멀어진다.`); office.jolt(side, sfx.rattle(side)); }
 const knockGap = () => CFG.MON.KNOCK_GAP[0] + Math.random() * (CFG.MON.KNOCK_GAP[1] - CFG.MON.KNOCK_GAP[0]);
 function tryHide() {
   if (!playing() || S.paused || S.mode === 'hide') return;
@@ -744,7 +745,7 @@ function handle(events) {
       sysLog('쾅! 철문이 벌컥 열렸다!', 'horror');
     }
     else if (e.type === 'liquidate') { sysLog(`[강제청산] ${e.sym} 포지션이 전액 청산되었습니다.`, 'horror'); crtShake(300); sfx.liquidated(); renderTrade(true); }
-    else if (e.type === 'doom') { sysLog('[파산] 전 재산을 잃었다. 문 밖에서 북소리가 멈췄다… 퉁퉁퉁사후르가 온다!', 'horror'); sfx.laugh(); sfx.knock(S.mon.side); office.knockDoor(); crtShake(400); timers.knock = 1.2; }
+    else if (e.type === 'doom') { sysLog('[파산] 전 재산을 잃었다. 문 밖에서 북소리가 멈췄다… 퉁퉁퉁사후르가 온다!', 'horror'); sfx.laugh(); knock(S.mon.side); crtShake(400); timers.knock = 1.2; }
     else if (e.type === 'steal') { rec().hid++; sysLog(`[습격] 숨어서 넘겼다. 사무실을 뒤지고 현금 ${fe(e.amount)}원(${(stealRate(S) * 100).toFixed(1)}%)을 가져갔다. 보유 주식은 무사. (은신 재사용 대기 ${hideCooldown(S)}초)`, 'horror'); toast(`…현금 ${fe(e.amount)}원이 사라졌다`); sfx.laugh(); crtShake(250); if (S.mode === 'trade') renderTrade(true); }
     else if (e.type === 'hunt') { sysLog('[!!] 현금 2,000만 원 달성. …복도 끝에서 북소리가 빨라진다. 06:00까지 살아남아라. (사냥 모드: 퉁퉁퉁사후르가 더 자주, 더 빨리 온다)', 'horror'); toast('목표 달성! 이제 06:00까지 버텨라 — 퉁퉁퉁사후르가 사냥을 시작했다'); sfx.laugh(); crtShake(300); }
     else if (e.type === 'fakeKnock') { doorThreat(e.side); rec().fakes++; firstKnockTip(); }   // 가짜 노크: 거래 화면에서는 진짜 도착과 똑같다
@@ -772,8 +773,8 @@ function ambience(dt) {
   if (S.mode === 'cctv' || peepSide) { if (steps) { sfx.step(0.3); timers.step = 1.8; } }            // 보고 있다: 걸음마다
   else if (pos === 2 && (timers.step -= dt) <= 0) { sfx.step(0.3); timers.step = 1.8; }            // 문 근처: 희미한 발소리
   const mn = S.mon;
-  if (beforeHush(S, 1.3)) { if (!timers.last && !S.hiding && !doorWait) { timers.last = true; const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); } } else if (!beforeHush(S, 2.2)) timers.last = false; // 마지막 노크는 늘 정적 바로 앞에: 똑똑똑, 그리고 뚝
-  if ((pos >= 3 && !mn.rattled && !mn.burstAt || fkKnock) && !beforeHush(S, 2.2) && !S.hiding && (timers.knock -= dt) <= 0) { const sd = mn.side || mn.fakeSide; sfx.knock(sd); office.knockDoor(sd); timers.knock = knockGap(); } // 문 앞: 노크(간격이 들쭉날쭉해 멈춘 건지 쉬는 건지 소리로는 알기 어렵다)
+  if (beforeHush(S, 1.3)) { if (!timers.last && !S.hiding && !doorWait) { timers.last = true; knock(mn.side || mn.fakeSide); } } else if (!beforeHush(S, 2.2)) timers.last = false; // 마지막 노크는 늘 정적 바로 앞에: 똑똑똑, 그리고 뚝
+  if ((pos >= 3 && !mn.rattled && !mn.burstAt || fkKnock) && !beforeHush(S, 2.2) && !S.hiding && (timers.knock -= dt) <= 0) { knock(mn.side || mn.fakeSide); timers.knock = knockGap(); } // 문 앞: 노크(간격이 들쭉날쭉해 멈춘 건지 쉬는 건지 소리로는 알기 어렵다)
   if (pos >= 3 && mn.rattled && !mn.inside && !mn.burstAt && S.elapsedTime >= handleAt(S) && S.mode !== 'jumpscare') { if (sfx.hasSample('handle')) { if (!timers.handle) { sfx.handleOpen(S.mon.side); timers.handle = true; } } else if ((timers.rattle = (timers.rattle ?? 0) - dt) <= 0) { sfx.rattle(S.mon.side); timers.rattle = 0.55; } } if (!mn.rattled) timers.handle = false; // 문고리 덜컥 소리: 숨을 신호. 어느 화면에서든 들린다(2026-12-18 사용자 요청)
   if (pos >= 3 && S.hiding && (mn.inside || mn.hunting) && !office.gazing && steps) sfx.stepInside(1, mn.hunting);   // 은신 중: 사무실 안 발소리(발톱이 바닥을 긁는다). 아래 틈으로 보이는 발과 맞는다
   if (S.hiding && (mn.inside || mn.hunting) && (timers.heart = (timers.heart ?? 0) - dt) <= 0) { sfx.heart(); timers.heart = 0.55; }   // 심장 박동
