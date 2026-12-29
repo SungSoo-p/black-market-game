@@ -12,7 +12,7 @@ import { initMobile, isPhone, isTouch, tt } from './mobile.js';
 const $ = (id) => document.getElementById(id);
 const fe = (n) => Math.round(n).toLocaleString('ko-KR');
 const lev = () => Number($('lev').value) || 1;
-let otype = 'market', hoverY = null, ordKey = ''; // 주문 방식 · 차트 십자선 높이 · 주문/체결 목록 갱신 키
+let otype = 'market', hoverY = null, ordKey = '', ordLast = null; // 주문 방식 · 차트 십자선 높이 · 주문/체결 목록 갱신 키
 const SIDES = { buy, sell, short: shortOpen, cover: shortCover };
 const LABEL = { buy: '매수(롱)', sell: '매도(롱 청산)', short: '공매도(숏)', cover: '환매(숏 청산)' };
 const TEXT_BEND = 0.13; // 타이틀 글자 휨 정도 (배경 3D는 office.js의 k)
@@ -317,8 +317,8 @@ function renderOrders() {
   const m = S.market, orders = m.orders || [], fills = m.fills || [];
   const key = orders.map((o) => o.id).join(',') + '|' + fills.length + '|' + (fills.at(-1)?.t ?? '');
   $('fee-total').textContent = m.fees ? `수수료 누적 ${fe(m.fees)}원` : '';
-  if (key === ordKey) return;
-  ordKey = key;
+  if (key === ordKey && fills.at(-1) === ordLast) return;   // 체결 기록은 80개까지라 개수만으로는 같은 초에 난 새 체결을 놓친다
+  ordKey = key; ordLast = fills.at(-1);
   // 대기 중 지정가는 피드 위에 고정(취소 버튼), 새 체결은 통합 피드에 한 줄씩 추가
   $('log-pend').innerHTML = orders.map((o) => `<li class="pend s-${o.side}">⏳ 지정 ${SIDE_KO[o.side]} ${o.sym} ${fe(o.qty)}주 @ ${fe(o.limit)}${o.lev > 1 && (o.side === 'buy' || o.side === 'short') ? ` · ${o.lev}x` : ''} <button data-cancel="${o.id}">취소</button></li>`).join('');
   for (const f of fills.slice(-25)) {
