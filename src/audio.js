@@ -56,7 +56,8 @@ function ensure() {
   loadSamples();
   return A;
 }
-export function initAudio() { const c = ensure(); if (c && c.state === 'suspended') c.resume(); }
+const wake = () => { const p = A.resume(); if (p && p.catch) p.catch(() => { /* 다음에 누를 때 다시 시도한다(main.js) */ }); };
+export function initAudio() { if (ensure() && A.state !== 'running') wake(); }
 export const isMuted = () => muted;
 export const audioOn = () => !!A && A.state === 'running';
 export function setMuted(v) { muted = v; if (fxOut) fxOut.gain.value = fxGain(); }
@@ -67,7 +68,7 @@ export const fxVolume = () => fxVol;
 export function setFxVolume(v) { fxVol = clamp01(v); if (fxOut) fxOut.gain.value = fxGain(); }
 export const musicVolume = () => musicVol;
 export function setMusicVolume(v) { musicVol = clamp01(v); if (musicOut) musicOut.gain.value = musicGain(); }
-export function suspendAudio(on) { if (A) (on ? A.suspend() : A.resume()); }
+export function suspendAudio(on) { if (A) { if (on) A.suspend(); else wake(); } }
 
 // ── 재료
 function ir(sec, decay) {

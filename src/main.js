@@ -1100,6 +1100,8 @@ addEventListener('mousemove', (e) => { if (e.isTrusted && (S.mode === 'trade' ||
 for (const type of ['pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu'])
   addEventListener(type, (e) => { if (e.isTrusted) remapPointer(e); }, { capture: true });
 addEventListener('keydown', () => sfx.initAudio(), { once: true });
+// 휴대폰에서 다른 앱에 다녀오면 소리가 한 번에 되살아나지 않을 때가 있다: 멈춘 채면 다음에 누를 때 다시 살린다(문고리 소리를 놓치면 숨을 수 없다)
+for (const type of ['pointerup', 'keydown']) addEventListener(type, () => { if (!S.paused && !document.body.classList.contains('off') && !sfx.audioOn()) sfx.initAudio(); });
 const inTitle = () => S.mode === 'title' && !$('title').classList.contains('hidden');
 $('quality-t').onchange = (e) => { $('quality').value = e.target.value; $('quality').onchange({ target: e.target }); };
 $('btn-mute-t').onclick = () => toggleMute();
