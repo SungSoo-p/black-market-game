@@ -347,9 +347,10 @@ function stopHandle() {   // 문이 벌컥 열리거나 덮칠 때: 삐걱 소�
   if (!handleNow) return; const { s, g } = handleNow; handleNow = null; const t = now();
   g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.08); try { s.stop(t + 0.1); } catch (e) { /* 이미 멈춤 */ }
 }
+const SLAM_AT = 0.27, SCREAM_AT = 0.25;   // 녹음 앞의 조용한 부분(초)은 건너뛴다: 문이 열리는 순간 '쾅', 덮치는 순간 비명(파일 분석값)
 export const doorEnter = guard((side) => {   // 괴물이 들어온다: 문고리·삐걱 열림(handleOpen)에 이어 문을 쾅 닫는다(녹음). 디코드 전이면 합성 삐걱
   stopHandle();
-  if (!playSample('slam', side)) creak();
+  if (!playSample('slam', side, SLAM_AT)) creak();
 });
 const LEAVE_THUD = 1.51;   // 나가는 문 녹음에서 '쿵'(1.54초) 바로 앞의 조용한 곳(초). 그 앞은 살며시 여는 소리라 거의 들리지 않는다(파일 분석값)
 export const doorLeave = guard((side) => {   // 괴물이 사무실을 뒤지고 나가며 문을 닫는다(녹음). 문이 닫히는 순간(monLeave, office.setMonster)에 '쿵'이 나게 그 자리부터 튼다. 디코드 전이면 합성 '쿵'
@@ -400,8 +401,8 @@ const lockerBurstSynth = guard(() => {   // 합성 사물함 벌컥(녹음 대�
   metal(0, 260, 0.55, 1.8, { wet: 0.35 }); metal(0.01, 389, 0.35, 1.4, { wet: 0.35 }); metal(0.02, 611, 0.2, 1.0);
   O('sine', 90, 0, 0.8, 0.7, { to: 35 }); O('sawtooth', 600, 0.15, 0.9, 0.12, { to: 1400, lp: 4000 });
 });
-export const hideSound = guard(() => {   // 사물함에 들어감 + 떨리는 숨
-  O('sawtooth', 300, 0, 0.35, 0.05, { to: 210, bp: 900, q: 8 }); metal(0.35, 420, 0.22, 0.4); N(0.35, 0.08, 0.3, { brown: true, type: 'lowpass', f: 400 });
+export const hideSound = guard(() => {   // 사물함에 들어감(화면이 바뀌는 순간 철문이 '철컥' 닫힌다) + 떨리는 숨
+  metal(0.02, 420, 0.22, 0.4); N(0.02, 0.08, 0.3, { brown: true, type: 'lowpass', f: 400 });
   for (let i = 0; i < 2; i++) { const t0 = 0.6 + i * 2.1; N(t0, 0.95, 0.25, { f: 1150, q: 0.8, a: 0.7, wet: 0.1 }); N(t0 + 1.0, 1.0, 0.18, { f: 700, q: 0.9, a: 0.08, wet: 0.1 }); }
 });
 export const breath = guard(() => { N(0, 0.95, 0.2, { f: 1150, q: 0.8, a: 0.7, wet: 0.1 }); N(1.0, 1.0, 0.15, { f: 700, q: 0.9, a: 0.08, wet: 0.1 }); }); // 은신 중 숨: 들이쉬고 내쉬기 한 번
@@ -427,7 +428,7 @@ export const staticBurst = guard(() => { N(0, 0.02, 0.3, { type: 'highpass', f: 
 export const signalLost = guard(() => { N(0, 1.3, 0.16, { f: 3000, to: 600, q: 0.6 }); O('sine', 1000, 0, 0.9, 0.05, { to: 380 }); });
 export const scream = guard(() => {
   stopHandle();   // 점프 스케어 + BAD 저음. 비명은 녹음 mp3(정면, 4초부터 서서히 줄임), 디코드 전이면 합성 비명
-  const sc = playSample('scream', null);
+  const sc = playSample('scream', null, SCREAM_AT);
   if (sc) {
     const t = now(); sc.g.gain.setValueAtTime(SAMPLE_GAIN.scream, t + 3.8); sc.g.gain.linearRampToValueAtTime(0, t + 4.8); sc.s.stop(t + 4.9);
     O('sine', 120, 0, 1.5, 0.65, { to: 30 }); wood(0, 1, 0.7);   // 첫 충격(쿵)
