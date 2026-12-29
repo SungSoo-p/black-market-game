@@ -741,7 +741,7 @@ function handle(events) {
       sysLog('쾅! 사물함 철문이 벌컥 열렸다. …찾았다.', 'horror'); $('h-hide').textContent = '';
     }
     else if (e.type === 'doorBurst') {
-      if (S.mode !== 'office') setMode('office');
+      if (S.mode !== 'office' || peepSide) setMode('office');   // 반대쪽 문구멍을 보고 있었어도 사무실로: 소리만 나고 빈 복도가 보이지 않게
       office.look(e.side === 'L' ? -1 : 1, -0.1); sfx.doorBurst(); const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.7; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = 0; }); crtShake(600); document.body.classList.add('shaking');
       sysLog('쾅! 철문이 벌컥 열렸다!', 'horror');
     }
