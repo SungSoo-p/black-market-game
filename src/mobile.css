@@ -1,5 +1,5 @@
 /* 휴대폰 배치(body.m)와 터치 조작(body.touch). PC 화면은 style.css 그대로다. 기준 폭 360px. */
-#mtabs,#mticker,#touchbar,#look-l,#look-r,#btn-pause,#rotate{display:none}
+#mtabs,#mticker,#touchbar,#look-l,#look-r,#btn-pause{display:none}
 
 /* Netlify 배지(오른쪽 아래 197×64, 맨 위에 뜨는 iframe)가 있으면 그 높이만큼 아래를 비운다. 배지가 없으면 0 */
 body{--nb:0px}
@@ -26,7 +26,7 @@ body.m .mi{min-height:44px;font-size:20px}
 body.m .tv-soft .notice{display:none}   /* 같은 내용이 계약서에 있다. 좁은 화면에서는 로고와 겹친다 */
 body.m #t-set{max-width:none}
 body.m #t-set .mi2{min-height:42px}
-body.m #t-story{left:10px;right:10px;top:10px;bottom:calc(10px + var(--nb));width:auto;max-height:none;transform:none;padding:16px 16px 0;gap:9px}
+body.m #t-story{left:10px;right:10px;top:10px;bottom:calc(10px + var(--nb));width:auto;min-height:0!important;max-height:none;transform:none;padding:16px 16px 0;gap:9px}   /* min-height: 타자를 치는 동안 main.js가 적어 둔 높이. 상자가 화면에 맞춰져 있어 필요 없고, 휴대폰을 돌리면 버튼이 화면 밖으로 밀린다 */
 body.m #t-story .sy-l{margin-left:18px}
 body.m #t-story .st,body.m #t-story #btn-sy-back{position:sticky;bottom:0;flex:0 0 auto;min-height:50px;margin-bottom:12px;background:#0a1a10}
 body.m #t-story.forced .sy-sign{margin-top:auto}
@@ -146,7 +146,7 @@ body[data-mode="title"] #touchbar,body[data-mode="jumpscare"] #touchbar{display:
 /* 문을 가리지 않게 바닥 쪽에 둔다 */
 #look-l,#look-r{position:absolute;bottom:calc(84px + var(--nb));z-index:6;min-height:40px;padding:2px 14px;font-size:13px;color:#cfe8d8;background:#0a1410b0;border-color:#2c6b44}
 #look-l{left:8px}#look-r{right:8px}
-body.m[data-mode="office"]:not(.peep) #look-l,body.m[data-mode="office"]:not(.peep) #look-r{display:block}
+body.m:not(.land)[data-mode="office"]:not(.peep) #look-l,body.m:not(.land)[data-mode="office"]:not(.peep) #look-r{display:block}
 body.knock-tip #look-l,body.knock-tip #look-r{border-color:#ffcf6a;color:#fff3cf}
 body.m #hud,body.m.bent-cctv #hud{padding:12px 14px}
 body.m .hrow{gap:8px;justify-content:space-between;font-size:13px;white-space:nowrap}
@@ -164,10 +164,6 @@ body.m #cctv .cc-btns button{padding:2px;min-height:44px;font-size:12.5px;word-b
 body.m #cctv #cc-close{display:none}
 body.m[data-mode="hide"] #h-help,body.touch[data-mode="hide"] #h-help,body.m[data-mode="cctv"] #h-help,body.touch[data-mode="cctv"] #h-help{display:none}
 
-/* 휴대폰을 눕히면 안내만 (게임은 일시정지된다) */
-@media (pointer:coarse) and (orientation:landscape) and (min-width:501px) and (max-height:500px){
-  #rotate{position:fixed;inset:0;z-index:300;display:flex;align-items:center;justify-content:center;text-align:center;background:#050606;color:#c8f5d6;font-size:18px;line-height:1.8}
-}
 /* 낮은 화면(주소창이 보이는 휴대폰): 차트 자리를 먼저 지키고 주문 칸을 촘촘하게. 넘치면 주문 칸만 스크롤된다 */
 @media (max-height:700px){
   body.m #trade{grid-template-rows:auto auto auto minmax(142px,1fr) auto auto minmax(0,auto) auto}
@@ -191,3 +187,144 @@ body.m[data-mode="hide"] #h-help,body.touch[data-mode="hide"] #h-help,body.m[dat
 #touchbar [data-tb="crouch"].on{background:#5a3a08;color:#fff}
 body[data-mode="hide"] #touchbar{grid-auto-columns:auto;grid-template-columns:minmax(0,3fr) minmax(0,1fr)}
 body[data-mode="hide"] #touchbar button{min-height:58px}
+
+/* ───── 눕힌 휴대폰 (body.land) ─────
+   주소창이 보이는 갤럭시(780×280)처럼 위아래가 짧아서 쌓지 않고 옆으로 늘어놓는다:
+   [주문·포지션·소식] [상태 / 차트 / 소식 한 줄] [종목] [이동 버튼]
+   Netlify 배지(197×64)가 덮는 오른쪽 아래에는 버튼을 두지 않는다: 종목과 이동 버튼 두 칸을 합친 폭이 배지보다 넓고, 둘 다 배지 위에서 끝난다 */
+body.land{--pw:clamp(256px,38vw,330px);--sw:129px;--aw:70px;--bw:0px}
+body.land:has(iframe[title^="Powered by Netlify"]){--bw:197px}
+
+/* 거래 화면 */
+body.land #trade{padding:0;grid-template-columns:var(--pw) calc((100% - var(--pw) - var(--aw) - 4px) / 2) minmax(0,1fr) var(--sw) var(--aw);
+  grid-template-rows:24px 10px 14px minmax(0,1fr) auto;
+  grid-template-areas:"tabs clock goal goal acts" "tabs assets cash cash acts" "panel assets cash cash acts" "panel center center stocks acts" "panel ticker ticker stocks acts"}
+body.land #top .cell:not(.acts){padding:0 10px;align-content:center}
+body.land #top .gauge{margin:1px 0 0;height:2px}
+body.land #stocks{grid-template-columns:none;grid-template-rows:repeat(4,minmax(0,1fr));margin-bottom:var(--nb)}
+body.land .stock{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:0;padding:0 8px;border-bottom:0;border-left:3px solid transparent}
+body.land .stock.sel{border-left-color:var(--warn)}
+body.land .stock .pr{flex-direction:row}
+body.land #mticker{height:24px;padding:0 10px;line-height:24px;white-space:nowrap;text-overflow:ellipsis}
+/* 세 칸 모두 자리를 가득 채운다 (세로 화면처럼 주문 칸이 높이를 정하지 않는다) */
+body.land #side #ticket,body.land #positions,body.land #side #feed{height:auto;min-height:0}
+body.land #side #ticket{align-content:space-between;grid-auto-rows:minmax(min-content,48px)}   /* 높이가 남으면 버튼부터 48px까지 키운다 */
+body.land #ticket .row{align-items:stretch}
+body.land #ticket .submit{line-height:1.25}
+body.land #top .clockcell .lb{display:flex;gap:4px}   /* 좁으면 남은 시간 대신 단계 글자가 줄어든다 */
+body.land #stage-tag{min-width:0;overflow:hidden;text-overflow:ellipsis}
+body.land #clock-left{flex:0 0 auto}
+
+/* 이동 버튼: 거래 화면과 3D 화면이 같은 자리(오른쪽 끝)에 같은 순서로 놓인다 */
+body.land #top .acts,body.land #touchbar{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:minmax(0,1fr);grid-auto-rows:minmax(0,1fr);align-items:stretch;gap:5px;padding:5px}
+body.land #top .acts{margin-bottom:var(--nb)}
+body.land #touchbar{left:auto;right:0;top:0;bottom:var(--nb);width:var(--aw)}
+body.land #top .acts button,body.land #touchbar button{min-height:0;padding:2px;font-size:12px;line-height:1.3;white-space:normal;word-break:keep-all}
+body.land #top .acts .ic{display:block;margin:0 auto 3px}
+
+/* 사무실·CCTV·문구멍·사물함: 가로로 넓어 양쪽 문이 다 보이므로 [왼쪽 문]·[오른쪽 문] 버튼은 없다 */
+body.land #hud{right:var(--aw);padding:9px 14px}
+body.land .hrow{justify-content:flex-start;gap:18px}
+body.land #h-stat{margin-top:3px}
+body.land #h-toast{margin-top:5px}
+body.land #h-help{left:0;right:max(var(--aw),var(--bw));bottom:8px}
+body.land #h-hide{left:14px;right:auto;top:84px;bottom:auto;width:22vw;padding:0;font-size:16px;line-height:1.5;text-align:left}   /* 가운데 환기구와 발치의 틈을 가리지 않게 왼쪽 빈 곳에 */
+body.land #cctv .cc-top{top:9px;left:auto;right:calc(var(--aw) + 14px);gap:16px;font-size:13px}
+body.land[data-mode="cctv"] #h-toast{margin-top:5px}
+body.land #cctv .cc-btns{left:6px;right:auto;bottom:6px;width:104px;grid-template-columns:minmax(0,1fr)}
+body.land[data-mode="hide"] #touchbar{width:130px;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,3fr) minmax(0,1fr)}
+body.land[data-mode="hide"] #touchbar button{min-height:0}
+
+/* 타이틀: 로고 아래 메뉴를 두 줄로 나눠 놓는다 */
+body.land .tv-left{width:min(100%,560px);padding:12px 24px 10px;gap:6px}
+body.land .vcr{margin-bottom:6px}
+body.land .t-main{font-size:min(9vw,18vh)}
+body.land .t-sub{margin:4px 0 8px;font-size:min(3.4vw,8vh)}
+body.land #menu{display:grid;grid-template-columns:repeat(2,max-content);gap:0 34px}
+body.land .mi{min-height:40px;padding:0;font-size:18px}
+body.land #title #best{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:calc(100vw - 48px - var(--bw));font-size:10.5px;line-height:13px}
+body.land #t-msg{position:absolute;left:206px;bottom:44px;margin:0}   /* '종료' 옆 빈칸 */
+body.land #t-set{display:grid;grid-auto-flow:column;grid-template-columns:minmax(0,1fr) 140px;grid-template-rows:repeat(3,minmax(38px,auto));gap:6px 18px}
+body.land #t-set .mi2{min-height:0;padding:4px}
+body.land #mango-badge{bottom:calc(3vh + var(--nb))}
+/* 계약서: 왼쪽 글만 스크롤되고 서명란과 버튼은 오른쪽에 늘 보인다 */
+body.land #t-story{bottom:10px;display:grid;grid-template-columns:minmax(0,1fr) 196px;column-gap:18px;align-content:start;padding:12px 14px}
+body.land #t-story>*{grid-column:1}
+body.land #t-story .sy-sign,body.land #t-story .st,body.land #t-story #btn-sy-back{grid-column:2;grid-row:1/7;align-self:end;justify-self:stretch;position:sticky;margin:0}
+body.land #t-story .sy-sign{bottom:calc(var(--nb) + 62px);white-space:nowrap}
+body.land #t-story .sy-sign span{width:120px}
+body.land #t-story .st,body.land #t-story #btn-sy-back{bottom:var(--nb)}
+/* 단계 선택: 다섯 단계와 [뒤로]를 두 칸씩 */
+body.land #t-stage{top:calc(50% - var(--nb) / 2);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:min(680px,100vw - 20px);max-height:calc(100% - var(--nb) - 12px);padding:9px 12px}
+body.land #st-list{display:contents}
+body.land .st-h{grid-column:1/3;margin:0;font-size:13px;line-height:1.2}
+body.land .st,body.land #t-stage .mi2{min-height:48px;padding:2px 12px;font-size:15px}
+/* 창: 두 칸으로 */
+body.land .card,body.land .sc-card{padding:12px 16px}
+body.land #pause .card{display:grid;grid-template-columns:minmax(0,1.1fr) repeat(2,minmax(0,1fr));gap:8px 14px;width:min(640px,94vw);align-items:center}
+body.land #pause h2{margin:0}
+body.land #pause h2,body.land #pause p,body.land #btn-resume,body.land #btn-menu{grid-column:1}
+body.land #pause .q{grid-column:2/4}
+body.land #pause h2,body.land #pause .q:nth-of-type(1){grid-row:1}
+body.land #pause p,body.land #pause .q:nth-of-type(2){grid-row:2}
+body.land #btn-resume,body.land #btn-mute,body.land #btn-music{grid-row:3}
+body.land #btn-mute{grid-column:2}body.land #btn-music{grid-column:3}
+body.land #btn-menu,body.land #pause .q:nth-of-type(3){grid-row:4}
+body.land #pause .card button{min-height:44px;padding:3px 6px;font-size:14px;line-height:1.25;word-break:keep-all}
+body.land #pause #btn-resume{font-size:17px}
+/* 엔딩: 왼쪽에 결과, 오른쪽에 기록. 보상을 고를 때는 오른쪽에 보상이 오고 기록은 그 아래로. 버튼은 스크롤해도 늘 보인다 */
+body.land #end .card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(4,auto) 1fr;column-gap:22px;width:min(800px,96vw);padding:12px 18px 0}
+body.land #end .card>*{grid-column:1}
+body.land #end .card h1{font-size:26px;line-height:1.3}
+body.land #end .lead{margin-bottom:6px;font-size:13px;line-height:1.55}
+body.land #end #end-stats{grid-column:2;grid-row:1/6;margin:0;font-size:12px;align-self:start}
+body.land #end-stats td{padding:2px}
+body.land #end #end-reward{grid-column:2;grid-row:1/6;margin:0}
+body.land #end .card:has(#end-reward:not(.hidden)){grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+body.land #end .card:has(#end-reward:not(.hidden)) #end-stats{grid-column:1/3;grid-row:6;margin-top:10px}
+body.land .reward .rw-g{grid-template-columns:repeat(3,minmax(0,1fr))}
+body.land .reward button{padding:4px 6px;font-size:11.5px;line-height:1.3;word-break:keep-all}
+body.land #end #btn-restart:disabled{opacity:1;color:#4f7a62;background:#0a1d12;border-color:#1b4a2e}   /* 흐리게 하면 뒤로 지나가는 글자가 비친다 */
+body.land #end #btn-restart,body.land #end #btn-end-menu{grid-row:7;position:sticky;bottom:8px;margin:10px 0 8px;padding:4px;min-height:42px;font-size:15px;box-shadow:0 8px 0 var(--panel),0 -4px 0 var(--panel)}
+body.land #end #btn-end-menu{grid-column:2}
+/* 비밀 문서: 왼쪽에 제목과 버튼, 오른쪽에 본문 */
+body.land .sc-card{display:grid;grid-template-columns:200px minmax(0,1fr);grid-template-rows:repeat(3,auto) 1fr auto;column-gap:20px;width:min(760px,95vw)}
+body.land .sc-card>*{grid-column:1}
+body.land #sc-title{font-size:21px;letter-spacing:.04em;word-break:keep-all}
+body.land #sc-src{margin:4px 0 0;padding:0;border:0;word-break:keep-all}
+body.land #sc-body{grid-column:2;grid-row:1/6;padding-left:18px;border-left:1px dashed #5a2326}
+body.land #sc-body p{margin-bottom:7px;font-size:14px;line-height:1.6}
+body.land #secret .big{grid-row:5;position:sticky;bottom:0;margin:8px 0 0;padding:9px 4px;font-size:15px}
+
+@media (max-height:300px){   /* 주소창이 보이는 갤럭시: 지정가와 레버리지를 함께 써도 주문 칸이 스크롤되지 않게 */
+  body.land #side #ticket{gap:3px 4px;padding:3px 8px}
+  body.land #ticket .submit{padding:2px;font-size:13px}
+}
+@media (max-height:200px){   /* 앱 안 브라우저(카카오톡 등)는 숫자 자판만큼 화면이 줄어든다. 그때 아래에 붙은 주문 버튼이 입력 칸을 덮지 않게 */
+  body.land #ticket :is(.submit,#btn-panic){position:static}
+}
+/* 폭이 좁은 휴대폰(아이폰 SE 등): 종목을 차트 위 한 줄로 올리고, 배지가 덮는 만큼 아래 소식 칸을 높인다 */
+@media (max-width:699px){
+  body.land{--aw:60px}
+  body.land #trade{grid-template-columns:var(--pw) repeat(2,minmax(0,1fr)) var(--aw);grid-template-rows:24px 10px 14px auto minmax(0,1fr) auto;
+    grid-template-areas:"tabs clock goal acts" "tabs assets cash acts" "panel assets cash acts" "panel stocks stocks acts" "panel center center acts" "panel ticker ticker acts"}
+  body.land #stocks{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:none;margin:0}
+  body.land .stock{min-height:38px;padding:3px 5px;gap:0;border-left:0;border-bottom:2px solid transparent}
+  body.land .stock.sel{border-bottom-color:var(--warn)}
+  body.land .stock .pr{flex-direction:column}
+  body.land .tv-top:has(#t-set:not(.hidden)) :is(.t-main,.t-sub){display:none}   /* 설정의 [뒤로]가 배지에 가리지 않게 */
+  body.land #top .cell:not(.acts){padding:0 6px}
+  body.land #top .cell b{font-size:12.5px}
+  body.land #top .lb{font-size:10px}
+  body.land #top .acts .ic{display:none}
+  body.land #top .acts button,body.land #touchbar button{padding:2px 0;font-size:11.5px}
+  body.land #end #btn-restart{font-size:13px;letter-spacing:0}
+  body.land #cctv .cc-top{right:calc(var(--aw) + 9px);gap:9px;font-size:12px}
+  body.land #phead .price{font-size:17px}
+  body.land #ticket .pcts{gap:1px}
+  body.land #ticket .tab small{font-size:9px;letter-spacing:-.04em;white-space:nowrap}
+  body.land #ticket .submit{font-size:13px}
+  body.land #preview{grid-template-columns:auto 1fr;padding:3px 7px;line-height:13px}
+  body.land #preview dd:nth-of-type(odd):last-child{grid-column:auto}
+  body.land:has(iframe[title^="Powered by Netlify"]) #mticker{height:var(--nb);padding:4px calc(10px + var(--bw) - var(--aw)) 4px 10px;line-height:14px;white-space:normal}
+}

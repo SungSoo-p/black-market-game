@@ -20,8 +20,8 @@ const TEXT_BEND = 0.13; // 타이틀 글자 휨 정도 (배경 3D는 office.js�
 const SCREEN_BEND = 0.05; // 거래 화면·공지·계약서 휨 정도 (SVG 필터 #crt-bend). 클수록 작은 글씨가 픽셀 단위로 끊긴다
 
 let S = createState();
-// 화면을 눕히거나 다른 탭·앱으로 가면 일시정지(mobile.js). onAway: 일시정지가 없는 타이틀·엔딩에서는 소리만 멈췄다가 돌아오면 잇는다
-initMobile({ onLayout: () => { bendMaps(); setBend(); resize3d(); forceChart = true; }, onLeave: () => { if (!S.paused) pause(true); }, onAway: (away) => { if (!S.paused && !document.body.classList.contains('off')) sfx.suspendAudio(away); } });
+// 다른 탭·앱으로 가면 일시정지(mobile.js). onAway: 일시정지가 없는 타이틀·엔딩에서는 소리만 멈췄다가 돌아오면 잇는다
+initMobile({ onLayout: () => { closeMenu(); bendMaps(); setBend(); resize3d(); forceChart = true; }, onLeave: () => { if (!S.paused) pause(true); }, onAway: (away) => { if (!S.paused && !document.body.classList.contains('off')) sfx.suspendAudio(away); } });
 let office = null;
 let sel = 'ORION', side = 'long', act = 'open', feedF = 'all', fillSeen = new WeakSet();
 let quality = { scale: 1, fps: 60 };
@@ -966,7 +966,7 @@ $('btn-hide').onclick = tryHide;
 $('btn-pause').onclick = () => pause(true);
 { const b = TB('crouch'); // 누르고 있는 동안만 숙인다
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch { /* 무시 */ } setCrouch(true); });
-  b.addEventListener('pointerup', () => { if (!(S && S.paused)) setCrouch(false); });       // 일시정지(눕힘·앱 전환) 중에 뗀 것은 무시(Ctrl과 같다)
+  b.addEventListener('pointerup', () => { if (!(S && S.paused)) setCrouch(false); });       // 일시정지(앱 전환) 중에 뗀 것은 무시(Ctrl과 같다)
   b.addEventListener('pointercancel', () => { if (!(S && S.hiding)) setCrouch(false); });   // 전화·알림이 터치를 끊은 것은 손을 뗀 것이 아니다. 은신이 끝나면 풀린다
   b.addEventListener('contextmenu', (e) => e.preventDefault()); }
 $('touchbar').addEventListener('click', (e) => { const b = e.target.closest('[data-tb]'); if (b) ({ trade: toggleLook, back: () => setPeep(null), lock: tryLock, cctv: toggleCctv, hide: tryHide, crouch: () => {}, pause: () => pause(true) })[b.dataset.tb](); });
