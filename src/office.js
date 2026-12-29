@@ -440,7 +440,7 @@ export function createOffice(canvas) {
       dm.add(boxGeo(0.03, 0.06, 0.006, 0), knobM, M(dir * 0.72, 0.9, zs * 0.028));                                     // 열쇠 구멍 판
     }
     dm.tag = 'core'; for (const hy of [0.3, 1.1, 1.9]) dm.add(new THREE.CylinderGeometry(0.011, 0.011, 0.1, 4, 1, true), knobM, M(dir * 0.005, hy, 0.03)); // 경첩
-    scene.add(pivot); const meshes = dm.build(pivot); for (const m of meshes) bake.receive(m);   // 닫힌 자리에서 빛을 받는다. 그림자는 드리우지 않는다
+    scene.add(pivot); const meshes = dm.build(pivot); for (const m of meshes) bake.receive(m, { still: true });   // 언제 다시 굽든 닫힌 자리에서 빛을 받는다(괴물이 나갈 때 문이 열린 채로 구우면 손잡이 쪽이 까매져, 닫혀도 벌어진 문처럼 보인다). 그림자는 드리우지 않는다
     pivot.traverse((c) => { c.userData.tag = 'door' + side; }); // 문 클릭 = 문구멍으로 복도 보기
     doors[side] = { pivot, meshes, dir, angle: 0, target: 0, shake: 0 };
   }
@@ -614,7 +614,7 @@ export function createOffice(canvas) {
     }
     if (n >= 3) parts.push(flat('claw', 0.42, 0.63, LOCKER_X - 0.12, 0.9, -3.436, 0, 0, 0.06)); // 사물함 철문의 긁힌 자국(눈높이 틈은 비워 둔다)
     decorMesh.geometry.dispose(); decorMesh.geometry = bake.project(mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g))), lmBase);
-    if (bake.maps && moved) bake.start('room');   // 의자가 옮겨졌으니 그림자도 다시 굽는다(은신 중에 몇 프레임에 나눠서)
+    if (bake.maps && moved) bake.start('room');   // 의자가 옮겨졌으니 그림자도 다시 굽는다(괴물이 나가는 순간부터 몇 프레임에 나눠서)
   }
   // 사물함 안쪽에 손톱으로 새긴 글씨와 밤을 센 금 (은신 화면에서만 보인다)
   const inCv = document.createElement('canvas'); inCv.width = 512; inCv.height = 128;
@@ -920,7 +920,8 @@ export function createOffice(canvas) {
     setNight(flick, dim) { nightFlick = flick; nightDim = dim; }, // 스테이지 분위기(형광등 깜빡임·밝기)
     doorAngle(k) { return doors[k].angle; },
     // 규칙의 괴물 상태(mon). 보고 있을 때만 걸어서 옮기고, 안 보는 동안의 이동은 바로 그 자리로 간다. by = 늦어도 이 시간 안에 문 앞에 닿는다(초)
-    setMonster(m) { const was = mon; mon = m || NONE; for (const k in halls) halls[k].move(mon.side === k ? mon.pos : 0, mon.T, was.blind || !sees(k) || mon.T < was.T || mon.T - was.T > 0.25, mon.by); },
+    setMonster(m) { const was = mon; mon = m || NONE; if (was.phase === 'inside' && mon.pos < 3) Object.assign(doors[was.side], { angle: 0, target: 0 });   // 뒤지고 나가며 문을 닫는다. 사물함 안에서는 안 보이는 일이라, 나와 보면 이미 닫혀 있다
+      for (const k in halls) halls[k].move(mon.side === k ? mon.pos : 0, mon.T, was.blind || !sees(k) || mon.T < was.T || mon.T - was.T > 0.25, mon.by); },
     sees,
     get arriving() { return mon.pos >= 3 && mon.phase === 'wait' && sees(mon.side) && halls[mon.side].left(peep ? 'real' : 'tv', mon.T) > 0; },   // 문 앞까지 걸어오는 모습이 보이는 중
     // 잠긴 문: 보고 있으면 문 앞까지 와서 손잡이를 흔들어 보고 돌아선다. 손잡이에 닿을 때까지 걸리는 초를 돌려준다(안 보이면 0)

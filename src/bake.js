@@ -35,7 +35,8 @@ export function createBaker(renderer, { size = 2048, texel = 42, cube = 384 } = 
   }
   // 빛을 받는 메시(정점이 풀린 지오메트리). k: 해상도 배율
   // as: 굽는 동안만 쓰는 모양(정점 순서는 같다). 여닫히는 문짝처럼 면마다 빛을 재는 자세가 다를 때
-  function receive(mesh, { hall = false, k = 1, as = mesh.geometry } = {}) { recv.push({ mesh, hall, k, as, ch: chartsOf(mesh.geometry) }); }
+  // still: 등록할 때의 자리(닫힌 문)에서 빛을 잰다. 없으면 구울 때의 자리(옮겨진 의자)에서 잰다
+  function receive(mesh, { hall = false, k = 1, as = mesh.geometry, still = false } = {}) { if (still) mesh.updateWorldMatrix(true, false); recv.push({ mesh, hall, k, as, at: still ? mesh.matrixWorld.clone() : mesh.matrixWorld, ch: chartsOf(mesh.geometry) }); }
   // 그림자를 드리우는 메시. 그릴 때 뺀 뒷면까지 있는 원본(userData.full)을 쓴다. albedo: 되튀는 빛의 비율
   function occlude(mesh, { hall = false, albedo = 0.3 } = {}) { cast.push({ mesh, hall, albedo }); }
 
@@ -94,8 +95,8 @@ export function createBaker(renderer, { size = 2048, texel = 42, cube = 384 } = 
     };
     for (let j = 0; j < 4; j++) { P[j].set((j > 1 ? 1 : -1) * 0.4, 1.1, -1.6 + (j % 3 ? 0.4 : -0.4)); N[j].set(0, 0.7, 0.7); }
     quad(0, 0, 0, size, 2, 1, 1); room = 6;
-    all.forEach(([c, { mesh, as: g }, hall], k) => {
-      const w = mesh.matrixWorld, get = (j, v) => { P[j].fromBufferAttribute(g.attributes.position, c.i + v).applyMatrix4(w); N[j].fromBufferAttribute(g.attributes.normal, c.i + v).transformDirection(w); };
+    all.forEach(([c, { at: w, as: g }, hall], k) => {
+      const get = (j, v) => { P[j].fromBufferAttribute(g.attributes.position, c.i + v).applyMatrix4(w); N[j].fromBufferAttribute(g.attributes.normal, c.i + v).transformDirection(w); };
       get(0, 0); get(1, 1); get(3, 2);
       if (c.quad) get(2, 4); else { P[2].copy(P[1]).add(P[3]).sub(P[0]); N[2].copy(N[1]).add(N[3]).sub(N[0]); }
       quad(k + 1, c.x, c.y, c.W, c.H, c.w, c.h); if (!hall) room += 6;
