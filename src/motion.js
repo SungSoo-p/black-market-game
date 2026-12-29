@@ -160,13 +160,13 @@ export const ACTS = {
     const Y = track([[0, side === 'L' ? h * 0.8 : -0.1], [0.6, h * 0.95], [0.8, h], [3.9, h], [4.6, h + d * PI], [5.2, h + d * PI], [5.9, h + d * 2 * PI], [6.5, h + d * 2 * PI], [7.2, h + d * 3 * PI]]);
     return { at: (t) => ({ x: X(t), z: Z(t), yaw: Y(t) }), pose(P, t) { P.yaw = d * 0.72 * hump(t, 0.72, 1.12, 1.35, 1.85); P.pitch = 0.05 + 0.15 * sm(t - 3); } };
   },
-  // 은신: 들여다본다. 사물함 앞에 와서 돌아서고 → 허리를 낮춰 틈에 눈을 대고(at) → 떼고(end) → 반대편으로 간다. 발은 아래 틈에 계속 보인다
+  // 은신: 들여다본다. 사물함 앞에 와서 돌아서고 → 허리를 낮춰 틈에 눈을 대고(at. 나무가 우두둑 굽는 소리 sfx.lean과 함께 0.75초 동안) → 떼고(end) → 반대편으로 간다. 발은 아래 틈에 계속 보인다
   gaze: (side, { at, end }) => {
     const s = Math.sign(DOOR_X[side]), d = -s, h = d * PI / 2, len = end - at, half = len > 2.8 ? 0.17 : 0;   // half: 오래 볼 때는 반 걸음 물러났다가 다시 붙는다(가는 척)
     const X = track([[0, ENTER[side][0]], [0.5, LOCKER_X + s * 1.05], [1.2, LOCKER_X], [end + 0.2, LOCKER_X], [end + 1.1, LOCKER_X - s * 1.15], [end + 1.7, LOCKER_X - s * 1.9]]);
-    const Z = track([[0, ENTER[side][1]], [0.5, -2.34], [1.2, -2.6], [Math.max(1.25, at - 0.45), -2.62], [at, -2.84], [at + len * 0.4, -2.84], [at + len * 0.52, -2.84 + half], [at + len * 0.64, -2.84 + half], [at + len * 0.8, -2.84], [end, -2.84], [end + 0.35, -2.62], [end + 1.1, -2.3]]);
+    const Z = track([[0, ENTER[side][1]], [0.5, -2.34], [1.2, -2.6], [Math.max(1.25, at - 0.75), -2.62], [at, -2.84], [at + len * 0.4, -2.84], [at + len * 0.52, -2.84 + half], [at + len * 0.64, -2.84 + half], [at + len * 0.8, -2.84], [end, -2.84], [end + 0.35, -2.62], [end + 1.1, -2.3]]);
     const Y = track([[0, side === 'L' ? h * 0.8 : -0.1], [0.6, h * 0.95], [0.85, h], [1.4, h * 2], [end + 0.05, h * 2], [end + 0.55, h]]);
-    return { at: (t) => ({ x: X(t), z: Z(t), yaw: Y(t) }), pose(P, t) { const k = hump(t, at - 0.45, at, end, end + 0.32); P.crouch = 0.33 * k; P.pitch = 0.05 + 0.15 * k; P.back = hump(t, 0.35, 1.15, end + 0.15, end + 1.05); P.roll = 0.09 * Math.sin((t - at) * 0.9) * k; } };
+    return { at: (t) => ({ x: X(t), z: Z(t), yaw: Y(t) }), pose(P, t) { const k = hump(t, at - 0.75, at, end, end + 0.32); P.crouch = 0.33 * k; P.pitch = 0.05 + 0.15 * k; P.back = hump(t, 0.35, 1.15, end + 0.15, end + 1.05); P.roll = 0.09 * Math.sin((t - at) * 0.9) * k; } };
   },
   // 들켰다: 문에서 사물함 앞까지 곧장(HUNT 1.8초). 끝에서 빈손을 문손잡이로 뻗는다
   hunt: (side) => {
