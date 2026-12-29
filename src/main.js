@@ -730,7 +730,7 @@ function handle(events) {
     }
     else if (e.type === 'orderFill') {
       const o = e.order, r = e.r;
-      if (r.ok) { toast(`[지정가 체결] ${LABEL[o.side]} ${o.sym} ${fe(r.qty)}주 @ ${fe(r.price)} · 수수료 ${fe(r.fee)}원`); sfx.blip('fill'); }
+      if (r.ok) { toast(`[지정가 체결] ${LABEL[o.side]} ${o.sym} ${fe(r.qty)}주 @ ${fe(r.price)} · 수수료 ${fe(r.fee)}원${r.qty < o.qty ? ` (오른 값의 증거금에 맞춰 ${fe(o.qty - r.qty)}주 줄임)` : ''}`); sfx.blip('fill'); }
       else { sysLog(`[지정가 취소] ${LABEL[o.side]} ${o.sym} ${fe(o.qty)}주 @ ${fe(o.limit)} — ${r.msg}`, 'horror'); sfx.blip('err'); }
       if (S.mode === 'trade') renderTrade(true);
     }
@@ -883,10 +883,10 @@ function selectStock(sym) {
 }
 $('trade').addEventListener('pointerdown', (e) => { if (!e.target.closest('#cmenu')) closeMenu(); });   // 메뉴에 적힌 수량·배율이 지금 값과 달라지지 않게
 $('stocks').addEventListener('click', (e) => { const el = e.target.closest('.stock'); if (el) selectStock(el.dataset.sym); });
-// % 버튼: 진입이면 살 수 있는 최대 수량, 청산이면 보유 수량 기준
+// % 버튼: 진입이면 살 수 있는 최대 수량(지정가 주문이면 그 지정가로), 청산이면 보유 수량 기준
 document.querySelectorAll('.pct').forEach((b) => b.addEventListener('click', () => {
   const p = Number(b.dataset.p), hh = S.market.holdings[sel], a = action();
-  const base = a === 'buy' ? maxBuy(S.market, sel, lev()) : a === 'short' ? maxShort(S.market, sel, lev()) : a === 'cover' ? hh.sq : hh.qty;
+  const base = a === 'buy' ? maxBuy(S.market, sel, lev(), orderPrice()) : a === 'short' ? maxShort(S.market, sel, lev(), Math.max(orderPrice(), S.market.prices[sel])) : a === 'cover' ? hh.sq : hh.qty;   // 공매도는 지정가가 현재가보다 낮으면 바로 현재가에 체결된다
   $('qty').value = Math.max(base > 0 ? 1 : 0, p === 1 ? base : Math.floor(base * p)); renderTicket();
 }));
 $('levs').onclick = (e) => { const b = e.target.closest('[data-lev]'); if (!b) return; $('lev').value = b.dataset.lev; markLev(); renderTicket(); };

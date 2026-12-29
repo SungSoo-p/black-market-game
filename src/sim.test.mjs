@@ -1,6 +1,6 @@
 // node src/sim.test.mjs  — 로직만 헤드리스로 검증
 import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt } from './events.js';
-import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy, accrueInterest } from './market.js';
+import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy, maxShort, accrueInterest } from './market.js';
 import assert from 'node:assert';
 import { CFG } from './config.js';
 import { placeLimit, checkLimits, cancelOrder, feeOf } from './market.js';
@@ -121,6 +121,18 @@ console.log('정확성 검사 통과');
   assert(placeLimit(m2, 'ORION', 'buy', 1, m2.prices.ORION + 1000).immediate);
   const o2 = placeLimit(m2, 'ORION', 'short', 1, m2.prices.ORION * 2).order; assert(cancelOrder(m2, o2.id)); assert.equal(m2.orders.length, 0);
   assert.equal(placeLimit(m2, 'HELIX', 'sell', 1, 99999).ok, false, '보유 없이 지정가 매도 불가');
+  // 지정가 공매도 MAX: 지정가를 넘겨 체결돼도 취소되지 않고 모자란 만큼만 줄어든다. 현금을 다른 데 쓴 주문은 취소
+  let y = 99; const rn = () => (y = (y * 16807) % 2147483647) / 2147483647;
+  for (const now of [false, true]) for (const lev of [1, 5]) {
+    const a = createState(rn).market, pr = a.prices.NEXUS, li = Math.round(pr * 1.02), n = maxShort(a, 'NEXUS', lev, now ? pr : li);
+    assert(placeLimit(a, 'NEXUS', 'short', n, li, lev).pending); a.prices.NEXUS = li + 300; const g = checkLimits(a)[0];
+    assert(g.r.ok, '지정가 공매도 MAX는 지정가를 조금 넘겨도 체결'); assert(g.r.qty <= n && g.r.qty > n * 0.95, `줄어든 수량 ${n} → ${g.r.qty}`); assert(a.cash >= 0); assert.equal(a.orders.length, 0);
+    const b = createState(rn).market; placeLimit(b, 'NEXUS', 'short', maxShort(b, 'NEXUS', lev), Math.round(b.prices.NEXUS * 1.02), lev); buy(b, 'ORION', Math.floor(maxBuy(b, 'ORION') / 2)); b.prices.NEXUS = Math.round(b.prices.NEXUS * 1.02); assert.equal(checkLimits(b)[0].r.ok, false, '현금을 다른 데 쓴 주문은 취소');
+  }
+  // MAX 수량은 언제나 낼 수 있다: 싼 종목과 레버리지에서 반올림으로 1주 넘치지 않는다
+  { const a = createState(rn).market, h = a.holdings.TUNG; a.listed.TUNG = true;
+    for (let i = 0; i < 60000; i++) { Object.assign(h, { qty: 0, cost: 0, sq: 0, sm: 0, sl: 0, debt: 0 }); a.fills.length = 0; const c = a.cash = 1e6 + Math.floor(rn() * 3e7); a.prices.TUNG = 100 + Math.floor(rn() * 1400); const L = 1 + (i % 3), [mx, fn] = i % 2 ? [maxBuy, buy] : [maxShort, shortOpen], n = mx(a, 'TUNG', L);
+      assert(fn(a, 'TUNG', n, L).ok, `MAX ${n}주 ${L}x @ ${a.prices.TUNG}, 현금 ${c}`); } }
   console.log('수수료·지정가 검사 통과');
 }
 

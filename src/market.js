@@ -155,8 +155,10 @@ export function sellAll(m) {
   return sum;
 }
 
-export const maxBuy = (m, sym, lev = 1) => Math.max(0, Math.floor(m.cash / (m.prices[sym] * (1 / levOf(lev, sym) + CFG.FEE_RATE))));
-export const maxShort = (m, sym, lev = 1) => Math.max(0, Math.floor(m.cash / (m.prices[sym] * (CFG.SHORT_MARGIN / levOf(lev, sym) + CFG.FEE_RATE))));
+// 낼 수 있는 가장 많은 수량(price: 지정가 주문이면 그 지정가). 증거금과 수수료는 원 단위로 올리고 반올림해 빠지므로 나눗셈만으로는 드물게 1주가 넘친다: 낼 수 있을 때까지 줄인다
+const fit = (m, per, need) => { let n = Math.max(0, Math.floor(m.cash / per)); while (n > 0 && need(n) > m.cash) n--; return n; };
+export const maxBuy = (m, sym, lev = 1, price = m.prices[sym]) => { const l = levOf(lev, sym); return fit(m, price * (1 / l + CFG.FEE_RATE), (n) => Math.ceil((n * price) / l) + feeOf(n * price)); };
+export const maxShort = (m, sym, lev = 1, price = m.prices[sym]) => { const l = levOf(lev, sym); return fit(m, price * (CFG.SHORT_MARGIN / l + CFG.FEE_RATE), (n) => marginOf(n * price, l, sym) + feeOf(n * price)); };
 export const avgPrice = (m, sym) => { const h = m.holdings[sym]; return h.qty ? h.cost / h.qty : 0; };
 export const avgShortPrice = (m, sym) => { const h = m.holdings[sym]; return h.sq ? h.sm / h.sq : 0; };
 export const holdingValue = (m, sym) => { const h = m.holdings[sym]; return h.qty ? Math.max(0, h.qty * m.prices[sym] - h.debt) : 0; }; // 롱 순자산(차입금 차감)
@@ -192,6 +194,7 @@ export function liqDistance(m, sym) {
 
 // ── 지정가 주문: 가격이 지정가에 닿으면 그 시점 현재가(지정가 이하/이상)로 체결된다.
 // 매수·환매는 현재가 ≤ 지정가, 매도·공매도는 현재가 ≥ 지정가. 체결 시 현금이 모자라면 주문은 취소된다.
+// 공매도만은 낼 때보다 오른 값에 체결되어 증거금이 더 든다: 낼 때(ref) 감당할 수 있던 수량이면 모자란 만큼만 줄여 체결한다(MAX로 건 주문이 늘 취소되지 않게).
 export const ORDER_FN = { buy, sell, short: shortOpen, cover: shortCover };
 const crosses = (side, price, limit) => (side === 'buy' || side === 'cover' ? price <= limit : price >= limit);
 export function placeLimit(m, sym, side, qty, limit, lev = 1) {
@@ -209,7 +212,7 @@ export function placeLimit(m, sym, side, qty, limit, lev = 1) {
     return r.ok ? { ...r, immediate: true } : r;
   }
   if (!m.orders) m.orders = [];
-  const o = { id: m.nextId = (m.nextId || 1) + 1, sym, side, qty, limit, lev: levOf(lev, sym) };
+  const o = { id: m.nextId = (m.nextId || 1) + 1, sym, side, qty, limit, lev: levOf(lev, sym), ref: m.prices[sym] };
   m.orders.push(o);
   return { ok: true, pending: true, order: o };
 }
@@ -224,7 +227,8 @@ export function checkLimits(m) {
   if (!m.orders || !m.orders.length) return out;
   for (const o of m.orders.slice()) {
     if (!m.listed[o.sym] || !crosses(o.side, m.prices[o.sym], o.limit)) continue;
-    const r = ORDER_FN[o.side](m, o.sym, o.qty, o.lev, 'limit');
+    const trim = o.side === 'short' && o.qty <= maxShort(m, o.sym, o.lev, Math.min(o.limit, o.ref || o.limit));
+    const r = ORDER_FN[o.side](m, o.sym, trim ? Math.max(1, Math.min(o.qty, maxShort(m, o.sym, o.lev))) : o.qty, o.lev, 'limit');
     cancelOrder(m, o.id); out.push({ order: o, r });
   }
   return out;
