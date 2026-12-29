@@ -736,7 +736,7 @@ export function createOffice(canvas) {
     if (!hiding) camera.position.add(V(Math.sin(yaw) * 0.42 + Math.sin(t * 0.6) * 0.006, pitch * 0.2 + Math.sin(t * 1.3) * 0.005, (Math.cos(yaw) - 1) * 0.35));   // 고개를 돌리면 머리도 그쪽으로 움직인다: 앞의 소품과 뒤의 벽이 어긋나며(시차) 거리가 느껴진다. 범위는 EYES 안
     const d = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
     if (hiding) camera.position.y = THREE.MathUtils.lerp(CAM_LOCKER.y, CROUCH_Y, crouchK * crouchK * (3 - 2 * crouchK));   // 숙이면 아래 틈으로 바닥 쪽만 보인다
-    if (hiding) { d.set(Math.sin(yaw) * 0.12, Math.sin(t * 1.7) * 0.01 - 0.07 * crouchK, 1).normalize(); camera.position.y += Math.sin(t * 1.7) * 0.002; } // 숨죽인 숨: 아주 미세하게 들썩인다
+    if (hiding) { d.set(-Math.sin(yaw) * 0.12, pitch * 0.18 + Math.sin(t * 1.7) * 0.01 - 0.07 * crouchK, 1).normalize(); camera.position.y += Math.sin(t * 1.7) * 0.002; } // 사물함 안에서는 방 쪽(+z)으로 돌아서 있어 화면 오른쪽이 -x다: 좌우 부호를 뒤집어야 마우스를 둔 쪽을 본다. 고개만 돌고 눈 자리는 그대로라 틈으로 보이는 것은 달라지지 않는다. 숨죽인 숨: 아주 미세하게 들썩인다
     camera.lookAt(camera.position.clone().add(d));
   }
 
