@@ -5,7 +5,7 @@ import { SCREAM_B64 } from './screamSample.js';
 import { STEPS_B64 } from './stepsSample.js';
 import { BAT_B64 } from './batSample.js';
 import { LOCKER_B64 } from './lockerSample.js';
-let A = null, out = null, fxOut = null, musicOut = null, rev = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false, fxVol = 1, musicVol = 1;
+let A = null, out = null, fxOut = null, musicOut = null, rev = null, revBuf = null, mrev = null, WN = null, BN = null, muted = false, musicMuted = false, fxVol = 1, musicVol = 1;
 // 음량(0~1)은 귀에 고르게 들리도록 제곱해서 게인에 쓴다. 음소거면 0
 const fxGain = () => muted ? 0 : fxVol * fxVol, musicGain = () => musicMuted || hush ? 0 : musicVol * musicVol;
 // 정적: 배경음악을 울림까지 한 번에 끊고(약 0.1초), 풀리면 천천히 되돌린다. 음소거·음량 설정과는 별개
@@ -48,13 +48,23 @@ function ensure() {
   const comp = A.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4;
   out = A.createGain(); out.gain.value = 0.8; out.connect(comp).connect(A.destination);
   // 효과음과 배경음악은 각자 출력·잔향을 따로 가져 따로 끌 수 있다
-  fxOut = A.createGain(); fxOut.gain.value = fxGain(); fxOut.connect(out);
   musicOut = A.createGain(); musicOut.gain.value = musicGain(); musicOut.connect(out);
-  const buf = ir(3.4, 2.4);
-  rev = A.createConvolver(); rev.buffer = buf; const rg = A.createGain(); rg.gain.value = 0.6; rev.connect(rg).connect(fxOut);
+  const buf = revBuf = ir(3.4, 2.4); fxChain();
   mrev = A.createConvolver(); mrev.buffer = buf; const mg = A.createGain(); mg.gain.value = 0.6; mrev.connect(mg).connect(musicOut);
   loadSamples();
   return A;
+}
+function fxChain() {   // 효과음의 출력과 잔향
+  fxOut = A.createGain(); fxOut.gain.value = fxGain(); fxOut.connect(out);
+  rev = A.createConvolver(); rev.buffer = revBuf; const g = A.createGain(); g.gain.value = 0.6; rev.connect(g).connect(fxOut);
+}
+// 장면이 통째로 바뀔 때(메인 메뉴로, 엔딩 뒤 새 밤) 앞 장면의 효과음을 걷는다: 울리던 것도 예약해 둔 것도 함께 사라지고, 다음 소리는 새 길로 나간다
+export function cutFx() {
+  if (!A) return; const old = fxOut;
+  if (A.state === 'running') old.gain.setTargetAtTime(0, A.currentTime, 0.04); else old.gain.value = 0;   // 일시정지로 멈춰 있었으면 풀리는 순간에도 새지 않게 바로
+  setTimeout(() => old.disconnect(), 500);
+  for (const k in busCache) delete busCache[k];
+  roomIn = handleNow = null; knocksOn.clear(); fxChain();
 }
 const wake = () => { const p = A.resume(); if (p && p.catch) p.catch(() => { /* 다음에 누를 때 다시 시도한다(main.js) */ }); };
 export function initAudio() { if (ensure() && A.state !== 'running') wake(); }
