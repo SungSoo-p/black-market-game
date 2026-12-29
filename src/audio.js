@@ -14,8 +14,9 @@ const knocksOn = new Set(); // 재생 중인 노크 녹음(파일이 길어 여�
 export function setHush(v) {
   if (v === hush) return; hush = v; if (!musicOut) return;
   const g = musicOut.gain, t = A.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.setTargetAtTime(musicGain(), t, v ? 0.03 : 0.8);
-  if (v) for (const k of knocksOn) { k.g.gain.setTargetAtTime(0, t, 0.03); try { k.s.stop(t + 0.3); } catch (e) { /* 이미 멈춤 */ } } // 긴 노크 녹음의 끝부분이 정적에 걸치지 않게
+  if (v) stopKnocks(); // 긴 노크 녹음의 끝부분이 정적에 걸치지 않게
 }
+function stopKnocks() { const t = A.currentTime; for (const k of knocksOn) { k.g.gain.setTargetAtTime(0, t, 0.03); try { k.s.stop(t + 0.3); } catch (e) { /* 이미 멈춤 */ } } }
 const busCache = {};
 const ok = () => !!A;
 
@@ -450,11 +451,14 @@ export const batHit = guard((last = false) => {   // 점프 스케어에서 방�
   s.buffer = smp.bat; s.playbackRate.value = last ? 0.9 : rnd(0.95, 1.05); g.gain.value = SAMPLE_GAIN.bat * (last ? 1.3 : 1);
   s.connect(g).connect(sfx(0.25)); s.start(now());
 });
+// 06:00: 문 앞의 노크와 삐걱임이 엔딩 화면 위로 이어지지 않게 끊고 시작한다
 export const winSound = guard(() => {
+  stopKnocks(); stopHandle();
   creak(); [261.6, 329.6, 392, 493.9, 587.3].forEach((f, i) => O('sawtooth', f, 1.2 + i * 0.12, 5, 0.035, { a: 1.8, lp: 1400, wet: 0.6 }));
   N(1.0, 5, 0.06, { f: 500, q: 0.4, a: 2, wet: 0.5 });
 });
 export const loseSound = guard(() => {
+  stopKnocks(); stopHandle();
   for (let i = 0; i < 4; i++) metal(i * 1.1, 196, 0.25, 2.5, { wet: 0.5 });
   [220, 261.6, 311.1].forEach((f) => O('triangle', f, 4.4, 3.5, 0.06, { a: 0.6, lp: 1000, wet: 0.6 }));
 });
