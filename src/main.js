@@ -298,15 +298,16 @@ function checkLiq() {
     } else if (d > CFG.LIQ_WARN * 1.5) liqWarned[st.sym] = false;
   }
 }
-// 현재 포지션 배지: 롱/숏, 수량, 진입가, 실질 배율, 평가손익
+// 현재 포지션 배지: 롱/숏, 수량, 진입가, 실질 배율, 평가손익. 실질 배율 = 지금 굴리는 금액 ÷ 지금 남은 내 돈: 산 값으로 재면 이자가 쌓일수록 값과 상관없이 커지다가 음수가 된다
+const levNow = (v, own) => (own > 0 ? Math.min(99, v / own) : 99);
 function posBadge(m, sym) {
   const h = m.holdings[sym], p = m.prices[sym];
   if (h.qty) {
-    const lv = h.qty * p > h.debt ? (h.cost / (h.cost - h.debt)) : 1, pl = (p - avgPrice(m, sym)) * h.qty;
+    const V = h.qty * p, lv = levNow(V, V - h.debt), pl = (p - avgPrice(m, sym)) * h.qty;
     return `<span class="pos long">▲ 롱(매수) 보유 ${fe(h.qty)}주 · 평균 ${fe(avgPrice(m, sym))}${h.debt ? ` · ${lv.toFixed(1)}x` : ''} · <b class="${pl >= 0 ? 'up' : 'dn'}">${pl >= 0 ? '+' : ''}${fe(pl)}</b></span>`;
   }
   if (h.sq) {
-    const lv = h.sm / (h.sl / CFG.SHORT_MARGIN || 1), pl = shortPnl(m, sym);
+    const V = h.sq * p, lv = h.sl < h.sm * CFG.SHORT_MARGIN * 0.99 ? levNow(V * CFG.SHORT_MARGIN, h.sl + h.sm - V) : 1, pl = shortPnl(m, sym);
     return `<span class="pos short">▼ 숏(공매도) ${fe(h.sq)}주 · 진입 ${fe(avgShortPrice(m, sym))}${lv > 1.05 ? ` · ${lv.toFixed(1)}x` : ''} · <b class="${pl >= 0 ? 'up' : 'dn'}">${pl >= 0 ? '+' : ''}${fe(pl)}</b></span>`;
   }
   return '<span class="pos none">포지션 없음</span>';
