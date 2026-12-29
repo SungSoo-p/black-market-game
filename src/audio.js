@@ -34,10 +34,10 @@ function loadSamples() {
   }
 }
 export const hasSample = (k) => !!smp[k];
-function playSample(k, side, delay = 0) {   // 문 쪽 방향(doorBus)으로 재생한다. 버퍼가 없으면 null
+function playSample(k, side, from = 0) {   // 문 쪽 방향(doorBus)으로 재생한다(from: 녹음의 이 초부터). 버퍼가 없으면 null
   if (!smp[k]) return null;
   const s = A.createBufferSource(), g = A.createGain(); s.buffer = smp[k]; g.gain.value = SAMPLE_GAIN[k];
-  s.connect(g).connect(doorBus(side)); s.start(now() + delay); return { s, g };
+  s.connect(g).connect(doorBus(side)); s.start(now(), from); return { s, g };
 }
 function ensure() {
   if (A) return A;
@@ -351,10 +351,11 @@ export const doorEnter = guard((side) => {   // 괴물이 들어온다: 문고�
   stopHandle();
   if (!playSample('slam', side)) creak();
 });
-export const doorLeave = guard((side) => {   // 괴물이 사무실을 뒤지고 지나가 문을 열고 닫고 나간다(녹음, 0.5초 뒤). 디코드 전이면 합성 '쿵'
-  if (playSample('leave', side, 0.5)) return;
+const LEAVE_THUD = 1.51;   // 나가는 문 녹음에서 '쿵'(1.54초) 바로 앞의 조용한 곳(초). 그 앞은 살며시 여는 소리라 거의 들리지 않는다(파일 분석값)
+export const doorLeave = guard((side) => {   // 괴물이 사무실을 뒤지고 나가며 문을 닫는다(녹음). 문이 닫히는 순간(monLeave, office.setMonster)에 '쿵'이 나게 그 자리부터 튼다. 디코드 전이면 합성 '쿵'
+  if (playSample('leave', side, LEAVE_THUD)) return;
   const d = doorBus(side);
-  O('sine', 75, 0.5, 0.5, 0.7, { to: 40, dest: d }); N(0.5, 0.12, 0.6, { brown: true, type: 'lowpass', f: 700, dest: d }); N(0.62, 0.02, 0.3, { f: 1800, q: 1, dest: d });
+  O('sine', 75, 0, 0.5, 0.7, { to: 40, dest: d }); N(0, 0.12, 0.6, { brown: true, type: 'lowpass', f: 700, dest: d }); N(0.12, 0.02, 0.3, { f: 1800, q: 1, dest: d });
 });
 export const rattle = guard((side) => {   // 잠긴 문 손잡이(세게 비틂, v ×1.8): 쇠 울림 없이 둔탁한 '철컥'(걸쇠가 잠금에 걸림) + '덜컥'(문짝이 문틀에 부딪힘)
   const d = doorBus(side), n = Math.random() < 0.6 ? 2 : 1;
