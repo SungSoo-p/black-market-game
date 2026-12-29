@@ -419,13 +419,14 @@ export const liquidated = guard(() => {
   for (let i = 0; i < 14; i++) o.frequency.setValueAtTime(800 * Math.pow(0.8, i) * rnd(0.85, 1.15), t + i * 0.05);
   g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
   o.connect(g).connect(sfx(0.3)); o.start(t); o.stop(t + 0.85);
-  O('sine', 70, 0.65, 1.2, 0.6, { to: 32 }); metal(0.65, 140, 0.15, 1.5);
+  O('sine', 70, LIQ_BOOM, 1.2, 0.6, { to: 32 }); metal(LIQ_BOOM, 140, 0.15, 1.5);
 });
 export const news = guard(() => { for (let i = 0; i < 9; i++) N(i * rnd(0.06, 0.09), 0.012, 0.16, { type: 'highpass', f: 3000 }); metal(0.6, 1800, 0.06, 0.6, { wet: 0.4 }); });
 export const chime = guard(() => { metal(0, 196, 0.35, 3.8, { wet: 0.5 }); metal(0.004, 197.6, 0.2, 3.5, { wet: 0.5 }); });
-export const listing = guard(() => {
-  N(0, 2.2, 0.25, { f: 300, to: 3000, q: 2, a: 2.0, wet: 0.6 }); metal(2.2, 98, 0.4, 4.5, { wet: 0.6 });
-  for (let i = 0; i < 3; i++) wood(2.6 + i * 0.3, 0.5, 0.9, { wet: 0.5 });
+export const LISTING_LEAD = 2.2, LIQ_BOOM = 0.65;   // 상장 소리의 종, 청산 소리의 '쿵'이 나는 때(초): 화면을 여기에 맞춘다(main.js)
+export const listing = guard(() => {   // 바람이 부풀어 오르다 → 종 → 퉁퉁퉁
+  N(0, LISTING_LEAD, 0.25, { f: 300, to: 3000, q: 2, a: 2.0, wet: 0.6 }); metal(LISTING_LEAD, 98, 0.4, 4.5, { wet: 0.6 });
+  for (let i = 0; i < 3; i++) wood(LISTING_LEAD + 0.4 + i * 0.3, 0.5, 0.9, { wet: 0.5 });
 });
 export const staticBurst = guard(() => { N(0, 0.02, 0.3, { type: 'highpass', f: 3000 }); N(0.02, 0.18, 0.12, { f: 6000, q: 0.5 }); O('sine', 1200, 0.2, 0.06, 0.05); });
 export const signalLost = guard(() => { N(0, 1.3, 0.16, { f: 3000, to: 600, q: 0.6 }); O('sine', 1000, 0, 0.9, 0.05, { to: 380 }); });

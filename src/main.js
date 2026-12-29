@@ -602,7 +602,7 @@ function showSecret(i) {
   $('sc-body').innerHTML = s.lines.map((t, k) => `<p style="animation-delay:${(d + k * gap).toFixed(2)}s">${t}</p>`).join('');
   $('btn-sc-ok').style.animationDelay = (d + s.lines.length * gap).toFixed(2) + 's';
   document.body.classList.remove('shaking'); $('secret').classList.remove('hidden'); S.mode = 'end';
-  setTimeout(() => sfx.staticBurst(), 300);
+  sfx.staticBurst();
 }
 const secretOpen = () => !$('secret').classList.contains('hidden');
 function closeSecret() { $('secret').classList.add('hidden'); sfx.blip('order'); showEnding(); }
@@ -716,11 +716,12 @@ function placeTips() {
   $('h-tips').classList.toggle('hidden', !on);
   if (on) for (const el of $('h-tips').children) { const [x, y] = office.spot(el.dataset.spot); el.style.left = x * 100 + '%'; el.style.top = y * 100 + '%'; }
 }
+const after = (sec, fn) => (timers.due ||= []).push([S.elapsedTime + sec, fn]);   // 소리의 한 지점에 맞춰 조금 뒤에 할 일. 게임 시간으로 세어 일시정지하면 소리와 함께 멈춘다
 function handle(events) {
   const quiet = hushed(S);   // 정적 중에는 뉴스 알림음도 내지 않는다(글은 그대로)
   const stole = events.some((e) => e.type === 'steal');   // 은신 성공 → 강탈 → 떠남은 한 줄로 합친다
   for (const e of events) {
-    if (e.type === 'news') { addMark(e.item); log(e.item.tag, e.item.text); if (quiet) { /* 소리 없음 */ } else if (e.item.fx === 'drum') sfx.drum(1); else if (e.item.list) sfx.listing(); else sfx.news(); if (e.item.list) { buildList(); crtShake(200); } }
+    if (e.type === 'news') { addMark(e.item); log(e.item.tag, e.item.text); if (quiet || e.item.list && timers.list) { /* 정적이거나, 상장 소리가 이미 울리고 있다(ambience) */ } else if (e.item.fx === 'drum') sfx.drum(1); else sfx.news(); if (e.item.list) { buildList(); crtShake(200); } }
     else if (e.type === 'hideEnd') { if (peekSeen) { peekSeen = false; try { localStorage.setItem(PEEK_KEY, '1'); } catch { /* 무시 */ } } if (isTouch()) setCrouch(false); if (e.early || !stole) sysLog(e.early ? '[경고] 너무 일찍 숨었다! 아직 문 앞에 있다…' : `은신 완료. (재사용 대기 ${e.cooldown}초)`, e.early ? 'horror' : 'sys'); sfx.lockerOut(); $('h-hide').textContent = ''; if (S.mode === 'hide') setMode('office'); }
     else if (e.type === 'monMove') {
       if (e.pos === 2) { if (S.mode !== 'cctv' && !peepSide || !watching(e.side)) sfx.step(0.3); }   // 보고 있으면 걸음마다 소리가 난다(ambience)
@@ -744,7 +745,7 @@ function handle(events) {
       office.look(e.side === 'L' ? -1 : 1, -0.1); sfx.doorBurst(); const f = $('flash'); f.style.transition = 'none'; f.style.opacity = 0.7; requestAnimationFrame(() => { f.style.transition = 'opacity .45s'; f.style.opacity = 0; }); crtShake(600); document.body.classList.add('shaking');
       sysLog('쾅! 철문이 벌컥 열렸다!', 'horror');
     }
-    else if (e.type === 'liquidate') { sysLog(`[강제청산] ${e.sym} 포지션이 전액 청산되었습니다.`, 'horror'); crtShake(300); sfx.liquidated(); renderTrade(true); }
+    else if (e.type === 'liquidate') { sysLog(`[강제청산] ${e.sym} 포지션이 전액 청산되었습니다.`, 'horror'); sfx.liquidated(); after(sfx.LIQ_BOOM, () => crtShake(300)); renderTrade(true); }
     else if (e.type === 'doom') { sysLog('[파산] 전 재산을 잃었다. 문 밖에서 북소리가 멈췄다… 퉁퉁퉁사후르가 온다!', 'horror'); sfx.laugh(); knock(S.mon.side); crtShake(400); timers.knock = 1.2; }
     else if (e.type === 'steal') { rec().hid++; sysLog(`[습격] 숨어서 넘겼다. 사무실을 뒤지고 현금 ${fe(e.amount)}원(${(stealRate(S) * 100).toFixed(1)}%)을 가져갔다. 보유 주식은 무사. (은신 재사용 대기 ${hideCooldown(S)}초)`, 'horror'); toast(`…현금 ${fe(e.amount)}원이 사라졌다`); sfx.laugh(); crtShake(250); if (S.mode === 'trade') renderTrade(true); }
     else if (e.type === 'hunt') { sysLog('[!!] 현금 2,000만 원 달성. …복도 끝에서 북소리가 빨라진다. 06:00까지 살아남아라. (사냥 모드: 퉁퉁퉁사후르가 더 자주, 더 빨리 온다)', 'horror'); toast('목표 달성! 이제 06:00까지 버텨라 — 퉁퉁퉁사후르가 사냥을 시작했다'); sfx.laugh(); crtShake(300); }
@@ -756,6 +757,7 @@ function handle(events) {
   }
 }
 function ambience(dt) {
+  if (timers.due) timers.due = timers.due.filter(([at, fn]) => S.elapsedTime < at || void fn());
   const pos = monNear(), steps = office.takeSteps();   // steps: 보이는 괴물이 바닥을 디딘 횟수. 보고 있을 때는 발이 닿는 순간 소리가 난다
   if (lockWait && (S.elapsedTime >= lockWait.at || !watching(lockWait.side))) lockRattle(lockWait.side);
   if (S.hiding && S.mon.peekAt) { // 들여다보기: 발소리가 사물함 앞에서 멎고 → 나무가 삐걱이며 허리를 숙인다 → (오래 볼 때) 반 걸음 물러나는 척
@@ -763,6 +765,8 @@ function ambience(dt) {
     if (timers.peek === 0 && k > -0.75) { timers.peek = 1; sfx.lean(); }
     if (timers.peek === 1 && len > 2.8 && k > len * 0.42) { timers.peek = 2; sfx.stepInside(0.8); }
   }
+  const up = S.news.find((n) => n.list && n.t > S.elapsedTime), wait = up ? up.t - S.elapsedTime : 9;   // 03:00 상장: 부푸는 소리를 먼저 틀어, 종이 울리는 순간에 종목이 뜨고 화면이 흔들린다
+  if (!timers.list && wait <= sfx.LISTING_LEAD && wait > sfx.LISTING_LEAD - 0.2 && !doorNear()) { timers.list = true; sfx.listing(); }   // 문 앞에 누가 있으면(진짜·가짜 똑같이) 틀지 않는다: 노크와 문고리 소리를 덮지 않게. 그때는 뉴스와 함께 북소리만 난다
   const hour = Math.floor(S.elapsedTime / (CFG.GAME_SECONDS / 6));                          // 정각(01:00~05:00)마다 벽시계 종
   if (timers.hour === undefined) timers.hour = hour; else if (hour > timers.hour) { timers.hour = hour; if (hour < 6 && !hushed(S)) sfx.chime(); }
   const blind = S.mode === 'cctv' && pos < 3 && S.elapsedTime < S.mon.glitchUntil;            // CCTV 신호 끊김
