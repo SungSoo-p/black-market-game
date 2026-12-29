@@ -64,7 +64,7 @@ export function cutFx() {
   if (A.state === 'running') old.gain.setTargetAtTime(0, A.currentTime, 0.04); else old.gain.value = 0;   // 일시정지로 멈춰 있었으면 풀리는 순간에도 새지 않게 바로
   setTimeout(() => old.disconnect(), 500);
   for (const k in busCache) delete busCache[k];
-  roomIn = handleNow = null; knocksOn.clear(); fxChain();
+  roomIn = handleNow = null; doorPan = {}; knocksOn.clear(); fxChain();
 }
 const wake = () => { const p = A.resume(); if (p && p.catch) p.catch(() => { /* 다음에 누를 때 다시 시도한다(main.js) */ }); };
 export function initAudio() { if (ensure() && A.state !== 'running') wake(); }
@@ -322,11 +322,14 @@ export const stepInside = guard((v = 1, fast = false) => {   // fast: 들켜서 
   s.connect(g).connect(sfx(0.2)); s.start(t, Math.max(0, st - 0.03), STEP_LEN);
   claw(v * (fast ? 0.7 : 0.55), fast ? { at: 0.16, dur: 0.16 } : undefined);
 });
-let roomIn = null;
+let roomIn = null, doorPan = {}, turned = false;
+const panAt = (side) => (side === 'L' ? -0.65 : side === 'R' ? 0.65 : 0) * (turned ? -1 : 1);
+// 사물함 안에서는 방 쪽으로 돌아서 있어 왼쪽 문이 오른쪽에 있다: 문소리의 좌우도 바꿔야 괴물이 나타나는 쪽에서 들린다(진짜·가짜 공통). 울리고 있던 소리는 함께 옮겨 가고, 새로 나는 소리는 처음부터 새 자리에서 난다
+export function turnBack(v) { if (v === turned) return; turned = v; for (const side in doorPan) doorPan[side].pan.setTargetAtTime(panAt(side), A.currentTime, 0.04); doorPan = {}; }
 function doorBus(side) {   // 문 위치(좌/우)로 소리를 기울이고, 큰 잔향 대신 작은 방 울림을 섞는다(헤드폰에서 문 쪽에서 들리게)
   if (!roomIn) { const c = A.createConvolver(); c.buffer = ir(0.5, 4); roomIn = A.createGain(); roomIn.gain.value = 0.35; roomIn.connect(c).connect(fxOut); }
-  const g = A.createGain(), pan = A.createStereoPanner ? A.createStereoPanner() : null;
-  if (pan) { pan.pan.value = side === 'L' ? -0.65 : side === 'R' ? 0.65 : 0; g.connect(pan).connect(fxOut); pan.connect(roomIn); }
+  const g = A.createGain();
+  if (A.createStereoPanner) { let p = doorPan[side]; if (!p) { p = doorPan[side] = A.createStereoPanner(); p.pan.value = panAt(side); p.connect(fxOut); p.connect(roomIn); } g.connect(p); }
   else { g.connect(fxOut); g.connect(roomIn); }
   return g;
 }

@@ -110,6 +110,7 @@ function setMode(m) {
     : m === 'hide' ? 'Ctrl 누르고 있기: 몸 숙이기' : officeHelp();
   touchBar();
   if (showThree) { resize3d(); office.setHide(m === 'hide'); }
+  if (m !== 'jumpscare') sfx.turnBack(m === 'hide');   // 사물함 안에서는 돌아서 있다(덮치는 장면은 보고 있던 쪽 그대로)
   if (m === 'trade') { forceChart = true; renderTrade(true); }
 }
 // 거래 화면 ↔ 사무실: 책상 위 모니터로 다가가고 물러난다. 규칙과 단축키는 setMode에서 바로 바뀌고 그림만 ZOOM_MS 동안 따라온다.
