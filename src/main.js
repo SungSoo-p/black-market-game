@@ -477,7 +477,7 @@ function tryHide() {
   const fooled = fakeActive(S), r = startHide(S);
   if (!r.ok) { if (r.msg) toast(r.msg); return; }
   if (fooled) rec().fooled++;
-  hidWalk = !!doorWait;
+  hidWalk = !!doorWait; peekSeen = false;   // 지난번에 들여다보기로 죽었으면 남아 있다: 그대로 두면 다음에 무사히 나오기만 해도 안내가 영영 꺼진다
   sfx.hideSound(); setMode('hide'); toast(''); // 숨었으니 "지금 숨어라" 같은 지난 안내를 지운다
 }
 // 숙이기(사물함 안): Ctrl이나 터치 버튼을 누르고 있는 동안. 판정은 events.js(S.crouch)
