@@ -179,7 +179,7 @@ function monsterMove(s, t, dt, rnd, ev) {
     }
     if (!m.rattled && !m.heard && !m.doomed && t >= m.attackAt - doorCue(s)) { m.rattled = true; ev.push({ type: 'doorRattle', side: m.side }); }
     if (t >= m.attackAt) {
-      if (s.hiding && m.heard && !m.doomed) { m.hunting = true; m.lockerAt = t + M.HUNT; ev.push({ type: 'monEnter', side: m.side, hunting: true }); }
+      if (s.hiding && m.heard) { m.hunting = true; m.lockerAt = t + M.HUNT; ev.push({ type: 'monEnter', side: m.side, hunting: true }); }
       else if (s.hiding && !m.doomed) {
         m.inside = true; m.insideAt = t;
         if ((s.visits > 0 || (s.stage || 1) > 1) && rnd() < PE.P) { m.peekAt = t + PE.WARN; m.peekEnd = m.peekAt + between(PE.SEC, rnd); s.hiddenUntil = m.peekEnd + PE.LEAVE; }
@@ -225,9 +225,9 @@ export function advance(s, dt, rnd = Math.random) {
     }
   }
 
-  // 전 재산 상실: 퉁퉁퉁사후르가 곧장 문 앞에 나타나 습격한다 (은신 불가)
-  if (!s.mon.doomed && t < CFG.GAME_SECONDS && totalAssets(s.market) < CFG.BROKE_BELOW) {
-    const m = s.mon; m.fakeSide = null; m.doomed = true; m.side = m.side || (rnd() < 0.5 ? 'L' : 'R'); m.pos = 3; m.graceLen = CFG.DOOM_SECONDS; m.attackAt = t + m.graceLen;
+  // 전 재산 상실: 퉁퉁퉁사후르가 곧장 문 앞에 나타나 습격한다 (은신 불가). 사무실을 뒤지는 중이면 나간 뒤에 되돌아오고, 사물함 안에 있으면 그 사물함으로 온다(heard)
+  if (!s.mon.doomed && !s.mon.inside && !s.mon.hunting && !s.mon.burstAt && t < CFG.GAME_SECONDS && totalAssets(s.market) < CFG.BROKE_BELOW) {
+    const m = s.mon; m.fakeSide = null; m.doomed = true; if (s.hiding) m.heard = true; m.side = m.side || (rnd() < 0.5 ? 'L' : 'R'); m.pos = 3; m.graceLen = CFG.DOOM_SECONDS; m.attackAt = t + m.graceLen;
     ev.push({ type: 'doom', side: m.side });
   }
 

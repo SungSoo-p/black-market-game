@@ -77,7 +77,18 @@ console.log('정확성 검사 통과');
   const s3 = createState(rnd); s3.market.cash = 1000; advance(s3, 1, rnd);
   assert(s3.mon.doomed && s3.mon.pos === 3); assert.equal(startHide(s3).ok, false);
   let end = null; for (let i = 0; i < 6 && !end; i++) for (const e of advance(s3, 1, rnd)) if (e.type === 'ending') end = e.ending;
-  assert.equal(end, 'BAD'); console.log('레버리지·파산 검사 통과');
+  assert.equal(end, 'BAD');
+  // 숨어 있는 동안의 파산: 어느 순간이든 곧 습격으로 끝난다. 뒤지는 중이면 나간 뒤에 되돌아오고, 사물함 안이면 사물함이 열린다(숨은 채 출입문 습격이 나오지 않는다)
+  for (const when of ['문고리', '뒤지는 중', '빈 복도']) {
+    const s = createState(rnd), m = s.mon, ev = []; Object.assign(s, { elapsedTime: 60, nextTick: 61, nextMonTick: 61, newsIdx: s.news.length }); if (when !== '빈 복도') Object.assign(m, { side: 'L', pos: 3, attackAt: 66, graceLen: 6 });
+    let broke = 0; while (!s.ending && s.elapsedTime < 90) {
+      for (const e of advance(s, 1 / 60, () => 0.99)) { ev.push(e.type); if (e.type === 'doorBurst') assert(!s.hiding, '숨은 채 출입문 습격'); if (e.type === 'doom') assert(!m.inside); }
+      if (!s.hiding && !broke && (when === '빈 복도' ? s.elapsedTime > 61 : m.rattled && s.elapsedTime > handleAt(s))) startHide(s);
+      if (s.hiding && !broke && (when === '뒤지는 중' ? m.inside : when === '문고리' ? s.elapsedTime > handleAt(s) + 0.5 : s.elapsedTime > 62)) { broke = s.elapsedTime; s.market.cash = 0; }
+    }
+    assert(broke && m.doomed && s.ending === 'BAD', `파산(${when}) 뒤 습격이 없다`); assert(s.elapsedTime - broke < 13, when); assert(ev.includes(when === '뒤지는 중' ? 'doorBurst' : 'lockerBurst'), when);
+  }
+  console.log('레버리지·파산 검사 통과');
 }
 
 { // 종목별 최대 배율 · 레버리지 이자
