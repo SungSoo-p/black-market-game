@@ -72,7 +72,8 @@ export function createState(rnd = Math.random, stage = 1, perks = {}) {
     paused: false,
     elapsedTime: 0,
     market,
-    hiding: false, crouch: false, visits: 0, visited: false, hiddenUntil: 0,   // crouch: 사물함에서 숙이고 있다(입력, main.js) · visits: 이번 밤에 뒤지고 나간 횟수 · visited: 이번 은신 중에 들어왔다 나갔다 hideCooldownUntil: 0, lockSide: null, lockUntil: 0, lockCooldownUntil: 0,
+    hiding: false, crouch: false, visits: 0, visited: false,   // crouch: 사물함에서 숙이고 있다(입력, main.js) · visits: 이번 밤에 뒤지고 나간 횟수 · visited: 이번 은신 중에 들어왔다 나갔다
+    hiddenUntil: 0, hideCooldownUntil: 0, lockSide: null, lockUntil: 0, lockCooldownUntil: 0,
     mon: newMon(), nextMonTick: 1,
     nextTick: 1, newsIdx: 0,
     ending: null,           // CLEAR(다음 스테이지) | GOOD(최종 스테이지 클리어) | NORMAL | BAD
