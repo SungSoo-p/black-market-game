@@ -4,7 +4,7 @@ import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxB
 import assert from 'node:assert';
 import { CFG } from './config.js';
 import { placeLimit, checkLimits, cancelOrder, feeOf } from './market.js';
-import { createRig, Motion, Hall, ACTS, HALL_Z, HITS } from './motion.js';
+import { createRig, Motion, Hall, ACTS, HALL_Z, HITS, DOOR_X } from './motion.js';
 const FEE = CFG.FEE_RATE; CFG.FEE_RATE = 0; // 기존 검사는 수수료 0으로, 아래 수수료 검사에서 되돌린다
 let x = 7; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
 function run(name, plan) {
@@ -323,6 +323,10 @@ console.log('정확성 검사 통과');
     }, T + 4);
   }
   assert(jump < 0.02, '칸이 바뀔 때 자리가 튄다 ' + jump);
+  for (const side of ['L', 'R']) { // CCTV 이름표와 같은 쪽: 왼쪽 복도의 괴물은 왼쪽 벽 문에서, 오른쪽 복도의 괴물은 오른쪽 벽 문에서 나오고 그리로 돌아간다(office.js 옆 철문·aimCctv와 짝)
+    const h = new Hall(side), out = (T) => (h.at('tv', T).x - DOOR_X[side]) * Math.sign(DOOR_X[side]); h.move(0, 0); h.move(1, 1); const came = out(1.1); h.move(0, 5);
+    assert(came > 0.3 && out(6.5) > 0.3, side + ': 괴물이 이름표와 반대쪽 벽에서 드나든다');
+  }
   for (const side of ['L', 'R']) for (const [name, act, sec, t0] of [['charge', ACTS.charge(side), 4.4, CFG.MON.BURST], ['lockerJump', ACTS.lockerJump(side === 'L' ? Math.PI / 2 : -Math.PI / 2), 3.5, 0], ['pass', ACTS.pass(side), 9], ['gaze', ACTS.gaze(side, { at: 2, end: 4.4 }), 7], ['gaze', ACTS.gaze(side, { at: 2, end: 6.2 }), 9], ['hunt', ACTS.hunt(side), CFG.MON.HUNT]]) {
     const o = {}, tip = watch(name, (t) => { if (t0 !== undefined) o.jumpT = t - t0; return { act, o }; }, sec);
     if (t0 !== undefined) for (const at of HITS) assert(tip(t0 + at - 0.2) - tip(t0 + at + 0.05) > 0.8, name + ': 맞는 순간과 방망이가 어긋난다 ' + at);

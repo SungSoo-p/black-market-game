@@ -17,7 +17,8 @@ const LAMP = 20, BOUNCE = 1.4, MOONLIGHT = 1.1;      // 형광등 밝기, 되튄
 const FOG = 0.085, CCTV_FOG = 0.045;             // 안개 밀도. CCTV는 옅게 해 약 17m 떨어진 문 앞 실루엣이 보이게 한다(0.085면 87%, 0.045면 44% 가려짐)
 const CCTV_LAMP_Z = -9, CCTV_LAMP = 2.4;                        // CCTV(IR) 조명 위치: 카메라(문 위) 앞쪽. 복도 끝의 괴물은 setIR의 자체 발광으로 보인다
 // CCTV 카메라: 문 위 천장에서 복도 끝을 본다. 괴물이 다가올수록 커지고, 문 앞에서는 화면을 채운다
-const aimCctv = (cam, side) => { cam.position.set(DOOR_X[side] - 0.32, 2.5, -4.35); cam.lookAt(DOOR_X[side] - 0.04, 0.85, -9); }; // 천장 구석: 가운데에 두면 매달린 전등이 복도 끝 괴물을 가린다
+// 천장 구석(가운데에 두면 매달린 전등이 복도 끝 괴물을 가린다). 옆 철문의 맞은편 구석이라 왼쪽 복도는 문과 괴물이 화면 왼쪽에, 오른쪽 복도는 오른쪽에 온다: 이름표를 안 봐도 어느 쪽인지 안다
+const aimCctv = (cam, side) => { const x = DOOR_X[side], m = Math.sign(x); cam.position.set(x - m * 0.32, 2.5, -4.35); cam.lookAt(x - m * 0.04, 0.85, -9); };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const TIP_SPOT = { L: V(DOOR_X.L, 2.38, -3.95), R: V(DOOR_X.R, 2.38, -3.95), cctv: V(-1.62, 1.45, -3.4) }; // 첫 노크 아이콘 자리: 양쪽 문 바로 위(문틈의 얼굴을 가리지 않게), 작은 TV 위
 
@@ -350,8 +351,8 @@ export function createOffice(canvas) {
   wbox(1.3, 2.8, 0.1, 0, 1.4, -22, tileM, 0.75);
   for (let i = 0; i < 6; i++) { const z = -8.0 - i * 2.6; for (const s of [-1, 1]) { wbox(0.12, 2.8, 0.26, s * 0.56, 1.4, z, RIB, 1.1); box(0.15, 0.16, 0.3, s * 0.56, 0.08, z, DARK, 0); } wbox(1.2, 0.1, 0.26, 0, 2.75, z, RIB, 1.1); }   // 기둥 5cm·들보 10cm만 튀어나온다: 카메라 바로 옆 벽을 가리지 않게
   cylZ(0.055, 17.9, -0.38, 2.7, -13.1, metalM, 7); cylZ(0.035, 17.9, 0.34, 2.71, -13.1, metalM, 6); cylZ(0.022, 17.9, 0.42, 2.66, -13.1, RUST, 5);   // 천장 배관
-  for (const [s, z] of [[-1, -7.0], [1, -12.2], [-1, -17.4]]) { // 옆 철문: 두꺼운 문틀 속으로 들어간 문짝 + 손잡이 + 번호판. 가운데 것은 조금 열려 안이 캄캄하다
-    const x = s * 0.55, open = z === -12.2;
+  for (const z of [-7.0, -12.2, -17.4]) { // 옆 철문: 두꺼운 문틀 속으로 들어간 문짝 + 손잡이 + 번호판. 가운데 것은 조금 열려 안이 캄캄하다(괴물이 드나드는 곳, motion.js DEN). 모두 바깥쪽 벽: 왼쪽 복도는 왼쪽, 오른쪽 복도는 오른쪽
+    const s = -1, x = s * 0.55, open = z === -12.2;
     for (const d of [-1, 1]) box(0.12, 2.08, 0.08, x, 1.04, z + d * 0.44, frameM, 0); box(0.12, 0.09, 0.96, x, 2.1, z, frameM, 0);
     if (open) { box(0.004, 2.0, 0.8, x - s * 0.002, 1.0, z, P(0x000000), 0); box(0.045, 1.98, 0.78, x - s * 0.13, 1.0, z - 0.03, metalM, 1, 0, s * 0.34); }
     else { box(0.02, 2.0, 0.8, x - s * 0.005, 1.0, z, metalM, 1); box(0.05, 0.03, 0.13, x - s * 0.045, 1.0, z + 0.27, brassM, 0); box(0.014, 0.09, 0.17, x - s * 0.02, 1.62, z, paperM, 0); }
@@ -474,7 +475,7 @@ export function createOffice(canvas) {
   let feedSide = 'L', feedSwapT = 0, feedT = 0;
   const drawCamLabel = () => {
     const g = camCv.getContext('2d'); g.clearRect(0, 0, 128, 16);
-    g.font = 'bold 11px monospace'; g.fillStyle = 'rgba(170,255,200,0.9)'; g.fillText(feedSide === 'L' ? 'CAM 1 좌측' : 'CAM 2 우측', 2, 12);
+    g.font = 'bold 11px monospace'; g.fillStyle = 'rgba(170,255,200,0.9)'; g.fillText(feedSide === 'L' ? 'CAM 1 왼쪽' : 'CAM 2 오른쪽', 2, 12);
     g.fillStyle = '#ff4040'; g.beginPath(); g.arc(104, 7, 3, 0, 7); g.fill(); g.fillStyle = 'rgba(255,120,120,0.9)'; g.fillText('REC', 109, 12);
     camTex.needsUpdate = true;
   };
@@ -768,7 +769,7 @@ export function createOffice(canvas) {
   function keyLight(view) {
     const X = DOOR_X[peep || mon.side] || 0, s = Math.sign(X) || 1;
     setGlow(view === 'cctv' ? 0.4 : hiding && gazing ? 0.1 : 0.75);
-    if (view === 'cctv') setKey(-1, 0.5, 0.3, 0, 0xc4e6d2, 15, 0.06);                                          // 적외선: 왼쪽 위에서 고르게(멀리 있어도 같은 밝기)
+    if (view === 'cctv') setKey((cctv || feedSide) === 'L' ? 1 : -1, 0.5, 0.3, 0, 0xc4e6d2, 15, 0.06);         // 적외선: 카메라가 달린 구석 쪽 위에서 고르게(멀리 있어도 같은 밝기)
     else if (view === 'peep') setKey(X - 0.55, 0.85, -4.0, 1, 0xffab70, peepDark ? 0 : 5, 0.004);              // 문구멍: 문 밑으로 새는 불빛이 얼굴을 아래에서 비춘다
     else if (jumping) jumpLocker ? setKey(LOCKER_X + 0.45, 0.75, -3.45, 1, 0xff6a42, 14, 0.012) : setKey(0.75, 0.55, 1.15, 1, 0xff6a42, 34, 0.015);   // 덮칠 때: 아래쪽 비스듬한 붉은 빛
     else if (hiding) gazing ? setKey(LOCKER_X + s * 0.4, 1.28, -3.42, 1, 0xff7850, 3, 0.004) : setKey(LOCKER_X + s * 1.0, 1.75, -3.35, 1, 0xff7850, 8, 0.006);                               // 사물함 앞: 열린 문 쪽에서 드는 빛

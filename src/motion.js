@@ -15,7 +15,7 @@ const hump = (t, a, b, c, d) => sm((t - a) / (b - a)) * (1 - sm((t - c) / (d - c
 export const LOCKER_X = 1.2, DOOR_X = { L: -3, R: 3 }, HOME_Z = 1.4;   // 사물함, 양쪽 문(복도)의 x, 사무실 시점의 z
 // 복도의 단계별 z (1 복도 끝, 2 문 근처, 3 문 앞). real = 문구멍, tv = CCTV·작은 TV: 복도 끝은 당겨 알아볼 수 있게, 문 앞은 실제 자리가 카메라 바로 밑이라 조금 뒤로
 export const HALL_Z = { real: [-17, -10, -4.7], tv: [-12.6, -8.9, -5.45] };
-const DEN = [0.47, -12.85], FAR = [0, -21.2];                         // 나타나고 사라지는 곳: 조금 열린 옆 철문 뒤(문짝에 가려진다), 복도 끝의 어둠. [왼쪽 복도 기준 x, z]
+const DEN = [-0.47, -12.85], FAR = [0, -21.2];                        // 나타나고 사라지는 곳: 바깥쪽 벽의 조금 열린 옆 철문 뒤(문짝에 가려진다), 복도 끝의 어둠. [왼쪽 복도 기준 x, z]
 const DODGE = [[-14.5, 0.12], [-11.3, -0.12], [-6.75, -0.13]];         // 손수레·떨어진 천장판·상자를 비켜 간다 [z, x]
 
 // ── 뼈대. 모델 좌표(발밑이 원점, +z가 앞). s = +1 방망이 든 쪽, -1 빈손 쪽
@@ -88,20 +88,20 @@ export class Hall {
   #curve(pts) { const c = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new V3(this.x + this.m * x, 0, z)), false, 'centripetal'); c.arcLengthDivisions = 40 * (pts.length - 1); return c; }   // 구간마다 똑같이 나눠야 이음매에서 속도가 출렁이지 않는다
   #via(a, b) { const lo = Math.min(a, b) + 0.7, hi = Math.max(a, b) - 0.7, k = DODGE.filter(([z]) => z > lo && z < hi).map(([z, x]) => [x, z]); return a < b ? k : k.reverse(); }
   #walk(map, from, pos, T, fade = false, by = 9) {
-    const [x, z, yaw = 0, vx = 0, vz = 0] = from || this.#here(map, T), z1 = HALL_Z[map][pos - 1], den = x > 0.3 ? [[0.2, -12.72], ...(z1 > -12 ? [[0.02, -12.25]] : [])] : [];
+    const [x, z, yaw = 0, vx = 0, vz = 0] = from || this.#here(map, T), z1 = HALL_Z[map][pos - 1], den = x < -0.3 ? [[-0.2, -12.72], ...(z1 > -12 ? [[-0.02, -12.25]] : [])] : [];
     const c = this.#curve([[x, z], ...den, ...this.#via(den.length ? -12 : z, z1), [0, z1]]), len = c.getLength(), v = clamp(vz, 0, 4), d = c.getTangentAt(0);
     const t = pos === 3 ? Math.min(clamp(0.35 + len / 3.4, 0.7, map === 'tv' ? 2.1 : 2.6), Math.max(0.6, by)) : clamp(0.5 + len / 2.3, 1.3, 2.7);   // 문으로 덤벼들 때는 빠르게, 다가올 때는 성큼성큼
     return { c, len, run: glide(len, t, Math.min(0.4, t * 0.3), pos === 3 ? 0.4 : 0.55, v), t0: T, T: t, wait: 0, yaw, pos, fade, drift: [vx - v * d.x * this.m, vz - v * d.z] };
   }
   #leave(map, T, from) {
-    const [x, z, yaw, vx, vz] = from || this.#here(map, T), far = map === 'real' && z < -13.5, c = this.#curve([[x, z], ...this.#via(z, far ? FAR[1] : -12), ...(far ? [FAR] : [[0.04, Math.min(z - 0.05, -12.35)], [0.24, -12.72], DEN])]), len = c.getLength(), wait = 0.3, t = clamp(0.4 + len / 2.4, 1, 3.1);
+    const [x, z, yaw, vx, vz] = from || this.#here(map, T), far = map === 'real' && z < -13.5, c = this.#curve([[x, z], ...this.#via(z, far ? FAR[1] : -12), ...(far ? [FAR] : [[-0.04, Math.min(z - 0.05, -12.35)], [-0.24, -12.72], DEN])]), len = c.getLength(), wait = 0.3, t = clamp(0.4 + len / 2.4, 1, 3.1);
     return { c, len, run: glide(len, t, 0.4, 0.3), t0: T, T: t + wait, wait, yaw, pos: 0, out: true, drift: [vx, vz] };
   }
   // 그 시각의 자리·방향·밝기(어둠 속에서 나타나고 사라진다). s = 걸어온 비율
   at(map, T) {
     let g = this.leg[map]; if (g.first && T < g.t0) g = g.first;
     if (g.stay) return { x: this.x + g.stay[0], z: g.stay[1], yaw: 0, shade: 1, s: 1, pos: g.pos };
-    const t = T - g.t0, m = this.m, head = (s) => { const k = 0.35 / g.len, a = g.c.getPointAt(Math.max(0, s - k)), b = g.c.getPointAt(Math.min(1, s + k)); return Math.atan2(b.x - a.x, b.z - a.z); }, face = (s) => { const h = head(s); return g.out ? m * PI + wrap(h - m * PI) : h * (1 - sm((s - 0.45) / 0.45)); };
+    const t = T - g.t0, m = this.m, head = (s) => { const k = 0.35 / g.len, a = g.c.getPointAt(Math.max(0, s - k)), b = g.c.getPointAt(Math.min(1, s + k)); return Math.atan2(b.x - a.x, b.z - a.z); }, face = (s) => { const h = head(s); return g.out ? wrap(h + m * PI) - m * PI : h * (1 - sm((s - 0.45) / 0.45)); };
     const s = clamp(g.run(t - g.wait) / g.len), p = g.c.getPointAt(s), turn = g.out ? 0.7 : 0.5; if (!g.fade && t < turn && g.f0 === undefined) g.f0 = face(0);   // 몸은 길의 앞뒤 35cm를 보고 돈다: 모퉁이에서 홉 꺾이지 않는다
     const slow = t < 0.6 ? t * (1 - t / 0.6) ** 2 : 0;   // drift: 새 길과 맞지 않는 지금까지의 속도. 걷다가 돌아설 때 한순간에 멈추지 않고 0.6초에 걸쳐 잦아든다
     return { x: p.x + this.m * g.drift[0] * slow, z: p.z + g.drift[1] * slow, yaw: face(s) + (g.fade || t >= turn ? 0 : (g.yaw - g.f0) * (1 - sm(t / turn))), shade: g.fade ? sm(t / 0.8) : g.out ? 1 - sm((s - 0.72) / 0.26) : 1, s, pos: g.pos };
