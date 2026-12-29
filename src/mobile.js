@@ -18,7 +18,7 @@ export function tt(s) {
 }
 
 // index.html에 적힌 글자도 한 번 바꾼다 (계약서 원문을 읽어 두기 전에 부른다)
-export function initMobile({ onLayout, onLeave }) {
+export function initMobile({ onLayout, onLeave, onAway }) {
   const cls = () => { document.body.classList.toggle('m', PHONE.matches); document.body.classList.toggle('touch', TOUCH.matches); };
   cls();
   if (TOUCH.matches) {
@@ -27,8 +27,8 @@ export function initMobile({ onLayout, onLeave }) {
   }
   for (const q of [PHONE, TOUCH]) q.addEventListener('change', () => { cls(); onLayout(); });
   LAND.addEventListener('change', () => { if (LAND.matches) onLeave(); });
-  // 다른 앱으로 가면 일시정지: 돌아왔을 때 화면을 파악하고 이어 할 수 있게
-  document.addEventListener('visibilitychange', () => { if (document.hidden && TOUCH.matches) onLeave(); });
+  // 다른 탭이나 다른 앱으로 가면 일시정지(PC도): 가려진 탭은 화면과 게임 시계가 멈추는데 소리만 흘러가서, 돌아오면 어긋나고 밀린 음표가 한꺼번에 터진다
+  document.addEventListener('visibilitychange', () => { if (document.hidden) onLeave(); onAway(document.hidden); });
   // 숫자 자판이 닫힌 뒤 화면이 밀려 있지 않게 (iOS)
   addEventListener('focusout', () => { if (PHONE.matches) scrollTo(0, 0); });
 }

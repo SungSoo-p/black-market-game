@@ -253,7 +253,7 @@ export function setBgm(name) {
 // 게임 루프에서 매 프레임 호출: 다가오는 음표를 0.3초 앞까지 예약
 export function audioTick() {
   if (!bgm || !A || A.state !== 'running') return;
-  for (const j of bgm.jobs) while (j.next < now() + 0.3) { j.fn(Math.max(0, j.next - now())); j.next += j.gap(); }
+  for (const j of bgm.jobs) { if (j.next < now() - 1) j.next = now(); while (j.next < now() + 0.3) { j.fn(Math.max(0, j.next - now())); j.next += j.gap(); } }   // 화면이 오래 멈췄다 풀리면 밀린 음표는 건너뛴다(한꺼번에 내면 귀가 아플 만큼 크다)
 }
 
 // ── 효과음

@@ -19,8 +19,8 @@ const TEXT_BEND = 0.13; // 타이틀 글자 휨 정도 (배경 3D는 office.js�
 const SCREEN_BEND = 0.05; // 거래 화면·공지·계약서 휨 정도 (SVG 필터 #crt-bend). 클수록 작은 글씨가 픽셀 단위로 끊긴다
 
 let S = createState();
-// 휴대폰·터치(mobile.js): 화면을 눕히거나 다른 앱으로 가면 일시정지
-initMobile({ onLayout: () => { bendMaps(); setBend(); resize3d(); forceChart = true; }, onLeave: () => { if (!S.paused) pause(true); } });
+// 화면을 눕히거나 다른 탭·앱으로 가면 일시정지(mobile.js). onAway: 일시정지가 없는 타이틀·엔딩에서는 소리만 멈췄다가 돌아오면 잇는다
+initMobile({ onLayout: () => { bendMaps(); setBend(); resize3d(); forceChart = true; }, onLeave: () => { if (!S.paused) pause(true); }, onAway: (away) => { if (!S.paused && !document.body.classList.contains('off')) sfx.suspendAudio(away); } });
 let office = null;
 let sel = 'ORION', side = 'long', act = 'open', feedF = 'all', fillSeen = new WeakSet();
 let quality = { scale: 1, fps: 60 };
