@@ -896,10 +896,11 @@ export function createOffice(canvas) {
     corridorLamp.color.setHex(lc); corridorLamp.position.copy(lp); corridorLamp.intensity = li; ambient.intensity = amb;
   }
   // 세로 화면: 가로 화각이 45도보다 좁아지지 않게 세로 화각을 넓힌다. 문구멍은 렌즈 지름을 화면 폭에 맞추므로 가로로 같은 각도를 담는다
+  // 눕힌 휴대폰: 위아래가 짧아 그대로면 문이 손톱만 하다. 가로 화각을 폭이 높이의 두 배인 PC 창만큼으로 묶고 그만큼 당겨 본다. CCTV(문 앞의 얼굴)와 사물함(발치의 틈)은 위아래가 잘리면 안 되어 그대로 둔다
   let baseFov = 65;
   function fitFov() {
     const a = camera.aspect, rad = Math.PI / 180, v = (half) => (2 * Math.atan(Math.tan(half * rad) / a)) / rad;
-    camera.fov = a >= 1 ? baseFov : peep ? v(baseFov / 2) : Math.max(baseFov, v(22.5)); camera.updateProjectionMatrix();
+    camera.fov = coarse && a > 2 && !cctv && !peep && !hiding ? 2 * Math.atan(Math.tan(baseFov / 2 * rad) * 2 / a) / rad : a >= 1 ? baseFov : peep ? v(baseFov / 2) : Math.max(baseFov, v(22.5)); camera.updateProjectionMatrix();
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 
@@ -940,7 +941,7 @@ export function createOffice(canvas) {
     takeSteps() { const n = monster.visible ? motion.steps : 0; motion.steps = 0; return n; },   // 지난번 뒤로 바닥을 디딘 횟수(발소리를 발에 맞춘다)
     setCrouch(v) { crouch = v; },
     setCctv(side) { cctv = side; setIR(!!side); scene.fog.density = side ? CCTV_FOG : FOG; baseFov = side ? 70 : 65; fitFov(); },
-    setHide(v) { hiding = v; chair.visible = !v; },   // 은신 화면에서는 의자가 틈 앞을 가리지 않게
+    setHide(v) { hiding = v; chair.visible = !v; fitFov(); },   // 은신 화면에서는 의자가 틈 앞을 가리지 않게
     get gazing() { return gazing; },
     setMess, setTraces,
     // 문구멍(side: 'L'|'R'|null). 화각을 넓혀 셰이더 어안 렌즈가 복도 전체를 담게 한다. dark: 복도 불 꺼짐(괴물이 안 보인다)
