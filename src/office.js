@@ -689,7 +689,7 @@ export function createOffice(canvas) {
       else if (mon.pos >= 3 && (phase === 'hunt' || phase === 'locker')) { key = phase; g = 'hide'; make = () => (phase === 'hunt' ? ACTS.hunt(door) : ACTS.locker(h)); }
     } else { // 복도: 사무실에서는 벽과 문에 가려지고 작은 TV에만 나온다
       const v = hallNow(), map = peep ? 'real' : 'tv';
-      if (v && !mon.blind && !halls[v].over(map, T)) { key = g = `${map} ${v}`; tt = T; make = () => ACTS.hall(halls[v], map); o.bow = peep && phase === 'rattle' ? T - at : -1; }   // 숨을 신호: 문구멍에서는 손잡이를 잡으려 몸을 숙인다
+      if (v && !mon.blind && !halls[v].over(map, T)) { key = g = `${map} ${v}`; tt = T; make = () => ACTS.hall(halls[v], map); o.bow = peep && phase === 'rattle' ? T - at : -1; for (const h of doors[v].hits) if (t >= h - 0.09 && t < h + 0.3) o.tap = t < h ? 1 - (h - t) / 0.09 : Math.max(o.tap || 0, Math.exp((h - t) * 14)); }   // bow: 숨을 신호. 문구멍에서는 손잡이를 잡으려 몸을 숙인다 · tap: 문 치는 소리(노크, 잠긴 문 덜컥)가 나는 순간마다 손이 문에 닿는다
     }
     const show = !!key, cut = g !== grp || !jumping && (T < seenT || T - seenT > 0.25);
     monster.visible = show; grp = g; seenT = T;

@@ -135,7 +135,7 @@ export class Hall {
 }
 
 // ── 장면마다의 길(at)과 자세(pose). t = 그 장면이 시작된 뒤 지난 초. 규칙의 시각(CFG)과 맞물린 값은 그 옆에 적었다
-// P: crouch 허리를 낮춘 깊이(m) · pitch·yaw·roll 몸통 기울기(rad) · back 방망이를 어깨 위로 메어 올린 정도 · reach 빈손을 뻗은 정도 · 그 밖은 lock(내려치기) 전용
+// P: crouch 허리를 낮춘 깊이(m) · pitch·yaw·roll 몸통 기울기(rad) · back 방망이를 어깨 위로 메어 올린 정도 · reach 빈손을 뻗은 정도 · fist 빈손을 들어 문에 올린 정도 · tap 그 손으로 문을 치는 순간(1) · 그 밖은 lock(내려치기) 전용
 const still = (x, z, yaw) => () => ({ x, z, yaw }), ENTER = { L: [-0.8, -2.75], R: [2.4, -3.2] };   // ENTER: 사물함에서 보이기 직전의 자리(문을 열고 들어오는 처음 0.5초는 시야 밖이다)
 export const ACTS = {
   // 복도. look = 문 앞에서 CCTV를 올려다본다(문고리가 돌 때도 자세가 같다: CCTV는 숨을 순간을 알려 주지 않는다). bow = 문구멍에서 손잡이를 잡으려 숙인 뒤 지난 초
@@ -145,7 +145,7 @@ export const ACTS = {
       const duck = 1 - sm(h.out ? (u - 0.45) / 0.6 : (u - 0.15) / 0.55); P.crouch = 0.17 * duck; P.pitch = 0.2 * duck; P.carry = 1 - sm((u - 0.3) / 0.8);
     }
     if (h.out) P.carry = Math.max(P.carry, sm(h.age / 0.25));   // 떠날 때는 돌아서면서부터 세워 든다: 앞으로 뻗은 채 돌면 벽을 긁는다
-    if (map === 'tv') P.pitch += h.pos === 3 ? -0.3 * sm((h.s - 0.8) / 0.2) : 0;
+    if (map === 'tv') { const k = h.pos === 3 && !h.out ? sm((h.s - 0.8) / 0.2) : 0; P.pitch -= 0.3 * k; P.fist = k; P.tap = k * (o.tap || 0); }   // 문 앞: 카메라를 올려다보며 빈손을 문에 올려 둔다. 노크 소리가 날 때마다 그 손이 문을 친다(tap). 노크가 멈춘 뒤에도 손은 그대로다: 숨을 순간을 알려 주지 않는다
     else if (o.bow >= 0) { const k = sm(o.bow / 0.38); P.crouch = 0.45 * k; P.pitch = 0.12 * k; }
   } }),
   // 습격: 문을 박차고 들어와(BURST 0.9초) 그대로 달려들어 덮친다. 의자와 앞 탁자 사이로 돌아 들어온다. 점프스케어는 이 길의 0.9초 뒤부터다
@@ -237,7 +237,7 @@ export class Motion {
 
   #step(dt, t, o) {
     this.t = t; this.clock += dt;
-    const act = this.act, c = this.c, a = act.at(t), sc = act.scale ? act.scale(t) : 1, r = this.root, P = { crouch: 0, pitch: 0, yaw: 0, roll: 0, back: 0, reach: 0, pull: 0, carry: 0, slim: 0 }; act.pose?.(P, t, o); this.shade = a.shade ?? 1; this.slim = P.slim;
+    const act = this.act, c = this.c, a = act.at(t), sc = act.scale ? act.scale(t) : 1, r = this.root, P = { crouch: 0, pitch: 0, yaw: 0, roll: 0, back: 0, reach: 0, pull: 0, carry: 0, slim: 0, fist: 0, tap: 0 }; act.pose?.(P, t, o); this.shade = a.shade ?? 1; this.slim = P.slim; this.tap = P.tap;
     const x = a.x + this.off.x.to(0, 1.6, 1, dt), z = a.z + this.off.z.to(0, 1.6, 1, dt), yaw = a.yaw + this.off.yaw.to(0, 1.6, 1, dt);
     Object.assign(r, { vx: (x - r.x) / dt, vz: (z - r.z) / dt, vyaw: (yaw - r.yaw) / dt, x, z, yaw, sc });
     const v = Math.hypot(r.vx, r.vz) / sc, g = gait(v), cos = Math.cos(yaw), sin = Math.sin(yaw), wob = this.clock; this.speed = v;
@@ -283,7 +283,7 @@ export class Motion {
     else {
       const b = 0.8 * fwd[1] * (1 - hold * 0.8), q = 1.05 * fwd[-1] * (1 - hold * 0.5), run = clamp((v - 1.5) / 3);
       put('bat', lerp(lerp(b - sway + hang, -0.55, hold), 0.05 + 0.3 * b, up), f1, 0.6); put('elbow', lerp(lerp(0.1 + 0.3 * Math.max(0, -b) + 0.35 * run, 1.95, hold), 1.05, up), f1 * 1.2, 0.6); put('out', lerp(lerp(0.12 + 0.03 * walk - 0.13 * P.slim, 0.24, hold), 0.02, up), 2, 0.7); put('grip', lerp(lerp(-0.95 + 0.25 * b - 0.2 * run, -1.2, hold), -3.05 - (c.tp.x + c.bat.x - c.elbow.x), up), 1.6 + 0.3 * v, 0.5 + 0.3 * up);   // up: 방망이 끝을 위로 세운다
-      put('free', (P.free || 0) + q * (1 - 0.6 * up) + sway + hang - 1.3 * r1 + 0.7 * pull, f1 + 0.4 + 2 * (r1 + pull), 0.55); put('freeElbow', 0.12 + 0.55 * Math.max(0, -q) + 0.7 * run + 0.25 * r1 + 0.8 * pull + 0.3 * up, f1 * 1.25, 0.6); put('freeOut', lerp(0.12 + 0.05 * walk + 0.1 * pull - 0.08 * P.slim, 0, up), 2, 0.7); put('wrist', 0.35 * q, 1.9, 0.45);
+      put('free', (P.free || 0) + q * (1 - 0.6 * up) + sway + hang - 1.3 * r1 - 1.75 * P.fist + 0.7 * pull, f1 + 0.4 + 2 * (r1 + pull), 0.55); put('freeElbow', 0.12 + 0.55 * Math.max(0, -q) + 0.7 * run + 0.25 * r1 + 0.95 * P.fist + 0.8 * pull + 0.3 * up, f1 * 1.25, 0.6); put('freeOut', lerp(0.12 + 0.05 * walk + 0.1 * pull - 0.08 * P.slim, 0, up), 2, 0.7); put('wrist', 0.35 * q, 1.9, 0.45);
     }
   }
 
@@ -296,7 +296,7 @@ export class Motion {
     // 방망이 끝이 바닥을 뚫지 않게: 손이 낮거나 팔이 뒤로 가면 끝이 바닥에 닿은 채 눕는다. a: 세로에서 기운 각도(앞이 음수), low: 끝이 바닥에 닿는 각도
     const up = c.tp.x + c.bat.x - c.elbow.x, y = c.hy.x + 0.47 * Math.cos(c.tp.x) - 0.32 * Math.cos(c.tp.x + c.bat.x) - 0.33 * Math.cos(up), low = Math.acos(clamp((y - 0.05) / 1.1, -1, 1)), a = up + c.grip.x, over = a + low + 0.2;
     rig.arm[1].rotation.set(c.bat.x, -c.ty.x * this.slim, c.out.x); rig.fore[1].rotation.x = -c.elbow.x; rig.hand[1].rotation.x = c.grip.x - (over > 0 ? over - 0.2 * (1 - Math.exp(-over / 0.2)) : 0);
-    rig.arm[-1].rotation.set(c.free.x, 0, -c.freeOut.x); rig.fore[-1].rotation.x = -c.freeElbow.x; rig.hand[-1].rotation.x = c.wrist.x;
+    rig.arm[-1].rotation.set(c.free.x + 0.22 * this.tap, 0, -c.freeOut.x); rig.fore[-1].rotation.x = -c.freeElbow.x + 0.45 * this.tap; rig.hand[-1].rotation.x = c.wrist.x;
     for (const f of this.feet) {   // 다리: 엉덩이와 발목 사이에 무릎을 끼워 맞춘다
       const s = f.s; H.set(s * 0.12, 0.02, 0).applyQuaternion(qh); H.x += c.hx.x; H.y += c.hy.x; H.z += c.hz.x; A.set(f.lx, f.ay, f.lz); D.subVectors(A, H); const far = D.length(), d = far < SOFT ? far : SOFT + (LEG - SOFT) * (1 - Math.exp((SOFT - far) / (LEG - SOFT))); D.divideScalar(far);   // 다 펴지기 직전에는 느리게 펴서 무릎이 튀지 않는다
       poleAt(pole, Math.sin(f.ly) * 0.6 + s * SPLAY); pole.addScaledVector(D, -pole.dot(D)).normalize(); const u = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - u * u));
