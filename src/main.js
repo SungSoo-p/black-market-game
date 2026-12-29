@@ -1139,7 +1139,7 @@ addEventListener('keydown', (e) => {
     return;
   }
   if (e.repeat) return;   // 누르고 있으면 화면이 1초에 수십 번 뒤집힌다
-  if ((e.ctrlKey || e.metaKey || e.altKey) && e.code !== 'KeyE') return;   // Ctrl+C·Ctrl+F 등은 브라우저의 것. E는 숙이려고 Ctrl을 미리 누른 채로도 숨는다
+  if ((e.ctrlKey || e.metaKey || e.altKey) && e.code !== 'KeyE' && e.code !== 'Escape') return;   // Ctrl+C·Ctrl+F 등은 브라우저의 것. E는 숙이려고 Ctrl을 미리 누른 채로도 숨고, ESC는 숙인 채로도 멈춘다
   // 입력칸은 모두 숫자 칸이라 글자 키는 늘 단축키다: 수량을 치고 Enter로 주문한 뒤에도(포커스가 칸에 남는다) E·SPACE·C가 바로 듣는다
   const typing = e.target && e.target.tagName === 'INPUT';
   if (['Space', 'KeyE', 'KeyC', 'KeyF', 'KeyM', 'KeyB'].includes(e.code)) { e.preventDefault(); if (typing && !S.paused) e.target.blur(); }
