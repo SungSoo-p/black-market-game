@@ -698,7 +698,7 @@ export function createOffice(canvas) {
     // 문: 손잡이 덜컥(흔들림·살짝 열림) → 들어옴(열림) / 철문 벌컥(활짝, 빠르게)
     for (const k of ['L', 'R']) {
       const d = doors[k], mine = side === k && mon.pos === 3;
-      d.target = !mine ? 0 : phase === 'burst' ? 1.95 : phase === 'inside' || phase === 'hunt' || phase === 'locker' ? 1.3 : phase === 'rattle' ? 0.14 : 0; // 손잡이가 돌면 문이 한 뼘 벌어져 붉은 복도 빛이 샌다(숨을 신호)
+      d.target = !mine ? 0 : phase === 'burst' ? 1.95 : phase === 'inside' || phase === 'hunt' || phase === 'locker' ? 1.3 : phase === 'rattle' ? 0.14 + 0.05 * THREE.MathUtils.smoothstep(T - at, 0.85, 1.5) + 0.05 * THREE.MathUtils.smoothstep(T - at, 2, 3.4) : 0; // 손잡이가 돌면 문이 바로 한 뼘 벌어져 붉은 복도 빛이 샌다(숨을 신호). 그 뒤로는 녹음에서 삐걱일 때마다(0.9초, 2~3.4초) 조금씩 더 밀린다. 0.3을 넘으면 문구멍에서 빠지므로 그 아래로 둔다(main.js)
       d.fast = mine && phase === 'burst';
       if (mine && phase === 'rattle') d.shake = Math.max(d.shake, 0.12);
     }
