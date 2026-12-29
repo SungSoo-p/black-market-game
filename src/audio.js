@@ -430,7 +430,7 @@ export const listing = guard(() => {   // 바람이 부풀어 오르다 → 종 
 });
 export const staticBurst = guard(() => { N(0, 0.02, 0.3, { type: 'highpass', f: 3000 }); N(0.02, 0.18, 0.12, { f: 6000, q: 0.5 }); O('sine', 1200, 0.2, 0.06, 0.05); });
 export const signalLost = guard(() => { N(0, 1.3, 0.16, { f: 3000, to: 600, q: 0.6 }); O('sine', 1000, 0, 0.9, 0.05, { to: 380 }); });
-export const scream = guard(() => {
+export const scream = guard((last = 2.45) => {   // last: 방망이가 마지막으로 내려치는 때(초, motion.js HITS). BAD 저음은 그 순간에 울린다
   stopHandle();   // 점프 스케어 + BAD 저음. 비명은 녹음 mp3(정면, 4초부터 서서히 줄임), 디코드 전이면 합성 비명
   const sc = playSample('scream', null, SCREAM_AT);
   if (sc) {
@@ -441,8 +441,8 @@ export const scream = guard(() => {
   voice(0, [['v', 1.3, 'a', 1], ['v', 0.3, 'a', 1.7]], { pitch: 240, vol: 0.55, growl: 8, shake: 0.15 });
   O('sawtooth', 900, 0, 1.4, 0.18, { to: 160 }); O('square', 1400, 0, 1.2, 0.1, { to: 220 }); wood(0, 1, 0.7); metal(0.02, 260, 0.4, 1.5);
   }
-  O('sine', 110, 1.7, 3, 0.55, { to: 25 }); metal(1.7, 73, 0.5, 4, { wet: 0.6 });
-  O('sawtooth', 55, 2.0, 3, 0.08, { lp: 400, a: 0.8 }); O('sawtooth', 58.3, 2.0, 3, 0.08, { lp: 400, a: 0.8 });
+  O('sine', 110, last, 3, 0.55, { to: 25 }); metal(last, 73, 0.5, 4, { wet: 0.6 });
+  O('sawtooth', 55, last + 0.3, 3, 0.08, { lp: 400, a: 0.8 }); O('sawtooth', 58.3, last + 0.3, 3, 0.08, { lp: 400, a: 0.8 });
 });
 export const batHit = guard((last = false) => {   // 점프 스케어에서 방망이가 내려칠 때(녹음, 정면). 마지막 일격은 더 크고 낮게. 디코드 전이면 합성 '쾅'
   if (!smp.bat) return lockerBurstSynth();

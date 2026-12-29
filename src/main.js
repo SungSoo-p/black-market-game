@@ -589,7 +589,7 @@ function onEnding(kind) {
   saveNextStage();
   $('flash').style.transition = 'none';
   if (kind === 'BAD') {
-    setMode('jumpscare'); office.startJump(!!S.mon.lockerBurst); jumpT = 0; sfx.scream();
+    setMode('jumpscare'); office.startJump(!!S.mon.lockerBurst); jumpT = 0; sfx.scream(office.jumpHits.at(-1));
     $('hud').style.display = 'none'; $('flash').style.opacity = 1; document.body.classList.add('shaking');
   } else if (kind === 'GOOD' || kind === 'CLEAR') { sfx.winSound(); showSecret(kind === 'GOOD' ? SECRETS.length - 1 : cur - 1); }
   else { sfx.loseSound(); showEnding(); }

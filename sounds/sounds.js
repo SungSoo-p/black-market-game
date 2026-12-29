@@ -4,7 +4,7 @@ const rep = (fn, gap, n) => () => { for (let i = 0; i < n; i++) setTimeout(fn, i
 const G = [
   ['괴물 · 문 (숨을 타이밍)', [
     ['노크 (왼쪽 문, 녹음)', () => s.knock('L')], ['노크 (오른쪽 문, 녹음)', () => s.knock('R')],
-    ['노크 → 멈춤 → 문고리 돌고 삐걱 → 쾅 (게임처럼, 1단계)', () => { rep(() => s.knock('L'), 2200, 3)(); setTimeout(() => s.handleOpen('L'), 7600); setTimeout(() => s.doorEnter('L'), 12100); }],
+    ['노크 → 멈춤 → 문고리 돌고 삐걱 → 쾅 (게임처럼, 1단계)', () => { rep(() => s.knock('L'), 2200, 3)(); setTimeout(() => s.handleOpen('L'), 6800); setTimeout(() => s.doorEnter('L'), 10200); }],
     ['숨을 신호: 문고리가 돌고 문이 삐걱 열림 (녹음)', () => s.handleOpen('L')],
     ['괴물이 들어와 문을 쾅 닫음 (녹음)', () => { s.handleOpen('L'); setTimeout(() => s.doorEnter('L'), 4500); }],
     ['괴물이 뒤지고 나감 (녹음)', () => s.doorLeave('L')],
