@@ -714,7 +714,7 @@ export function createOffice(canvas) {
     });
     if (rz) { camera.rotateZ(rz); camera.rotateX(rx); }
   }
-  const aim = V(0, 0, 0);
+  const aim = V(0, 0, 0), joltOf = (d) => { let j = 0; for (const h of d.hits) if (t >= h && t < h + 0.45) j += Math.sin((t - h) * 50) * 0.034 * Math.exp((h - t) * 9); return j; };   // 문을 칠 때마다 잦아드는 떨림(rad)
   function updateCamera(dt = 0) {
     if (jumping) { // 달려드는 얼굴을 눈으로 좇는다. 사물함 안에서는 열린 철문 너머로 치켜든 방망이까지 보이게 조금 위를 본다
       rig.head.localToWorld(aim.set(0, 1.855 - HIP, 0)); if (jumpLocker) { aim.y += 0.2; aim.z += 0.4; } else aim.y -= 0.05;
@@ -723,7 +723,7 @@ export function createOffice(canvas) {
     }
     if (peep) { // 문구멍: 문 바로 바깥 눈높이에서 복도 끝을 본다(넓은 화각 + 셰이더 어안 렌즈). 살짝 숨 쉬듯 흔들린다
       camera.position.set(DOOR_X[peep] + Math.sin(t * 0.7) * 0.004, 1.6 + Math.sin(t * 1.1) * 0.003, -4.1);
-      camera.lookAt(DOOR_X[peep], 1.45, -14);
+      camera.lookAt(DOOR_X[peep], 1.45, -14); camera.rotateX(joltOf(doors[peep]) * 0.7);   // 구멍은 문에 뚫려 있다: 그 문을 치면 눈앞도 함께 떨린다(진짜·가짜 노크 똑같이)
       return;
     }
     if (cctv) { aimCctv(camera, cctv); return; }
@@ -988,8 +988,7 @@ export function createOffice(canvas) {
       for (const d of Object.values(doors)) {
         d.angle += (d.target - d.angle) * Math.min(1, dt * (d.fast ? 16 : 5));
         d.shake = Math.max(0, d.shake - dt);
-        let j = d.shake > 0 ? Math.sin(t * 70) * 0.06 * d.shake : 0; for (const h of d.hits) if (t >= h && t < h + 0.45) j += Math.sin((t - h) * 50) * 0.034 * Math.exp((h - t) * 9);
-        d.pivot.rotation.y = d.dir * (d.angle + j);
+        d.pivot.rotation.y = d.dir * (d.angle + (d.shake > 0 ? Math.sin(t * 70) * 0.06 * d.shake : 0) + joltOf(d));
       }
       placeMonster(dt); setLights(this._risk || 0); updateCamera(dt);
     },
