@@ -246,6 +246,8 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 .vol input[type=range]{flex:0 0 50%;min-width:0;margin-left:auto;accent-color:#00e676;cursor:pointer}
 .vv{display:flex;align-items:center;gap:3px;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace}
 .vn{width:48px;background:#0b1218;color:inherit;border:1px solid #2c6b44;padding:3px 4px;font-size:13px;text-align:right;font-variant-numeric:tabular-nums}
+.two{display:flex;gap:12px}
+.two>*{flex:1 1 0}
 .mi2{background:#0a1a10;border:1px solid #2c6b44;color:#9bd8ae;padding:9px}
 #t-msg{min-height:20px;margin-top:8px;font-size:13px;color:#e0952e;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace}
 .tv-bottom{display:flex;flex-direction:column;gap:10px}

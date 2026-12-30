@@ -244,8 +244,11 @@ body.land #menu{display:grid;grid-template-columns:repeat(2,max-content);gap:0 3
 body.land .mi{min-height:40px;padding:0;font-size:18px}
 body.land #title #best{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:calc(100vw - 48px - var(--bw));font-size:10.5px;line-height:13px}
 body.land #t-msg{position:absolute;left:206px;bottom:44px;margin:0}   /* '종료' 옆 빈칸 */
-body.land #t-set{display:grid;grid-auto-flow:column;grid-template-columns:minmax(0,1fr) 140px;grid-template-rows:repeat(3,minmax(38px,auto));gap:6px 18px}
-body.land #t-set .mi2{min-height:0;padding:4px}
+body.land #t-set{display:grid;grid-auto-flow:row dense;grid-template-columns:minmax(0,1fr) 140px;grid-auto-rows:minmax(38px,auto);gap:6px 18px}
+body.land #t-set .two{display:contents}
+body.land #t-set label,body.land #t-set #btn-full-t{grid-column:1}
+body.land #t-set .mi2{grid-column:2;min-height:0;padding:4px}
+body.land #btn-full-t{justify-self:start;width:180px}
 body.land #mango-badge{bottom:calc(3vh + var(--nb))}
 /* 계약서: 왼쪽 글만 스크롤되고 서명란과 버튼은 오른쪽에 늘 보인다 */
 body.land #t-story{bottom:10px;display:grid;grid-template-columns:minmax(0,1fr) 196px;column-gap:18px;align-content:start;padding:12px 14px}
@@ -265,6 +268,8 @@ body.land #pause .card{display:grid;grid-template-columns:minmax(0,1.1fr) repeat
 body.land #pause h2{margin:0}
 body.land #pause h2,body.land #pause p,body.land #btn-resume,body.land #btn-menu{grid-column:1}
 body.land #pause .q{grid-column:2/4}
+body.land #btn-full{grid-column:1;grid-row:2}
+body.land #pause .card:has(#btn-full:not([hidden])) p{display:none}   /* 자리가 모자라 안내 글 대신 전체 화면 단추를 둔다 */
 body.land #pause h2,body.land #pause .q:nth-of-type(1){grid-row:1}
 body.land #pause p,body.land #pause .q:nth-of-type(2){grid-row:2}
 body.land #btn-resume,body.land #btn-mute,body.land #btn-music{grid-row:3}
@@ -272,6 +277,7 @@ body.land #btn-mute{grid-column:2}body.land #btn-music{grid-column:3}
 body.land #btn-menu,body.land #pause .q:nth-of-type(3){grid-row:4}
 body.land #pause .card button{min-height:44px;padding:3px 6px;font-size:14px;line-height:1.25;word-break:keep-all}
 body.land #pause #btn-resume{font-size:17px}
+body.land #pause #btn-full{min-height:32px;padding:0 6px}
 /* 엔딩: 왼쪽에 결과, 오른쪽에 기록. 보상을 고를 때는 오른쪽에 보상이 오고 기록은 그 아래로. 버튼은 스크롤해도 늘 보인다 */
 body.land #end .card{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(4,auto) 1fr;column-gap:22px;width:min(800px,96vw);padding:12px 18px 0}
 body.land #end .card>*{grid-column:1}
@@ -303,6 +309,9 @@ body.land #secret .big{grid-row:5;position:sticky;bottom:0;margin:8px 0 0;paddin
 @media (max-height:200px){   /* 앱 안 브라우저(카카오톡 등)는 숫자 자판만큼 화면이 줄어든다. 그때 아래에 붙은 주문 버튼이 입력 칸을 덮지 않게 */
   body.land #ticket :is(.submit,#btn-panic){position:static}
 }
+@media (max-width:699px),(max-height:360px){
+  body.land .tv-top:has(#t-set:not(.hidden)) :is(.t-main,.t-sub){display:none}   /* 설정의 [뒤로]가 화면 밖으로 밀리거나 배지에 가리지 않게 */
+}
 /* 폭이 좁은 휴대폰(아이폰 SE 등): 종목을 차트 위 한 줄로 올리고, 배지가 덮는 만큼 아래 소식 칸을 높인다 */
 @media (max-width:699px){
   body.land{--aw:60px}
@@ -312,7 +321,6 @@ body.land #secret .big{grid-row:5;position:sticky;bottom:0;margin:8px 0 0;paddin
   body.land .stock{min-height:38px;padding:3px 5px;gap:0;border-left:0;border-bottom:2px solid transparent}
   body.land .stock.sel{border-bottom-color:var(--warn)}
   body.land .stock .pr{flex-direction:column}
-  body.land .tv-top:has(#t-set:not(.hidden)) :is(.t-main,.t-sub){display:none}   /* 설정의 [뒤로]가 배지에 가리지 않게 */
   body.land #top .cell:not(.acts){padding:0 6px}
   body.land #top .cell b{font-size:12.5px}
   body.land #top .lb{font-size:10px}
