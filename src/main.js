@@ -9,7 +9,7 @@ import { VISIT } from './motion.js';
 import * as sfx from './audio.js';
 import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap, drawBezel } from './crt.js';
 import { initMobile, isPhone, isTouch, tt } from './mobile.js';
-import { initApp, canFull, isFull, setFull, quitApp } from './app.js';
+import { initApp, canFull, isFull, setFull, quitApp, canInstall, install, howTo } from './app.js';
 
 const $ = (id) => document.getElementById(id);
 const fe = (n) => Math.round(n).toLocaleString('ko-KR');
@@ -24,7 +24,7 @@ let S = createState();
 // 다른 탭·앱으로 가면 일시정지(mobile.js). onAway: 일시정지가 없는 타이틀·엔딩에서는 소리만 멈췄다가 돌아오면 잇는다
 initMobile({ onLayout: () => { closeMenu(); bendMaps(); setBend(); resize3d(); forceChart = true; }, onLeave: () => { if (!S.paused) pause(true); }, onAway: (away) => { if (!S.paused && !document.body.classList.contains('off')) sfx.suspendAudio(away); } });
 // 전체 화면이 풀리면(ESC 길게, 휴대폰에서 다른 앱으로) 일시정지한다
-initApp({ idle: () => !playing() || S.paused, onLeave: () => { if (!S.paused) pause(true); }, onChange: () => fullLabel() });
+initApp({ idle: () => !playing() || S.paused, onLeave: () => { if (!S.paused) pause(true); }, onChange: () => fullLabel(), onApp: () => installItem(), onInstalled: () => tmsg('설치했습니다. 다음부터 아이콘으로 실행하세요.') });
 let office = null;
 let sel = 'ORION', side = 'long', act = 'open', feedF = 'all', fillSeen = new WeakSet();
 let quality = { scale: 1, fps: 60 };
@@ -835,7 +835,7 @@ let visitT = null, visitIn = FX.VISIT_FIRST;   // visitT: 지금 몇 초째인�
 const VISIT_CUES = [[0, () => sfx.handleOpen('R')], [4.4, () => sfx.lean('R')], [VISIT.CLOSE, () => sfx.hasSample('handle') && sfx.handleOpen('R', 2)], [VISIT.SHUT, () => sfx.doorLeave('R', FX.VISIT_THUD)]];   // 문고리와 삐걱임 → 나무 몸이 우두둑 기운다 → 같은 녹음의 긴 삐걱임(2초부터)으로 닫힌다 → 쿵
 // 문이 놓일 자리. 가운데에 뜬 창(계약서, 단계 선택)이 있으면 그 오른쪽 빈 곳으로 비키고, 문이 들어갈 만큼 비어 있지 않으면 null
 function visitSpot() {
-  const box = storyOpen() ? $('t-story') : stageOpen() ? $('t-stage') : null, r = box ? box.getBoundingClientRect().right : 0;
+  const box = storyOpen() ? $('t-story') : stageOpen() ? $('t-stage') : howOpen() ? $('t-app') : null, r = box ? box.getBoundingClientRect().right : 0;
   return innerWidth - r < innerHeight * 0.3 ? null : Math.max(VISIT.AT, r / innerWidth);
 }
 const visitHush = () => visitT !== null && visitT < VISIT.SHUT + 1;   // 문이 열리기 전부터 닫힐 때까지: 음악이 멎고 문 위에 겹치는 공지가 흐려진다
@@ -999,7 +999,11 @@ $('quality').onchange = (e) => { const v = e.target.value; quality = { scale: Nu
 const MENU = [...document.querySelectorAll('#menu .mi')];
 let mi = 0;
 const tmsg = (t) => { $('t-msg').textContent = t; };
-function menuSel(i) { mi = (i + MENU.length) % MENU.length; MENU.forEach((b, k) => b.classList.toggle('sel', k === mi)); }
+function menuSel(i) {
+  const n = MENU.length, d = i < mi ? n - 1 : 1; mi = (i + n) % n; if (MENU[mi].parentElement.hidden) mi = (mi + d) % n;   // 숨은 항목(설치한 앱의 '앱으로 설치')은 건너뛴다
+  MENU.forEach((b, k) => b.classList.toggle('sel', k === mi));
+}
+function installItem() { MENU.find((b) => b.dataset.act === 'install').parentElement.hidden = !canInstall(); menuSel(mi); }   // 브라우저에서 볼 때만 있다
 // 스테이지 선택: 최고 클리어 단계 + 1까지 열린다 (최고 기록의 maxStage 기준). 열린 단계는 언제든 다시 고를 수 있다.
 const bestStage = () => { try { return JSON.parse(localStorage.getItem(BEST_KEY) || '{}').maxStage || 0; } catch { return 0; } };
 const unlockedStage = () => Math.min(CFG.STAGE.COUNT, bestStage() + 1);
@@ -1080,12 +1084,20 @@ function stageSel(i) { const u = unlockedStage(); si = ((i % u) + u) % u; render
 $('st-list').addEventListener('click', (e) => { const b = e.target.closest('.st'); if (!b || b.disabled) return; start(null, Number(b.dataset.st)); });
 $('st-list').addEventListener('mouseover', (e) => { const b = e.target.closest('.st'); if (b && !b.disabled && Number(b.dataset.st) - 1 !== si) stageSel(Number(b.dataset.st) - 1); });
 $('btn-st-back').onclick = () => openStages(false);
+// 설치 안내: 브라우저가 설치 창을 띄워 주지 않을 때 손으로 하는 차례를 보여 준다
+const howOpen = () => !$('t-app').classList.contains('hidden');
+function openHow(open) {
+  $('t-app').classList.toggle('hidden', !open); $('menu').classList.toggle('hidden', open); tmsg('');
+  if (open) { const [steps, note] = howTo(); $('ap-how').innerHTML = steps.map((s) => `<li>${s}</li>`).join(''); $('ap-note').textContent = note; }
+}
+$('btn-ap-back').onclick = () => openHow(false);
 function menuAct(act) {
   sfx.initAudio();
   if (act === 'start') openStages(true);
   else if (act === 'story') openStory(true);
   else if (act === 'continue') { const sv = hasSave() && loadSave(); if (sv && sv.market) start(sv); else { sfx.blip('err'); tmsg('저장된 기록이 없습니다.'); } }
   else if (act === 'settings') { $('t-set').classList.toggle('hidden'); $('menu').classList.toggle('hidden'); tmsg(''); }
+  else if (act === 'install') install().then((r) => { if (!r) { openHow(true); return; } if (howOpen()) openHow(false); tmsg(r === 'accepted' ? '설치하는 중입니다…' : ''); });
   else if (act === 'quit') { tmsg(''); stopVisit(); document.body.classList.add('off'); sfx.powerOff(); setTimeout(() => { if (document.body.classList.contains('off')) { sfx.suspendAudio(true); quitApp(); } }, 1100); }
 }
 MENU.forEach((b, k) => { b.onmouseenter = () => menuSel(k); b.onclick = () => menuAct(b.dataset.act); });
@@ -1154,6 +1166,7 @@ addEventListener('keydown', (e) => {
       else if (k === 'Escape' && !$('t-story').classList.contains('forced')) openStory(false);
       return;
     }
+    if (howOpen()) { if (k === 'Escape') openHow(false); return; }
     if (stageOpen()) {
       if (k === 'ArrowDown' || k === 'KeyS') { sfx.blip('buy'); stageSel(si + 1); }
       else if (k === 'ArrowUp' || k === 'KeyW') { sfx.blip('buy'); stageSel(si - 1); }
@@ -1229,7 +1242,7 @@ office.setFpsCap(30);
 office.updateScreen(drawMini);
 setMode('title');
 bendMaps(); setMtab('order');
-MENU[1].classList.toggle('dim', !hasSave());
+MENU[1].classList.toggle('dim', !hasSave()); installItem();
 // 사이트에 들어오면 꺼진 TV(body.off.boot) 시작 화면: 클릭 또는 Enter로 켜지는 소리와 함께 켜지고 계약서가 나온다
 let recSec = 0;
 setInterval(() => { if (inTitle()) { recSec++; $('rec-time').textContent = [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); } }, 1000);

@@ -208,7 +208,11 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #t-set{display:flex;flex-direction:column;gap:12px;max-width:320px;color:#9bd8ae;font-size:16px}
 #t-set.hidden{display:none}
 #t-stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:min(380px,84vw);display:flex;flex-direction:column;gap:10px;padding:18px;background:rgba(0,0,0,.78);border:1px solid #2c6b44}
-#t-stage.hidden{display:none}
+#t-stage.hidden,#t-app.hidden{display:none}
+#t-app{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:min(460px,84vw);display:flex;flex-direction:column;gap:12px;padding:18px 20px;background:rgba(0,0,0,.82);border:1px solid #2c6b44;color:#9bd8ae;font-size:15px;line-height:1.6;word-break:keep-all}
+#t-app ol{display:flex;flex-direction:column;gap:7px;margin-left:22px;color:#e6ffee}
+#t-app small{font-size:12.5px;color:#7fa18c}
+#t-app small:empty{display:none}
 /* 스토리 안내(고용 계약서): 줄마다 차례로 나타남 */
 #t-story{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;width:min(600px,92vw);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:20px 24px;background:rgba(0,0,0,.86);border:1px solid #2c6b44;color:#9bd8ae}
 #t-story.hidden{display:none}

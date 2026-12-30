@@ -121,6 +121,7 @@
           <li><button class="mi dim" data-act="continue"><span class="ar">▶</span>이어하기</button></li>
           <li><button class="mi" data-act="story"><span class="ar">▶</span>스토리</button></li>
           <li><button class="mi" data-act="settings"><span class="ar">▶</span>설정</button></li>
+          <li hidden><button class="mi" data-act="install"><span class="ar">▶</span>앱으로 설치</button></li>
           <li><button class="mi" data-act="quit"><span class="ar">▶</span>종료</button></li>
         </ul>
         <div id="t-set" class="hidden">
@@ -171,6 +172,13 @@
       <div class="st-h">STAGE SELECT</div>
       <div id="st-list"></div>
       <button id="btn-st-back" class="mi2">뒤로 [ESC]</button>
+    </div>
+    <div id="t-app" class="hidden">
+      <div class="st-h">앱으로 설치</div>
+      <p>설치하면 주소창 없이 게임만 켜집니다.</p>
+      <ol id="ap-how"></ol>
+      <small id="ap-note"></small>
+      <button id="btn-ap-back" class="mi2">뒤로 [ESC]</button>
     </div>
   </div>
   <div id="pause" class="overlay hidden">

@@ -3,16 +3,16 @@
 // manifest에 display:fullscreen을 적지 않은 이유: 안드로이드에서 숫자 자판이 닫힌 뒤 화면이 줄어든 채 남는다(크로미움 392925620). 보통 앱으로 설치하고 게임이 직접 전체 화면을 켠다.
 const FULL_KEY = 'bm_full';   // '1' 켬 · '0' 끔. 고른 적이 없으면 설치한 앱은 켬, 브라우저 탭은 끔
 const STAND = matchMedia('(display-mode: standalone)'), TAB = matchMedia('(display-mode: browser)');
-const ios = 'standalone' in navigator && navigator.maxTouchPoints > 0;
+const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || ('standalone' in navigator && navigator.maxTouchPoints > 0);
 export const canFull = !!document.fullscreenEnabled && !ios;   // 아이폰은 설치하면 이미 주소창이 없고, 전체 화면을 켜면 닫기 단추가 화면을 덮는다
 export const isFull = () => !!document.fullscreenElement;
 
-let inApp = false, want = false, locked = false, on = null;   // want: 전체 화면으로 두고 싶은가 · locked: ESC를 게임이 받고 있다
+let inApp = false, want = false, locked = false, offer = null, on = null;   // want: 전체 화면으로 두고 싶은가 · locked: ESC를 게임이 받고 있다 · offer: 브라우저가 건네준 설치 창(한 번만 띄울 수 있다)
 const saved = () => { try { return localStorage.getItem(FULL_KEY); } catch { return null; } };
 function look() {   // 설치한 앱 안인가. 전체 화면 중에는 어느 쪽도 아니라고 나오므로 앞의 답을 그대로 둔다. 설치를 마치면 보던 탭이 그대로 앱 창이 되기도 한다
   const was = inApp;
   if (STAND.matches || navigator.standalone) inApp = true; else if (TAB.matches) inApp = false;
-  if (inApp !== was) want = (saved() || (inApp ? '1' : '0')) === '1';
+  if (inApp !== was) { want = (saved() || (inApp ? '1' : '0')) === '1'; if (on) on.onApp(); }
 }
 async function enter() {
   try {
@@ -28,9 +28,33 @@ export function setFull(v) {
 function again(e) { if (want && canFull && !isFull() && on.idle() && !(e.target.closest && e.target.closest('a,input,select,[data-full]'))) enter(); }
 export function quitApp() { if (inApp) window.close(); }   // 스스로 닫을 수 없는 곳(아이폰)에서는 꺼진 TV가 남는다
 
-// idle: 지금 화면이 바뀌어도 되는가 · onLeave: 전체 화면이 풀렸다 · onChange: 단추 글자를 고칠 때
+// ── 설치하기
+export const canInstall = () => !inApp && location.protocol.startsWith('http') && window.top === window;
+// 브라우저의 설치 창을 띄운다. 'accepted' · 'dismissed' · 띄울 창이 없거나 거절당하면 null(아이폰, 이미 설치함, 앱 안 브라우저 등: howTo로 안내한다)
+export async function install() {
+  if (!offer) return null;
+  const o = offer; offer = null;
+  try { await o.prompt(); return (await o.userChoice).outcome; } catch { return null; }
+}
+// 손으로 설치하는 차례. PC의 크롬·엣지 메뉴 이름은 159판의 한국어 파일(ko.pak)에서, 나머지는 각 도움말에서 2026년 12월에 확인했다
+export function howTo() {
+  const done = '이미 설치했다면 BLACK MARKET 아이콘으로 실행하세요.';
+  if (/KAKAOTALK|NAVER\(inapp|DaumApps|Instagram|FBAN|FBAV|Line\/|; wv\)/i.test(ua)) return [['이 앱 안에서는 설치할 수 없습니다. 메뉴(⋮ 또는 ···)에서 [다른 브라우저로 열기]를 누릅니다.', `${ios ? '사파리' : '크롬이나 삼성 인터넷'}에서 다시 [앱으로 설치]를 누릅니다.`], ''];
+  if (ios) return [['[···]를 누르고 [공유]를 누릅니다. 공유 버튼이 바로 보이면 그것을 누릅니다.', '목록을 내려 [홈 화면에 추가]를 누릅니다.', '[웹 앱으로 열기]를 켠 채 [추가]를 누릅니다.'], '앱은 저장을 따로 합니다. 지금까지의 기록은 이 브라우저에 남습니다.'];
+  if (/SamsungBrowser/.test(ua)) return [['주소창에 설치 아이콘이 있으면 그것을 누릅니다.', '없으면 메뉴(≡)에서 [현재 페이지 추가]를 누르고 [홈 화면]을 고릅니다.', '[추가]를 누릅니다.'], done];
+  if (/Android/.test(ua)) return [['주소창 오른쪽의 메뉴(⋮)를 누릅니다.', '[홈 화면에 추가]를 누릅니다. [설치 및 바로가기 만들기]로 나오기도 합니다.', '[설치]를 누릅니다.'], done];
+  if (/Edg\//.test(ua)) return [['주소창 오른쪽의 설치 아이콘을 누릅니다.', '없으면 메뉴(···) → [기타 도구] → [앱] → [이 사이트를 앱으로 설치]를 누릅니다.'], done];
+  if (/Chrome\//.test(ua)) return [['주소창 오른쪽의 설치 아이콘을 누릅니다.', '없으면 메뉴(⋮) → [캐스팅, 저장, 공유] → [페이지를 앱으로 설치]를 누릅니다.'], done];
+  if (/Safari\//.test(ua)) return [['화면 위 메뉴 막대에서 [파일] → [Dock에 추가]를 누릅니다.'], done];
+  return [['크롬이나 엣지로 이 주소를 엽니다.', '거기서 [앱으로 설치]를 누릅니다.'], ''];
+}
+
+// idle: 지금 화면이 바뀌어도 되는가 · onLeave: 전체 화면이 풀렸다 · onChange: 전체 화면이 바뀌었다 · onApp: 탭이 앱 창이 되었다(또는 그 반대) · onInstalled: 설치를 마쳤다
 export function initApp(hooks) {
-  on = hooks; want = saved() === '1'; look(); STAND.addEventListener('change', look); TAB.addEventListener('change', look);
+  want = saved() === '1'; look(); on = hooks;   // 처음 한 번은 알리지 않는다: 아직 화면이 준비되지 않았다
+  STAND.addEventListener('change', look); TAB.addEventListener('change', look);
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); offer = e; });   // 브라우저의 설치 띠가 게임 버튼을 덮지 않게 하고, 메뉴에서 누를 때 띄운다
+  addEventListener('appinstalled', () => { offer = null; on.onInstalled(); });
   addEventListener('click', again, true);
   addEventListener('keydown', (e) => { if (['Enter', 'NumpadEnter', 'Space'].includes(e.code)) again(e); }, true);
   document.addEventListener('fullscreenchange', () => {

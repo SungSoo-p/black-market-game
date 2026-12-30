@@ -31,7 +31,12 @@ body.m #t-story .sy-l{margin-left:18px}
 body.m #t-story .st,body.m #t-story #btn-sy-back{position:sticky;bottom:0;flex:0 0 auto;min-height:50px;margin-bottom:12px;background:#0a1a10}
 body.m #t-story.forced .sy-sign{margin-top:auto}
 body.m #t-stage{top:calc(50% - var(--nb) / 2);width:min(380px,90vw);max-height:calc(100% - var(--nb) - 16px);overflow-y:auto}
-body.m #t-stage .mi2{min-height:44px}
+body.m #t-stage .mi2,body.m #t-app .mi2{min-height:44px;flex:0 0 auto}
+body.m #t-app{top:calc(50% - var(--nb) / 2);width:min(420px,90vw);max-height:calc(100% - var(--nb) - 16px);overflow-y:auto}
+/* 검은망고 배지가 여섯 줄 메뉴의 '종료'와 안내를 덮지 않게: 세로에서는 최고 기록(네 줄까지) 바로 위로 내리고, 안내가 나온 동안은 숨긴다 */
+@media (min-height:481px){body.m:not(.land) #mango-badge{bottom:calc(var(--nb) + 80px)}}
+body.m:has(#t-msg:not(:empty)) #mango-badge,body.land:has(#t-msg:not(:empty)) #mango-badge{visibility:hidden}
+@media (max-height:660px){body.m .mi{min-height:40px}}
 
 /* ── 창: 일시정지·엔딩·비밀 문서 ── */
 body.m #pause,body.m #end,body.m #secret{padding:8px 0 calc(8px + var(--nb))}
@@ -179,6 +184,7 @@ body.m[data-mode="hide"] #h-help,body.touch[data-mode="hide"] #h-help,body.m[dat
 @media (max-height:620px){
   body.m .mi{min-height:38px;font-size:18px;padding:4px 0}
   body.m .t-main{font-size:40px}
+  body.m .tv-left{padding-top:20px}
   body.m #t-stage{padding:10px 12px;gap:6px}
   body.m #st-list{gap:6px}
   body.m .st{padding:8px 12px;font-size:15px}
@@ -242,8 +248,13 @@ body.land .t-main{font-size:min(9vw,18vh)}
 body.land .t-sub{margin:4px 0 8px;font-size:min(3.4vw,8vh)}
 body.land #menu{display:grid;grid-template-columns:repeat(2,max-content);gap:0 34px}
 body.land .mi{min-height:40px;padding:0;font-size:18px}
-body.land #title #best{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:calc(100vw - 48px - var(--bw));font-size:10.5px;line-height:13px}
-body.land #t-msg{position:absolute;left:206px;bottom:44px;margin:0}   /* '종료' 옆 빈칸 */
+body.land #title #best{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;max-width:min(100vw - 48px - var(--bw),96vw - 262px);font-size:10.5px;line-height:13px}   /* 262px: 옆에 있는 검은망고 배지 230px과 여백 */
+body.land #t-msg{position:absolute;left:24px;bottom:10px;margin:0;max-width:calc(100vw - 48px - var(--bw));line-height:1.35}
+body.land .tv-left:has(#t-msg:not(:empty)) #best{visibility:hidden}   /* 안내는 최고 기록 자리에 잠깐 나온다 */
+body.land #t-app{width:min(560px,100vw - 20px);max-height:calc(100% - var(--nb) - 12px);gap:7px;padding:10px 16px;font-size:14px;line-height:1.45}
+body.land #t-app p{display:none}
+body.land #t-app ol{gap:4px}
+body.land #btn-ap-back{position:sticky;bottom:0;background:#0a1a10}   /* 아주 낮은 화면에서는 안내만 스크롤된다 */
 body.land #t-set{display:grid;grid-auto-flow:row dense;grid-template-columns:minmax(0,1fr) 140px;grid-auto-rows:minmax(38px,auto);gap:6px 18px}
 body.land #t-set .two{display:contents}
 body.land #t-set label,body.land #t-set #btn-full-t{grid-column:1}
