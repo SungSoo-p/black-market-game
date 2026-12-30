@@ -268,7 +268,7 @@ node src/balance.mjs 300   # 밸런스 시뮬레이션 (인자: 판수 [은신 �
   4. `docs/`를 "배포: 무엇을 바꿨는지"로 따로 커밋 → `git push origin main`
   5. Actions의 "pages build and deployment" 성공 확인(`gh run list`) → 두 사이트의 HTML이 로컬 `docs/index.html`과 같은지 확인. Netlify는 자기 스크립트 한 줄을(`sounds.html`에는 안내 주석도) 끼워 넣으므로 그 부분은 빼고 비교한다. `manifest.webmanifest`·`sw.js`·아이콘이 두 사이트에서 열리는지도 본다
 - 설치는 GitHub Pages 주소로 안내한다: Netlify 주소로 설치하면 Netlify 배지가 앱 안에도 나온다. 두 주소는 서로 다른 앱이고 저장도 따로다.
-- PC 설치 파일은 저장소에 넣지 않고, 나눠 줄 때 GitHub Releases에 올린다(이것도 사용자가 하라고 한 뒤에만). 게임만 바뀌었으면 다시 만들지 않아도 된다: 깔린 프로그램이 웹에서 새 버전을 받는다. `desktop/`을 바꿨으면 `package.json`의 version을 올려 다시 만든다. `setup.iss`의 AppId는 바꾸지 않는다(바꾸면 두 개로 깔린다).
+- PC 설치 파일은 저장소에 넣지 않고 GitHub Releases에 올린다(첫 릴리스 v1.0.0, 2026-12-30. 이것도 사용자가 하라고 한 뒤에만). 게임만 바뀌었으면 다시 올리지 않아도 된다: 깔린 프로그램이 웹에서 새 버전을 받는다. `desktop/`을 바꿨으면 `package.json`의 version을 올려 `npm run desktop` → `gh release create v<버전> desktop/out/BLACK-MARKET-Setup.exe`. README의 링크가 늘 마지막 릴리스의 `BLACK-MARKET-Setup.exe`를 가리키므로 파일 이름은 바꾸지 않는다. `setup.iss`의 AppId는 바꾸지 않는다(바꾸면 두 개로 깔린다).
 - PC 설치 파일에는 서명이 없다. 인터넷에서 받아 처음 열면 SmartScreen이 막고('Windows의 PC 보호' → 추가 정보 → 실행), 스마트 앱 컨트롤이 켜진 PC에서는 그 기능을 끄지 않는 한 열 수 없다. 코드 서명을 하면 스마트 앱 컨트롤은 풀리지만 SmartScreen 창은 평판이 쌓일 때까지 남고, 마이크로소프트 스토어로 내면 둘 다 없다.
 - 강제 푸시(`--force`)는 하지 않는다. 커밋 메시지는 무엇을 왜 바꿨는지 적는다.
 - Windows에서 `core.autocrlf=true`면 작업 폴더는 CRLF, 저장소는 LF로 저장된다. 그래서 로컬 빌드와 사이트 HTML을 바이트 비교하면 줄바꿈만 다를 수 있으니, 다르면 CR을 지우고(`diff --strip-trailing-cr`) 다시 비교한다.
