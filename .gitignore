@@ -1,6 +1,8 @@
 # BLACK MARKET: 괴물의 비밀
 node_modules/
 dist/
+desktop/tools/
+desktop/out/
 *.png
 !public/*.png
 !docs/*.png

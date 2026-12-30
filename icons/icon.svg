@@ -1,5 +1,6 @@
 <!-- BLACK MARKET 앱 아이콘 원본: 어둠 속의 두 눈과 캔들로 된 이빨. public/의 PNG 네 장은 이것을 브라우저로 그 크기에 그려 저장한 것이다.
-     icon-192·icon-512: 이 그림 그대로 / icon-mask-512(안드로이드가 둥글게 오려 낸다): 바탕 rect의 rx 0, 얼굴 g의 scale 1.14 / icon-180(아이폰): rx 0, scale 1.28 -->
+     icon-192·icon-512: 이 그림 그대로 / icon-mask-512(안드로이드가 둥글게 오려 낸다): 바탕 rect의 rx 0, 얼굴 g의 scale 1.14 / icon-180(아이폰): rx 0, scale 1.28
+     icon.ico(PC 프로그램과 설치 파일): 16·20·24·32·40·48·64·256을 한 파일에. 작은 크기에서도 눈이 보이게 24까지는 rx 84에 scale 1.62, 48까지는 1.5 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
     <radialGradient id="bg" cx=".5" cy=".52" r=".62"><stop offset="0" stop-color="#1b2a23"/><stop offset=".55" stop-color="#0b1210"/><stop offset="1" stop-color="#040606"/></radialGradient>
