@@ -232,7 +232,7 @@ function monsterMove(s, t, dt, rnd, ev) {
     if (!s.phone.sent && rnd() < (m.pos === 1 ? M.RETREAT_P : M.RETREAT2_P) * mul(s, 'RETREAT')) { monLeave(s, t, ev); return; }
     const next = Math.min(3, m.pos + (rnd() < M.SKIP_P ? 2 : 1));
     if (next === 3 && lockedSide(s) === m.side) { const side = m.side; monLeave(s, t, ev); ev.push({ type: 'lockRepel', side }); return; } // 잠긴 문: 손잡이만 덜컥이고 물러간다
-    if (next === 3 && s.phone.skip) { const side = m.side; s.phone.skip = false; s.phone.fast = true; monLeave(s, t, ev); ev.push({ type: 'neighbor', side }); return; } // 전화로 한 약속: 이번에는 옆 사무실로 간다
+    if (next === 3 && s.phone.skip) { const side = m.side; s.phone.skip = false; s.phone.fast = true; monLeave(s, t, ev); m.cooldownUntil = Math.max(m.cooldownUntil, t + PH.NEXT_GAP); ev.push({ type: 'neighbor', side }); return; } // 전화로 한 약속: 이번에는 옆 사무실로 간다
     m.pos = next; m.moveAt = t + monStep(s, rnd);
     if (m.pos === 3) { s.metDoor = true; s.phone.sent = false; arrive(s, t, rnd); } else maybeGlitch(s, t, rnd);
     ev.push({ type: 'monMove', pos: m.pos, side: m.side });
