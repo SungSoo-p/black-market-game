@@ -491,6 +491,7 @@ export function createOffice(canvas) {
   const camLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.05), new THREE.MeshBasicMaterial({ map: camTex, transparent: true, depthWrite: false }));
   camLabel.position.set(-1.62, 1.18, -3.345); scene.add(camLabel);
   const phonePick = pick(0.36, 0.3, 0.36, 0.04, 0.9, -3.58, 'phone'), phoneGlow = glow(0xff8a3c, 0.05, 0.9, -3.4, 0.62, 0); phoneGlow.visible = false;   // 전화기의 호출등: 벨이 울리는 동안 깜빡인다
+  const clockPick = pick(0.42, 0.42, 0.08, CK[0], CK[1], -3.95, 'clock');   // 벽시계: 누르면 지금 시각을 읽어 준다(main.js). 작은 화면에서는 바늘이 잘 안 보인다
   let phone = null, ringTo = 0, lift = 0, dark = false, dead = null;   // phone: null | 'ring' | 'call' · ringTo: 벨이 떨리는 끝(초) · lift: 수화기 0 제자리 ~ 1 귀 · dark: 불이 꺼졌다 · dead: 꺼진 카메라
   let feedSide = 'L', feedSwapT = 0, feedT = 0;
   const drawCamLabel = () => {
@@ -516,6 +517,11 @@ export function createOffice(canvas) {
     fb(0.035, 0.16, 0.035, L - 0.25, 1.0, -3.43, T_BRASS);
     for (const m of lf.build(lockerFront, seenRoom)) { bake.receive(m); bake.occlude(m); }
   }
+  // 휜 사물함(전화로 판 것): 앞면 장식이 경첩 아래쪽을 축으로 기울고, 손잡이 쪽 위 모서리가 들려 검은 틈이 벌어진다
+  const roll = (o, a, x, y) => { o.rotation.z = a; o.position.set(x - x * Math.cos(a) + y * Math.sin(a), y - x * Math.sin(a) - y * Math.cos(a), 0); };   // (x, y)를 축으로 a만큼 돌린다
+  const WARP = 0.026, WARP_IN = 0.07, hinge = [LOCKER_X - 0.39, 0.04]; let warped = false;   // 밖에서 본 기울기와 안에서 본 구멍의 기울기(rad)
+  const lockerGap = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0.375, 1.962, 0, 0.255, 1.962, 0, 0.375, 0.5, 0], 3)), new THREE.MeshBasicMaterial({ color: 0x010202, fog: false }));
+  { const g = new THREE.Group(); lockerGap.position.set(LOCKER_X, 0, -3.4425); g.add(lockerGap); roll(g, -WARP, ...hinge); g.visible = false; lockerFront.add(g); lockerGap.userData.g = g; }
   const lockerDoor = new THREE.Group(); lockerDoor.position.set(LOCKER_X - 0.39, 1, -3.44); lockerDoor.visible = false; scene.add(lockerDoor);
   { const dm = new Merger(); dm.add(boxGeo(0.78, 1.96, 0.025, 0), metalM, M(0.39, 0, 0));
     for (let i = 0; i < 6; i++) dm.add(boxGeo(0.4, 0.014, 0.03, 0), plasticM, M(0.39, 0.82 - i * 0.04, 0));
@@ -549,6 +555,10 @@ export function createOffice(canvas) {
     for (let k = 0; k < 3; k++) { g.strokeStyle = col; g.globalAlpha = 0.35 + Math.random() * 0.5; g.lineWidth = w * (0.4 + Math.random() * 0.7); g.beginPath(); g.moveTo(x0 + (Math.random() - 0.5) * w * 1.6, y0 + (Math.random() - 0.5) * 8); g.quadraticCurveTo((x0 + x1) / 2 + (Math.random() - 0.5) * 5, (y0 + y1) / 2, x1 + (Math.random() - 0.5) * w * 1.6, y1 + (Math.random() - 0.5) * 12); g.stroke(); }
     g.globalAlpha = 1;
   };
+  const tallyLine = (g, i, col) => { // 벽의 금 i번째(0부터): 다섯 개씩 묶는다
+    const b = Math.floor(i / 5), k = i % 5, x = 662 + (b % 4) * 88, y = 22 + Math.floor(b / 4) * 112;
+    if (k < 4) scratchLine(g, x + k * 15, y, x + k * 15 + 3, y + 78, 5, col); else scratchLine(g, x - 9, y + 66, x + 58, y + 14, 5, col);
+  };
   function drawAtlas(night) {
     const g = atCv.getContext('2d'); g.clearRect(0, 0, 1024, 1024); g.lineCap = 'round'; g.textAlign = 'center'; g.textBaseline = 'middle';
     // 달력: 지나간 밤은 붉은 가위표, 오늘은 동그라미, 6일부터는 까맣게 칠해져 있다
@@ -566,11 +576,7 @@ export function createOffice(canvas) {
     g.fillStyle = '#6f746c'; g.fillRect(432, 76, 160, 180); g.fillStyle = '#23211f'; g.beginPath(); g.ellipse(512, 262, 72, 54, 0, Math.PI, 0); g.fill(); g.fillStyle = '#a58f79'; g.beginPath(); g.ellipse(512, 156, 42, 54, 0, 0, 7); g.fill();
     for (let i = 0; i < 26; i++) { const a = -0.6 + Math.random() * 0.5, r = 36 + Math.random() * 34, x = 512 + (Math.random() - 0.5) * 26, y = 156 + (Math.random() - 0.5) * 62; scratchLine(g, x - Math.cos(a) * r, y - Math.sin(a) * r, x + Math.cos(a) * r, y + Math.sin(a) * r, 6, i % 4 ? '#e2dccb' : '#17120f'); }
     g.fillStyle = '#1c1a17'; g.font = 'bold 40px monospace'; g.fillText(night >= 5 ? 'No. 48' : 'No. 47', 512, 306);
-    // 벽의 금: 다섯 개씩 묶어 마흔일곱
-    for (let i = 0; i < 47; i++) {
-      const b = Math.floor(i / 5), k = i % 5, x = 662 + (b % 4) * 88, y = 22 + Math.floor(b / 4) * 112;
-      if (k < 4) scratchLine(g, x + k * 15, y, x + k * 15 + 3, y + 78, 5, '#d8cbb0'); else scratchLine(g, x - 9, y + 66, x + 58, y + 14, 5, '#d8cbb0');
-    }
+    for (let i = 0; i < 47; i++) tallyLine(g, i, '#d8cbb0');   // 벽의 금: 마흔일곱
     // 발자국(왼발. 오른발은 UV를 뒤집어 쓴다): monster.js의 발 뼈대(FOOT_RAYS)를 그대로 바닥에 눕혀 그린다. 위가 발끝
     { const S = 128 / FOOT[0], P = ([x, , z]) => [64 - x * S, 640 - (z - FOOT_MID) * S];
       const press = (a, b, k) => { const [x0, y0] = P(a), [x1, y1] = P(b), r0 = a[3] * S * k, r1 = Math.max(0.6, b[3] * S * k), n = 14; for (let i = 0; i <= n; i++) { const t = i / n; g.beginPath(); g.arc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r0 + (r1 - r0) * t, 0, 7); g.fill(); } };
@@ -952,6 +958,8 @@ export function createOffice(canvas) {
     setHide(v) { hiding = v; chair.visible = !v; fitFov(); },   // 은신 화면에서는 의자가 틈 앞을 가리지 않게
     get gazing() { return gazing; },
     setMess, setTraces,
+    addTally() { const g = atCv.getContext('2d'); g.lineCap = 'round'; for (const [w, c] of [[15, '#ff1e08'], [15, '#ff3a20'], [9, '#ff5a3c'], [4, '#ffc9b4']]) scratchLine(g, 788, 236, 796, 344, w, c); atTex.needsUpdate = true; },   // 옆 사무실의 몫: 방금 그은 마흔여덟 번째 금. 더 길고 붉다. 새 밤이 되면(setTraces) 없어진다
+    setWarp(v) { warped = v; lockerGap.userData.g.visible = v; roll(lockerFront, v ? WARP : 0, ...hinge); if (!v) roll(lockerIn, 0, 0, 0); },
     // 전화: 'ring'이면 ringPhone을 부를 때마다 sec초 떨고, 'call'이면 수화기를 귀에 댄다
     setPhone(v) { phone = v; },
     ringPhone(sec) { ringTo = performance.now() / 1000 + sec; },
@@ -973,7 +981,7 @@ export function createOffice(canvas) {
       monster.visible = false; setIR(false); scene.fog.density = FOG;
       for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.hits = []; d.fast = false; d.pivot.rotation.y = 0; }
       phone = dead = null; dark = false; ringTo = lift = 0;
-      yaw = pitch = tyaw = tpitch = 0; chair.visible = true; setMess('');
+      yaw = pitch = tyaw = tpitch = 0; chair.visible = true; setMess(''); this.setWarp(false);
     },
     jumpHits: HITS,
     debug() { return { jumping, hiding, monster, rig, motion, halls, camera, monsterVisible: monster.visible, monPos: mon.pos, doors: Object.fromEntries(Object.entries(doors).map(([k, d]) => [k, +d.angle.toFixed(2)])) }; },
@@ -982,7 +990,7 @@ export function createOffice(canvas) {
       const r = canvas.getBoundingClientRect();
       ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
-      const hit = ray.intersectObjects([monitor, screen, locker, camMon, camScreen, doors.L.pivot, doors.R.pivot, phonePick, ...notePick], true)[0];
+      const hit = ray.intersectObjects([monitor, screen, locker, camMon, camScreen, doors.L.pivot, doors.R.pivot, phonePick, clockPick, ...notePick], true)[0];
       return hit ? hit.object.userData.tag || null : null;
     },
     // 물체가 화면 어디에 보이는지(0~1). 화면 밖이면 가장자리로 붙인다 (첫 노크 아이콘 위치, main.js placeTips)
@@ -1024,6 +1032,7 @@ export function createOffice(canvas) {
         d.pivot.rotation.y = d.dir * (d.angle + (d.shake > 0 ? Math.sin(t * 70) * 0.06 * d.shake : 0) + joltOf(d));
       }
       placeMonster(dt); setLights(this._risk || 0); updateCamera(dt);
+      if (warped && lockerIn.visible) roll(lockerIn, WARP_IN, LOCKER_X, camera.position.y);   // 눈높이를 축으로: 숙여서 아래 틈을 볼 때도 틈이 눈앞에 있다
     },
     render(now) {
       // 모니터가 화면을 바꾸는 간격을 재서 늘 똑같은 간격으로 그린다: 75·100·144·165Hz에서 초당 37~55장으로 떨어져 끊겨 보이던 것을 72~100장으로 맞춘다(60·120·240Hz는 60장). 휴대폰은 발열 때문에 그대로 둔다

@@ -26,7 +26,8 @@ export function addPerk(perks, k) { if (!canPick(perks, k)) return false; perks[
 // lureUntil: 안 받아서 그것이 더 잘 나타나는 동안 · darkUntil: 불이 꺼진 동안 · debt: 갚을 돈 · safe: 오늘 밤은 돈을 뺏지 않는다 · camOff: 꺼진 카메라
 // sent: 불러들인 괴물이 문 앞에 닿을 때까지(내기, 깨진 침묵) · bet: 다음 방문을 넘기면 돈을 받는다 · noClock: 화면의 시각을 팔았다 · mute: 침묵이 끝나는 시각(0 = 없음) · warp: 사물함 문이 휘었다
 // pawn: 다음 밤에 덜 갖고 시작할 돈 · skip: 다음 한 번은 옆 사무실로 간다 · fast: 그 뒤로 걸음이 빨라졌다 · pal: 47번이 한 번 눈감아 준다
-const PH = CFG.PHONE, NO_DEAL = ['breath', 'gone'];   // 고를 것이 없는 전화
+const PH = CFG.PHONE;
+export const NO_DEAL = ['breath', 'gone'];   // 고를 것이 없는 전화
 export function newPhone(rnd = Math.random) {
   const at = [between(PH.FIRST, rnd)]; if (rnd() < PH.SECOND_P) at.push(between(PH.SECOND, rnd));
   return { at, n: 0, phase: null, until: 0, offer: null, used: [], lureUntil: 0, darkUntil: 0, debt: 0, safe: false, camOff: null, sent: false, bet: false, noClock: false, mute: 0, warp: false, pawn: 0, skip: false, fast: false, pal: false };

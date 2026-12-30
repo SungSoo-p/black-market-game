@@ -362,6 +362,12 @@ body.calling #h-help{visibility:hidden}
 body.cam-dead #cc-dead{display:flex}
 #cctv .cc-btns button.dead{color:#6a7a72;text-decoration:line-through}
 .posrow.owe{border-left-color:#a33;cursor:default}.posrow.owe .side{color:#ff9a8a}
+.posrow.owe.due{border-left-color:#b07a1e}.posrow.owe.due .side{color:#ffd48a}
+/* 전화로 한 약속: 침묵을 지키는 동안의 안내 줄과 주문 버튼, 팔아 버린 시계 */
+#center #chint.still:not(.odd){color:#ffd48a;font-weight:700}
+.submit.still,.submit.still:hover{background:#1c1206;border-color:#b07a1e;color:#ffd48a}
+body.no-clock .timebar,body.no-clock #clock-left{visibility:hidden}
+.rw-own.owe{color:#ff9a8a}
 body[data-mode="cctv"] #h-toast{margin-top:36px}   /* 안내 글이 .cc-top(REC·카메라 이름)과 겹치지 않게 그 아래로. 휴대폰은 mobile.css에 따로 있다 */
 /* 앞틀(crt.js drawBezel): 주사선·노이즈보다 앞에 놓인 실물. 배경은 유리에 비친 천장등 */
 #bezel{position:fixed;top:0;left:0;width:100%;height:100%;z-index:101;display:none;pointer-events:none;transform:scale(1.007);transition:transform .18s ease-out;
