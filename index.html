@@ -3,7 +3,10 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<link rel="icon" href="data:," />
+<link rel="icon" href="/icon-192.png" />
+<link rel="apple-touch-icon" href="/icon-180.png" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black" />
 <title>BLACK MARKET: 괴물의 비밀</title>
 </head>
 <body class="off boot">
@@ -128,6 +131,7 @@
           <label class="vol">배경음악 <input type="range" id="vol-bg-t" min="0" max="100" step="1" value="70"><span class="vv"><input type="number" class="vn" data-v="bg" min="0" max="100" step="1" value="70" aria-label="배경음악 음량(%)">%</span></label>
           <button id="btn-mute-t" class="mi2">효과음 끄기 [M]</button>
           <button id="btn-music-t" class="mi2">배경음악 끄기 [B]</button>
+          <button id="btn-full-t" class="mi2" data-full>전체 화면 켜기</button>
           <button id="btn-set-back" class="mi2">뒤로</button>
         </div>
         <div id="t-msg"></div>
@@ -179,6 +183,7 @@
       <label class="q vol">배경음악 <input type="range" id="vol-bg" min="0" max="100" step="1" value="70"><span class="vv"><input type="number" class="vn" data-v="bg" min="0" max="100" step="1" value="70" aria-label="배경음악 음량(%)">%</span></label>
       <button id="btn-mute">효과음 끄기 [M]</button>
       <button id="btn-music">배경음악 끄기 [B]</button>
+      <button id="btn-full" data-full>전체 화면 켜기</button>
       <button id="btn-menu">메인 메뉴로 (진행 상황 저장)</button>
       <label class="q">화질
         <select id="quality">

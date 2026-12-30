@@ -9,6 +9,7 @@ import { VISIT } from './motion.js';
 import * as sfx from './audio.js';
 import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap, drawBezel } from './crt.js';
 import { initMobile, isPhone, isTouch, tt } from './mobile.js';
+import { initApp, canFull, isFull, setFull, quitApp } from './app.js';
 
 const $ = (id) => document.getElementById(id);
 const fe = (n) => Math.round(n).toLocaleString('ko-KR');
@@ -22,6 +23,8 @@ const SCREEN_BEND = 0.05; // 거래 화면·공지·계약서 휨 정도 (SVG �
 let S = createState();
 // 다른 탭·앱으로 가면 일시정지(mobile.js). onAway: 일시정지가 없는 타이틀·엔딩에서는 소리만 멈췄다가 돌아오면 잇는다
 initMobile({ onLayout: () => { closeMenu(); bendMaps(); setBend(); resize3d(); forceChart = true; }, onLeave: () => { if (!S.paused) pause(true); }, onAway: (away) => { if (!S.paused && !document.body.classList.contains('off')) sfx.suspendAudio(away); } });
+// 전체 화면이 풀리면(ESC 길게, 휴대폰에서 다른 앱으로) 일시정지한다
+initApp({ idle: () => !playing() || S.paused, onLeave: () => { if (!S.paused) pause(true); }, onChange: () => fullLabel() });
 let office = null;
 let sel = 'ORION', side = 'long', act = 'open', feedF = 'all', fillSeen = new WeakSet();
 let quality = { scale: 1, fps: 60 };
@@ -518,6 +521,8 @@ function soundLabels() {
   const fx = sfx.isMuted() ? '효과음 켜기 [M]' : '효과음 끄기 [M]', bg = sfx.isMusicMuted() ? '배경음악 켜기 [B]' : '배경음악 끄기 [B]';
   $('btn-mute').textContent = $('btn-mute-t').textContent = tt(fx); $('btn-music').textContent = $('btn-music-t').textContent = tt(bg);
 }
+const fullLabel = () => { for (const id of ['btn-full', 'btn-full-t']) $(id).textContent = isFull() ? '전체 화면 끄기' : '전체 화면 켜기'; };
+for (const id of ['btn-full', 'btn-full-t']) { $(id).hidden = !canFull; $(id).onclick = () => setFull(!isFull()); }
 // 소리 설정은 다음 접속에도 유지
 function saveSound() { try { localStorage.setItem('bm_sound', JSON.stringify({ fx: sfx.isMuted(), bg: sfx.isMusicMuted(), fxv: sfx.fxVolume(), bgv: sfx.musicVolume() })); } catch { /* 저장 불가 환경 무시 */ } }
 // 음량 슬라이더(0~100%): 타이틀 설정과 일시정지 화면 두 곳을 같은 값으로 맞춘다. 슬라이더를 움직이면 그 소리의 음소거는 풀린다
@@ -1081,7 +1086,7 @@ function menuAct(act) {
   else if (act === 'story') openStory(true);
   else if (act === 'continue') { const sv = hasSave() && loadSave(); if (sv && sv.market) start(sv); else { sfx.blip('err'); tmsg('저장된 기록이 없습니다.'); } }
   else if (act === 'settings') { $('t-set').classList.toggle('hidden'); $('menu').classList.toggle('hidden'); tmsg(''); }
-  else if (act === 'quit') { tmsg(''); stopVisit(); document.body.classList.add('off'); sfx.powerOff(); setTimeout(() => { if (document.body.classList.contains('off')) sfx.suspendAudio(true); }, 1100); }
+  else if (act === 'quit') { tmsg(''); stopVisit(); document.body.classList.add('off'); sfx.powerOff(); setTimeout(() => { if (document.body.classList.contains('off')) { sfx.suspendAudio(true); quitApp(); } }, 1100); }
 }
 MENU.forEach((b, k) => { b.onmouseenter = () => menuSel(k); b.onclick = () => menuAct(b.dataset.act); });
 $('poweroff').onclick = () => {
