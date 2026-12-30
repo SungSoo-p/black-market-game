@@ -1,7 +1,7 @@
 {
   "name": "black-market",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "scripts": { "dev": "vite", "build": "vite build && node sounds/build.mjs", "preview": "vite preview", "desktop": "npm run build && node desktop/build.mjs" },
   "dependencies": { "three": "0.170.0" },
