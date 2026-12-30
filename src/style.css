@@ -208,11 +208,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #t-set{display:flex;flex-direction:column;gap:12px;max-width:320px;color:#9bd8ae;font-size:16px}
 #t-set.hidden{display:none}
 #t-stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:min(380px,84vw);display:flex;flex-direction:column;gap:10px;padding:18px;background:rgba(0,0,0,.78);border:1px solid #2c6b44}
-#t-stage.hidden,#t-app.hidden{display:none}
-#t-app{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:min(460px,84vw);display:flex;flex-direction:column;gap:12px;padding:18px 20px;background:rgba(0,0,0,.82);border:1px solid #2c6b44;color:#9bd8ae;font-size:15px;line-height:1.6;word-break:keep-all}
-#t-app ol{display:flex;flex-direction:column;gap:7px;margin-left:22px;color:#e6ffee}
-#t-app small{font-size:12.5px;color:#7fa18c}
-#t-app small:empty{display:none}
+#t-stage.hidden{display:none}
 /* 스토리 안내(고용 계약서): 줄마다 차례로 나타남 */
 #t-story{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;width:min(600px,92vw);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:20px 24px;background:rgba(0,0,0,.86);border:1px solid #2c6b44;color:#9bd8ae}
 #t-story.hidden{display:none}
@@ -273,16 +269,31 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 .tv-soft>*{pointer-events:auto}
 body.lowfx .tv-ui{filter:none}
 body.off #app{animation:tvoff .55s ease-in forwards}
-@keyframes tvoff{0%{transform:scale(1,1);filter:brightness(1)}45%{transform:scale(1,.006);filter:brightness(3)}100%{transform:scale(0,.006);filter:brightness(6)}}
+@keyframes tvoff{0%{transform:scale(1,1);filter:brightness(1)}45%{transform:scale(1,.006);filter:brightness(3)}100%{transform:scale(0,.006);filter:brightness(6);visibility:hidden}}   /* visibility: 꺼진 동안 Tab이 뒤에 숨은 메뉴로 가지 않게 */
 #poweroff{position:fixed;top:0;right:0;bottom:0;left:0;z-index:200;background:#000;display:none;align-items:center;justify-content:center;cursor:pointer;text-align:center;color:#3c4a42;font-size:14px;letter-spacing:.2em;line-height:2}
 #poweroff small{font-size:11px;color:#2a332e}
 .po-boot,body.boot .po-off{display:none}body.boot .po-boot{display:inline}
 body.boot #poweroff{color:#8fb39c}body.boot .po-t{display:block;font-size:clamp(22px,3.4vw,34px);font-weight:700;letter-spacing:.25em;color:#c8f5d6}body.boot .po-s{display:block;font-size:clamp(14px,1.8vw,18px);letter-spacing:.4em;color:#d9902a;margin-top:2px}
-body.boot #poweroff small.po-boot{display:inline-block;margin-top:18px;font-size:12px;color:#6f8a7a;animation:poblink 1.6s ease-in-out infinite}
+body.boot #poweroff small.po-go{display:block;font-size:12px;color:#6f8a7a;animation:poblink 1.6s ease-in-out infinite}
+/* 첫 화면의 설치 버튼과 안내 */
+#po-main{display:flex;flex-direction:column;align-items:center;gap:18px;padding:0 16px}
+#po-app{display:none;flex-direction:column;align-items:center;gap:6px;margin:8px 0 2px}
+body.boot #po-app:not([hidden]){display:flex}
+.po-skip,#btn-install[hidden]{display:none}
+#po-app:not([hidden])~small .po-skip{display:inline}
+#btn-install{padding:12px 30px;background:#0d2a18;border:1px solid #4aa86c;color:#e6ffee;font-size:17px;font-weight:700;letter-spacing:.08em}
+#btn-install:hover{background:#14402a}
+body.boot #poweroff #po-msg{font-size:12.5px;letter-spacing:.04em;color:#8fb39c}
+#po-main.hidden,#po-how.hidden{display:none}
+#po-how{width:min(470px,90vw);display:flex;flex-direction:column;gap:12px;padding:20px 22px;border:1px solid #2c6b44;color:#9bd8ae;font-size:15px;line-height:1.6;letter-spacing:0;text-align:left;word-break:keep-all;cursor:default}
+#po-how b{text-align:center;font-size:16px;letter-spacing:.14em}
+#po-how ol{display:flex;flex-direction:column;gap:7px;margin-left:22px;color:#e6ffee}
+#poweroff #po-how small{font-size:12.5px;color:#7fa18c}
+#po-how small:empty{display:none}
 @keyframes poblink{50%{opacity:.35}}
 body.off #poweroff{display:flex;animation:poin .3s .55s both}
 @keyframes poin{from{opacity:0}to{opacity:1}}
-body.boot #app{animation:none;transform:scale(0,.006)}
+body.boot #app{animation:none;transform:scale(0,.006);visibility:hidden}
 body.boot #poweroff{animation:none}
 body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
 @keyframes tvon{0%{transform:scale(0,.006);filter:brightness(6)}12%{transform:scale(.08,.006);filter:brightness(7)}32%{transform:scale(1,.006);filter:brightness(5)}55%{transform:scale(1,1.035);filter:brightness(2.4) contrast(1.5)}68%{transform:scale(1,.985);filter:brightness(.7)}78%{transform:scale(1,1.005);filter:brightness(1.6)}88%{filter:brightness(.9)}100%{transform:scale(1,1);filter:brightness(1)}}

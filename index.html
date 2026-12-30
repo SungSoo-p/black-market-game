@@ -22,7 +22,20 @@
     <feGaussianBlur stdDeviation="0.4" />
   </filter>
 </svg>
-<div id="poweroff"><p><span class="po-off">전원이 꺼졌습니다</span><span class="po-boot po-t">BLACK MARKET</span><span class="po-boot po-s">괴물의 비밀</span><br><small class="po-off">클릭 또는 ENTER로 다시 켜기</small><small class="po-boot">클릭 또는 ENTER로 시작</small></p></div>
+<div id="poweroff">
+  <div id="po-main">
+    <p><span class="po-off">전원이 꺼졌습니다</span><span class="po-boot po-t">BLACK MARKET</span><span class="po-boot po-s">괴물의 비밀</span></p>
+    <div id="po-app" hidden><button id="btn-install">앱으로 설치하고 시작</button><small id="po-msg">아이콘으로 켜면 주소창 없이 게임만 나옵니다</small></div>
+    <small class="po-off">클릭 또는 ENTER로 다시 켜기</small><small class="po-boot po-go"><span class="po-skip">설치하지 않고 </span>클릭 또는 ENTER로 시작</small>
+  </div>
+  <!-- 브라우저가 설치 창을 띄워 주지 않을 때 손으로 하는 차례 -->
+  <div id="po-how" class="hidden">
+    <b>앱으로 설치</b>
+    <ol id="ap-how"></ol>
+    <small id="ap-note"></small>
+    <button id="btn-ap-back" class="mi2">뒤로 [ESC]</button>
+  </div>
+</div>
 <div id="app">
   <!-- 2D 거래 화면 -->
   <div id="trade">
@@ -121,7 +134,6 @@
           <li><button class="mi dim" data-act="continue"><span class="ar">▶</span>이어하기</button></li>
           <li><button class="mi" data-act="story"><span class="ar">▶</span>스토리</button></li>
           <li><button class="mi" data-act="settings"><span class="ar">▶</span>설정</button></li>
-          <li hidden><button class="mi" data-act="install"><span class="ar">▶</span>앱으로 설치</button></li>
           <li><button class="mi" data-act="quit"><span class="ar">▶</span>종료</button></li>
         </ul>
         <div id="t-set" class="hidden">
@@ -172,13 +184,6 @@
       <div class="st-h">STAGE SELECT</div>
       <div id="st-list"></div>
       <button id="btn-st-back" class="mi2">뒤로 [ESC]</button>
-    </div>
-    <div id="t-app" class="hidden">
-      <div class="st-h">앱으로 설치</div>
-      <p>설치하면 주소창 없이 게임만 켜집니다.</p>
-      <ol id="ap-how"></ol>
-      <small id="ap-note"></small>
-      <button id="btn-ap-back" class="mi2">뒤로 [ESC]</button>
     </div>
   </div>
   <div id="pause" class="overlay hidden">
