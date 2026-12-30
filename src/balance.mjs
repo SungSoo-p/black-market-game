@@ -1,12 +1,14 @@
-// node src/balance.mjs [판수]  — 숏 포함 밸런스 시뮬레이션 (시드별로 완주해 엔딩 비율을 낸다)
-import { createState, advance, startHide } from './events.js';
+// node src/balance.mjs [판수] [반응확률] [스테이지] [전화: miss|hang|loan|cctv|news|take]  — 숏 포함 밸런스 시뮬레이션 (시드별로 완주해 엔딩 비율을 낸다)
+import { createState, advance, startHide, answerPhone, takeOffer, hangUp } from './events.js';
 import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, maxBuy, maxShort, maxLevOf } from './market.js';
 import { CFG } from './config.js';
 
 const N = Number(process.argv[2] || 300);
 const REACT = Number(process.argv[3] || 1); // 문 앞 도착 후 매초 은신을 알아채는 확률 (1=완벽, 0.25≈평균 4초 지연)
 const STAGE = Number(process.argv[4] || 1); // 스테이지(1~5): 괴물 난이도 배수. CLEAR(다음 스테이지)는 GOOD으로 센다
-const react =(s, rnd) => { s.crouch = s.mon.inside; /* 들어와 있는 동안 숙인다 */ if (s.mon.pos >= 3 && s.mon.rattled && !s.hiding && rnd() < REACT) startHide(s); }; // 손잡이가 돌아가는 신호 뒤에 숨는다
+const PHONE = process.argv[5] || 'hang'; // 전화: miss(안 받는다) · hang(받고 끊는다) · take(모두 받아들인다) · 제안 이름(그것만 받아들인다)
+const phone = (s, rnd) => { if (PHONE !== 'miss' && answerPhone(s, rnd) && s.phone.offer !== 'breath') { if (PHONE === 'take' || PHONE === s.phone.offer) takeOffer(s, rnd); else hangUp(s); } };
+const react =(s, rnd) => { phone(s, rnd); s.crouch = s.mon.inside; /* 들어와 있는 동안 숙인다 */ if (s.mon.pos >= 3 && s.mon.rattled && !s.hiding && rnd() < REACT) startHide(s); }; // 손잡이가 돌아가는 신호 뒤에 숨는다
 const mkRnd = (seed) => { let x = seed % 2147483647 || 1; return () => (x = (x * 16807) % 2147483647) / 2147483647; };
 
 // 판마다 뉴스가 다르므로, 그 판의 제보 → 뉴스 짝으로 일정표를 만든다: {open:제보 시각, close:뉴스 시각+지속(헛소문이면 15초 뒤), sym, dir:제보가 암시한 방향}
@@ -70,7 +72,7 @@ const bots = [
   } },
 ];
 
-console.log(`판수 ${N} · 목표 ${CFG.GOAL_CASH.toLocaleString()}원 · 은신 반응확률 ${REACT}/초 · 스테이지 ${STAGE}`);
+console.log(`판수 ${N} · 목표 ${CFG.GOAL_CASH.toLocaleString()}원 · 은신 반응확률 ${REACT}/초 · 스테이지 ${STAGE} · 전화 ${PHONE}`);
 console.log('전략'.padEnd(28), 'GOOD%  NORMAL% BAD%  파산%  평균현금   중앙값    최고      최저');
 for (const b of bots) {
   const r = { GOOD: 0, NORMAL: 0, BAD: 0 }, cash = []; let doom = 0;

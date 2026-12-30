@@ -1,5 +1,5 @@
 // node src/sim.test.mjs  — 로직만 헤드리스로 검증
-import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt } from './events.js';
+import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt, answerPhone, takeOffer, hangUp, isDark } from './events.js';
 import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy, maxShort, accrueInterest } from './market.js';
 import assert from 'node:assert';
 import { CFG } from './config.js';
@@ -382,4 +382,42 @@ console.log('정확성 검사 통과');
   assert(gap > 0.4, '타이틀의 괴물이 문짝에 부딪힌다 ' + gap); assert(eye > 0.04, '쳐다보는 눈이 문틀에 가린다 ' + eye);
   assert(door(0.8) === 0 && door(3.6) > 1.4 && door(VISIT.CLOSE) > 1.4 && door(VISIT.SHUT) === 0 && look(0) === 0 && look(VISIT.END) === 0, '방문의 시각이 어긋난다');   // 문고리가 돌고 나서 열리고, '쿵' 하는 순간(SHUT)에 닫히고, 끝나면 카메라도 제자리다
   console.log(`타이틀 방문 검사 통과 (몸과 문짝 사이 최소 ${(gap * 100).toFixed(0)}cm, 쳐다보는 두 눈은 문틀에서 최소 ${(eye * 100).toFixed(0)}cm 밖)`);
+}
+
+{ // 한밤중의 전화: 하룻밤에 한두 번. 문 앞에 누가 있는 동안에는 울리지도 통화하지도 않고(진짜·가짜 똑같이), 한 약속은 그대로 지킨다
+  const P = CFG.PHONE; let rings = 0, cut = { real: 0, fake: 0 }, missed = 0, nights = 0, truth = 0; const offers = {};
+  for (let n = 0; n < 600; n++) {
+    const s = createState(rnd, 1 + n % 5), policy = n % 3; let count = 0, tip = null, cam = null;   // policy: 0 안 받는다 · 1 받고 받아들인다 · 2 받고 끊는다
+    for (let i = 0; i < 1500 && !s.ending; i++) {
+      autoHide(s);
+      const p = s.phone;
+      if (p.phase === 'ring' && policy) { assert(answerPhone(s, rnd)); assert(!answerPhone(s, rnd)); offers[p.offer] = (offers[p.offer] || 0) + 1; }
+      else if (p.phase === 'call' && policy === 2) { const c = s.market.cash; assert(hangUp(s)); assert(s.market.cash === c && !p.debt && !p.safe && !p.camOff && !isDark(s), '끊으면 아무 일도 없어야 한다'); }
+      else if (p.phase === 'call' && p.offer === 'breath') assert.equal(takeOffer(s, rnd), null);
+      else if (p.phase === 'call') { const c = s.market.cash, r = takeOffer(s, rnd);
+        if (r.offer === 'news') { tip = r; assert(isDark(s) && r.at >= s.elapsedTime + P.LEAD, '듣고 주문할 시간이 없다'); }
+        if (r.offer === 'loan') assert(s.market.cash === c + P.LOAN && p.debt === P.REPAY && s.elapsedTime < P.DUE);
+        if (r.offer === 'cctv') { cam = r.side; assert(p.safe && (cam === 'L' || cam === 'R')); } }
+      const ev = advance(s, 0.25, rnd), door = s.mon.pos >= 3 || !!s.mon.fakeSide;
+      assert(!(door && s.phone.phase), '노크나 문고리 소리가 나는데 전화가 살아 있다');
+      for (const e of ev) {
+        if (e.type === 'phoneRing') { rings++; count++; assert(s.mon.pos === 0 && !s.hiding); }
+        if (e.type === 'phoneEnd' && e.why === 'cut') { cut[s.mon.fakeSide ? 'fake' : 'real']++; assert(!(s.phone.lureUntil > s.elapsedTime), '노크에 끊긴 전화는 안 받은 것이 아니다'); }
+        if (e.type === 'phoneEnd' && e.why === 'missed') { missed++; assert(s.phone.lureUntil > s.elapsedTime); }
+        if (e.type === 'news' && tip && e.item.shock && e.item.t === tip.at) { assert(e.item.shock[0] === tip.sym && e.item.shock[1] > 0 === tip.up, '알려 준 뉴스가 틀렸다'); truth++; tip = null; }
+        if (e.type === 'steal') assert.equal(!!e.kept, s.phone.safe); if (e.type === 'steal' && e.kept) assert.equal(e.amount, 0);
+      }
+    }
+    assert(count <= 2); if (count) nights++;
+  }
+  assert(nights > 500, '전화가 오지 않는 밤이 많다 ' + nights); assert(cut.real && cut.fake && missed && truth > 20); for (const k of ['news', 'loan', 'cctv', 'breath']) assert(offers[k] > 10, k + ' 제안이 나오지 않는다');
+  // 빚: 05:30에 갚고, 모자라면 남은 빚은 판 돈에서 갚는다. 주식으로 바꿔 두어도 06:00 판정 전에 모두 가져간다
+  for (const hold of [false, true]) {
+    const s = createState(rnd), still = () => 0.999; s.phone = { ...s.phone, at: [], debt: P.REPAY }; s.news = []; s.elapsedTime = P.DUE - 1; s.nextTick = s.nextMonTick = 400; const m = s.market;
+    if (hold) { buy(m, 'ORION', maxBuy(m, 'ORION')); }
+    const c = m.cash; advance(s, 0.5, still); assert.equal(m.cash, c, '05:30 전에는 가져가지 않는다');
+    const ev = advance(s, 1, still).filter((e) => e.type === 'debt'); assert.equal(m.cash, Math.max(0, c - P.REPAY)); assert.equal(s.phone.debt, P.REPAY - (c - m.cash)); assert(!hold || s.phone.debt > 0);
+    if (hold) { sellAll(m); const c2 = m.cash; advance(s, 60, still); assert.equal(s.phone.debt, 0); assert(s.ending && m.cash < c2 - P.REPAY / 2, '마감 직전에 팔아도 빚은 갚는다'); } else assert(ev.length === 1 && ev[0].left === 0);
+  }
+  console.log(`전화 검사 통과 (600밤 벨 ${rings}번, 노크에 끊김 진짜 ${cut.real}·가짜 ${cut.fake}, 안 받음 ${missed}, 뉴스 약속 ${truth}번 모두 맞음, 제안 ${JSON.stringify(offers)})`);
 }

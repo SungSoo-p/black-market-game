@@ -21,6 +21,50 @@ export const rewardPicks = (cash) => Math.max(0, Math.min(RW.MAX, Math.floor((ca
 export const canPick = (perks, k) => !!PK[k] && ((perks && perks[k]) || 0) < PK[k].max;
 export function addPerk(perks, k) { if (!canPick(perks, k)) return false; perks[k] = (perks[k] || 0) + 1; return true; }
 
+// ── 한밤중의 전화(CFG.PHONE): 울림(ring) → 받으면 통화(call) → 받아들이거나 끊는다
+// at: 이번 밤에 울릴 시각들 · n: 지금까지 울린 횟수 · until: 울림이나 통화가 끝나는 시각 · offer: 'news' | 'loan' | 'cctv' | 'breath' · used: 이미 나온 제안
+// lureUntil: 안 받아서 그것이 더 잘 나타나는 동안 · darkUntil: 불이 꺼진 동안 · debt: 갚을 돈 · safe: 오늘 밤은 돈을 뺏지 않는다 · camOff: 꺼진 카메라
+const PH = CFG.PHONE;
+export function newPhone(rnd = Math.random) {
+  const at = [between(PH.FIRST, rnd)]; if (rnd() < PH.SECOND_P) at.push(between(PH.SECOND, rnd));
+  return { at, n: 0, phase: null, until: 0, offer: null, used: [], lureUntil: 0, darkUntil: 0, debt: 0, safe: false, camOff: null };
+}
+export const isDark = (s) => s.elapsedTime < s.phone.darkUntil;
+const doorBusy = (s) => s.mon.pos >= 3 || !!s.mon.fakeSide || s.mon.doomed;
+const nextShock = (s, from) => s.news.find((n) => n.shock && n.t >= from);
+function phoneStep(s, t, rnd, ev) {
+  const p = s.phone, end = (why) => { const was = p.phase; p.phase = null; ev.push({ type: 'phoneEnd', why, was }); };
+  if (p.phase && doorBusy(s)) end('cut');                                                          // 문 앞에 누가 왔다: 진짜와 가짜가 똑같이 끊긴다
+  else if (p.phase && t >= p.until) { if (p.phase === 'ring') { p.lureUntil = t + PH.LURE; end('missed'); } else end('silent'); }
+  if (p.phase || p.n >= p.at.length || t < p.at[p.n]) return;
+  if (t > PH.LAST) p.n = p.at.length;
+  else if (s.mon.pos === 0 && !doorBusy(s) && !s.hiding) { p.n++; p.phase = 'ring'; p.until = t + PH.RING; ev.push({ type: 'phoneRing' }); }
+}
+// 수화기를 든다: 할 말을 고른다. 이번 밤에 이미 한 제안과 지금 지킬 수 없는 제안은 하지 않는다
+export function answerPhone(s, rnd = Math.random) {
+  const p = s.phone, t = s.elapsedTime; if (s.ending || s.hiding || p.phase !== 'ring') return false;
+  const can = { news: !!nextShock(s, t + PH.OFFER + PH.LEAD), loan: t <= PH.LOAN_UNTIL, cctv: !p.safe }, free = Object.keys(can).filter((k) => can[k] && !p.used.includes(k));
+  p.offer = !free.length || (!p.used.includes('breath') && rnd() < PH.BREATH_P) ? 'breath' : free[Math.floor(rnd() * free.length)];
+  p.used.push(p.offer); p.phase = 'call'; p.until = t + (p.offer === 'breath' ? PH.BREATH : PH.OFFER);
+  return true;
+}
+// 받아들인다: 말한 그대로 지킨다(뉴스는 가짜 제보와 상관없이 실제로 일어날 방향)
+export function takeOffer(s, rnd = Math.random) {
+  const p = s.phone, t = s.elapsedTime; if (s.ending || p.phase !== 'call' || p.offer === 'breath') return null;
+  p.phase = null; const r = { offer: p.offer };
+  if (p.offer === 'news') { const n = nextShock(s, t + PH.LEAD); p.darkUntil = t + PH.DARK; Object.assign(r, { sym: n.shock[0], up: n.shock[1] > 0, at: n.t }); }
+  else if (p.offer === 'loan') { s.market.cash += PH.LOAN; p.debt = PH.REPAY; }
+  else { p.safe = true; r.side = p.camOff = rnd() < 0.5 ? 'L' : 'R'; }
+  return r;
+}
+export function hangUp(s) { if (s.phone.phase !== 'call') return false; s.phone.phase = null; return true; }
+// 05:30: 현금에서 갚는다. 모자라면 남은 빚은 현금이 생길 때마다 가져간다(주식으로 바꿔 두어도 피할 수 없다)
+function collectDebt(s, t, ev) {
+  const p = s.phone; if (!p.debt || t < PH.DUE) return;
+  const amount = Math.min(p.debt, Math.max(0, Math.floor(s.market.cash)));
+  if (amount > 0) { s.market.cash -= amount; p.debt -= amount; ev.push({ type: 'debt', amount, left: p.debt }); }
+}
+
 export const newMon = () => ({ side: null, pos: 0, moveAt: 0, attackAt: 0, cooldownUntil: 0, attacked: false, doomed: false, glitchUntil: 0, rattled: false, inside: false, burstAt: 0, heard: false, hunting: false, lockerAt: 0, lockerBurst: false, insideAt: 0, peekAt: 0, peekEnd: 0, seen: 0, spotted: false, fakeSide: null, fakeKnockEnd: 0, fakeUntil: 0 }); // pos 0=없음 1=복도 끝 2=문 근처 3=문 앞
 
 // 판마다 다른 뉴스 일정: 고정 줄거리(STORY) 사이에 종목·시각·방향·규모·문구가 무작위인 시장 사건을 끼워 넣는다.
@@ -59,7 +103,7 @@ export function buildNews(rnd = Math.random) {
 }
 
 export function createState(rnd = Math.random, stage = 1, perks = {}) {
-  const market = createMarket(rnd);
+  const market = createMarket(rnd), news = buildNews(rnd), phone = newPhone(rnd);
   market.cash += ((perks && perks.cash) || 0) * PK.cash.cash; market.start = market.cash; // 비자금 보상
   return {
     stage,                  // 1~CFG.STAGE.COUNT
@@ -67,7 +111,7 @@ export function createState(rnd = Math.random, stage = 1, perks = {}) {
     hunt: false,            // 사냥 모드: 이번 밤에 현금 목표에 닿은 뒤
     stolen: 0,              // 이번 밤에 괴물이 가져간 현금
     metDoor: false,         // 이번 밤에 진짜 괴물이 문 앞(3)까지 온 적이 있다: 그 뒤에만 가짜 노크가 나온다
-    news: buildNews(rnd),
+    news, phone,
     mode: 'title',          // title | trade | office | cctv | hide | jumpscare
     paused: false,
     elapsedTime: 0,
@@ -148,7 +192,7 @@ function monsterSpawn(s, t, rnd, ev) {
   if (m.pos !== 0 || t < M.FIRST_AT || m.doomed) return;
   if (m.fakeSide || t >= m.cooldownUntil) { if (fakeKnock(s, t, rnd, ev)) return; }
   if (t < m.cooldownUntil) return;
-  const p = (M.BASE_P + M.RAMP_P * night(s)) * mul(s, 'P');
+  const p = (M.BASE_P + M.RAMP_P * night(s)) * mul(s, 'P') * (t < s.phone.lureUntil ? PH.LURE_P : 1) * (t < s.phone.darkUntil ? PH.DARK_P : 1);   // 안 받은 전화의 벨소리와 어둠이 그것을 부른다
   if (rnd() >= p) return;
   m.side = rnd() < 0.5 ? 'L' : 'R'; m.pos = rnd() < M.AMBUSH_P ? 2 : 1; m.moveAt = t + monStep(s, rnd);
   maybeGlitch(s, t, rnd);
@@ -219,11 +263,14 @@ export function advance(s, dt, rnd = Math.random) {
     ev.push({ type: 'hideEnd', early: m.pos >= 3 && !m.inside && !m.burstAt, cooldown: hideCooldown(s) }); // early: 문을 열기 전에 은신이 끝났다(너무 일찍 숨음)
     }
     if (found) { s.visits = (s.visits || 0) + 1; s.visited = s.hiding; // 사무실을 뒤지던 괴물은 아무도 못 찾고, 현금 일부를 챙겨 떠난다
-      const amount = Math.floor(s.market.cash * stealRate(s));
+      const amount = s.phone.safe ? 0 : Math.floor(s.market.cash * stealRate(s));
+      if (s.phone.safe) ev.push({ type: 'steal', amount, kept: true });   // 전화로 한 약속: 뒤지기만 하고 나간다
       if (amount > 0) { s.market.cash -= amount; s.stolen = (s.stolen || 0) + amount; ev.push({ type: 'steal', amount }); }
       monLeave(s, t, ev);
     }
   }
+
+  collectDebt(s, t, ev);
 
   // 전 재산 상실: 퉁퉁퉁사후르가 곧장 문 앞에 나타나 습격한다 (은신 불가). 사무실을 뒤지는 중이면 나간 뒤에 되돌아오고, 사물함 안에 있으면 그 사물함으로 온다(heard)
   if (!s.mon.doomed && !s.mon.inside && !s.mon.hunting && !s.mon.burstAt && t < CFG.GAME_SECONDS && totalAssets(s.market) < CFG.BROKE_BELOW) {
@@ -236,6 +283,7 @@ export function advance(s, dt, rnd = Math.random) {
 
   while (s.nextMonTick <= t) { const mt = s.nextMonTick++; monsterSpawn(s, mt, rnd, ev); }
   monsterMove(s, t, dt, rnd, ev);
+  phoneStep(s, t, rnd, ev);
 
   const end = judge(s);
   if (end) { s.ending = end; ev.push({ type: 'ending', ending: end }); }
