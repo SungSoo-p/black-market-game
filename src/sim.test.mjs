@@ -1,5 +1,5 @@
 // node src/sim.test.mjs  — 로직만 헤드리스로 검증
-import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt, answerPhone, takeOffer, hangUp, isDark } from './events.js';
+import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt, answerPhone, takeOffer, hangUp, breakMute, isDark } from './events.js';
 import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy, maxShort, accrueInterest } from './market.js';
 import assert from 'node:assert';
 import { CFG } from './config.js';
@@ -386,14 +386,14 @@ console.log('정확성 검사 통과');
 
 { // 한밤중의 전화: 하룻밤에 한두 번. 문 앞에 누가 있는 동안에는 울리지도 통화하지도 않고(진짜·가짜 똑같이), 한 약속은 그대로 지킨다
   const P = CFG.PHONE; let rings = 0, cut = { real: 0, fake: 0 }, missed = 0, nights = 0, truth = 0; const offers = {};
-  for (let n = 0; n < 600; n++) {
-    const s = createState(rnd, 1 + n % 5), policy = n % 3; let count = 0, tip = null, cam = null;   // policy: 0 안 받는다 · 1 받고 받아들인다 · 2 받고 끊는다
+  for (let n = 0; n < 1200; n++) {
+    const s = createState(rnd, 1 + n % 5, {}, { heard: n % 2 ? [] : Object.keys(P.FROM) }), policy = n % 3; let count = 0, tip = null, cam = null;   // policy: 0 안 받는다 · 1 받고 받아들인다 · 2 받고 끊는다
     for (let i = 0; i < 1500 && !s.ending; i++) {
       autoHide(s);
       const p = s.phone;
-      if (p.phase === 'ring' && policy) { assert(answerPhone(s, rnd)); assert(!answerPhone(s, rnd)); offers[p.offer] = (offers[p.offer] || 0) + 1; }
-      else if (p.phase === 'call' && policy === 2) { const c = s.market.cash; assert(hangUp(s)); assert(s.market.cash === c && !p.debt && !p.safe && !p.camOff && !isDark(s), '끊으면 아무 일도 없어야 한다'); }
-      else if (p.phase === 'call' && p.offer === 'breath') assert.equal(takeOffer(s, rnd), null);
+      if (p.phase === 'ring' && policy) { assert(answerPhone(s, rnd)); assert(!answerPhone(s, rnd)); offers[p.offer] = (offers[p.offer] || 0) + 1; assert(p.offer === 'breath' || (p.offer === 'gone' ? s.stage === CFG.STAGE.COUNT : s.stage >= P.FROM[p.offer]), p.offer + ' 제안이 나오면 안 되는 단계'); assert(p.offer !== 'pawn' || s.stage < CFG.STAGE.COUNT, '내일이 없는데 내일 밤을 담보로 잡는다'); }
+      else if (p.phase === 'call' && policy === 2) { const was = () => JSON.stringify([s.market.cash, { ...p, phase: null }]), c = was(); assert(hangUp(s)); assert.equal(was(), c, '끊으면 아무 일도 없어야 한다'); }
+      else if (p.phase === 'call' && (p.offer === 'breath' || p.offer === 'gone')) assert.equal(takeOffer(s, rnd), null);
       else if (p.phase === 'call') { const c = s.market.cash, r = takeOffer(s, rnd);
         if (r.offer === 'news') { tip = r; assert(isDark(s) && r.at >= s.elapsedTime + P.LEAD, '듣고 주문할 시간이 없다'); }
         if (r.offer === 'loan') assert(s.market.cash === c + P.LOAN && p.debt === P.REPAY && s.elapsedTime < P.DUE);
@@ -408,9 +408,9 @@ console.log('정확성 검사 통과');
         if (e.type === 'steal') assert.equal(!!e.kept, s.phone.safe); if (e.type === 'steal' && e.kept) assert.equal(e.amount, 0);
       }
     }
-    assert(count <= 2); if (count) nights++;
+    assert(count <= 2); if (count) nights++; assert.notEqual(s.ending, 'BAD', '신호에 맞춰 숨고 들여다볼 때 숙였는데 죽었다(전화 때문에 피할 수 없는 죽음이 생겼다)');
   }
-  assert(nights > 500, '전화가 오지 않는 밤이 많다 ' + nights); assert(cut.real && cut.fake && missed && truth > 20); for (const k of ['news', 'loan', 'cctv', 'breath']) assert(offers[k] > 10, k + ' 제안이 나오지 않는다');
+  assert(nights > 1000, '전화가 오지 않는 밤이 많다 ' + nights); assert(cut.real && cut.fake && missed && truth > 20); for (const k of [...Object.keys(P.FROM), 'breath', 'gone']) assert(offers[k] > (k === 'gone' ? 2 : 10), k + ' 제안이 나오지 않는다 ' + offers[k]);
   // 빚: 05:30에 갚고, 모자라면 남은 빚은 판 돈에서 갚는다. 주식으로 바꿔 두어도 06:00 판정 전에 모두 가져간다
   for (const hold of [false, true]) {
     const s = createState(rnd), still = () => 0.999; s.phone = { ...s.phone, at: [], debt: P.REPAY }; s.news = []; s.elapsedTime = P.DUE - 1; s.nextTick = s.nextMonTick = 400; const m = s.market;
@@ -419,5 +419,41 @@ console.log('정확성 검사 통과');
     const ev = advance(s, 1, still).filter((e) => e.type === 'debt'); assert.equal(m.cash, Math.max(0, c - P.REPAY)); assert.equal(s.phone.debt, P.REPAY - (c - m.cash)); assert(!hold || s.phone.debt > 0);
     if (hold) { sellAll(m); const c2 = m.cash; advance(s, 60, still); assert.equal(s.phone.debt, 0); assert(s.ending && m.cash < c2 - P.REPAY / 2, '마감 직전에 팔아도 빚은 갚는다'); } else assert(ev.length === 1 && ev[0].left === 0);
   }
-  console.log(`전화 검사 통과 (600밤 벨 ${rings}번, 노크에 끊김 진짜 ${cut.real}·가짜 ${cut.fake}, 안 받음 ${missed}, 뉴스 약속 ${truth}번 모두 맞음, 제안 ${JSON.stringify(offers)})`);
+  // 제안마다 말한 그대로 지키는가. deal: 100초에 그 제안을 받아들인 밤 · play: 신호에 맞춰 숨으며(hide) 진행하고 일어난 일을 [시각, 이벤트]로 돌려준다
+  const deal = (offer, stage = 2) => { const s = createState(rnd, stage); s.news = []; s.metDoor = true; s.elapsedTime = 100; s.nextTick = 999; s.nextMonTick = 101; s.phone = { ...s.phone, at: [], phase: 'call', offer, until: 114 }; const c = s.market.cash; takeOffer(s, rnd); return { s, got: s.market.cash - c }; };
+  const play = (s, { until = 999, hide = true, stop = () => false, each = () => {} } = {}) => { const out = []; while (!s.ending && s.elapsedTime < until) { if (hide) autoHide(s); each(s); const ev = advance(s, 0.25, rnd); for (const e of ev) out.push([s.elapsedTime, e]); if (ev.some(stop)) break; } return out; };
+  const at = (log, type) => log.find(([, e]) => e.type === type), paid = (log, k) => log.filter(([, e]) => e.type === 'phonePay' && e.offer === k).length;
+  for (let i = 0; i < 300; i++) {
+    { // 내기: 숨을 수 있게 되면 곧장 오고, 되돌아가지도 가짜 노크를 섞지도 않는다. 문을 잠가 돌려보내도 다시 온다. 뒤지고 나가면 돈을 준다
+      const { s, got } = deal('bet', 2 + i % 4), ready = i % 3 ? 100 : 108, lock = i % 2; s.hideCooldownUntil = ready; assert.equal(got, 0);
+      const log = play(s, { stop: (e) => e.type === 'phonePay', each: () => { if (lock && !lockedSide(s) && s.mon.pos === 2) lockDoor(s, s.mon.side); } }), come = at(log, 'monMove'), door = log.find(([, e]) => e.type === 'monMove' && e.pos === 3);
+      assert(come[0] >= ready && come[0] <= ready + 1.25, '보낸 것이 바로 오지 않는다 ' + come[0]); assert(!at(log, 'fakeKnock')); for (const [t, e] of log) if (e.type === 'monLeave' && t < door[0]) assert(at(log, 'lockRepel'), '보낸 것이 저 혼자 되돌아갔다');
+      const steal = at(log, 'steal')[1]; assert(paid(log, 'bet') === 1 && !s.phone.bet && !s.phone.sent && s.market.cash === CFG.START_CASH - steal.amount + P.BET, '내기 돈이 틀리다');
+    }
+    { // 침묵: 지키면 돈, 어기면 돈은 없고 그것이 온다
+      const { s, got } = deal('mute'); assert.equal(got, 0); const log = play(s, { until: 170 }); assert(paid(log, 'mute') === 1 && at(log, 'phonePay')[0] >= 100 + P.MUTE && at(log, 'phonePay')[0] < 100 + P.MUTE + 0.5); assert(!breakMute(s));
+      const b = deal('mute').s; play(b, { until: 120 + rnd() * 30 }); b.mon.cooldownUntil = 0; const t0 = b.elapsedTime; assert(breakMute(b) && !breakMute(b)); const lb = play(b, { until: t0 + 45, stop: (e) => e.type === 'monMove' && e.pos === 3 }); assert(b.mon.pos === 3, '약속을 어겼는데 오지 않는다'); assert.equal(paid([...lb, ...play(b)], 'mute'), 0);
+    }
+    { // 사물함: 1단계의 첫 방문부터 들어올 때마다 들여다본다
+      const { s, got } = deal('warp', 1); assert.equal(got, P.WARP); for (const [, e] of play(s)) if (e.type === 'monEnter') assert(e.peek, '휜 사물함을 들여다보지 않았다'); assert.notEqual(s.ending, 'BAD');
+    }
+    { // 옆 사무실: 딱 한 번 문 앞까지 오지 않고, 그 뒤로 빨라진다. 잠긴 문이 먼저다(약속은 그대로 남는다)
+      const { s } = deal('next', 3), log = play(s), k = log.findIndex(([, e]) => e.type === 'neighbor'); assert(log.filter(([, e]) => e.type === 'neighbor').length === (k < 0 ? 0 : 1)); assert(!log.slice(0, k < 0 ? 999 : k).some(([, e]) => e.type === 'monMove' && e.pos === 3), '옆 사무실로 가기 전에 문 앞에 왔다'); assert.equal(s.phone.fast, k >= 0);
+      const b = deal('next', 3).s; b.mon = { ...b.mon, side: 'L', pos: 2, moveAt: 100.1 }; lockDoor(b, 'L'); while (b.mon.pos === 2 && b.elapsedTime < 101) for (const e of advance(b, 0.25, () => 0.99)) assert.notEqual(e.type, 'neighbor'); assert(b.mon.pos === 0 && b.phone.skip);
+      const gap = (fast) => { const c = deal('next', 3).s; Object.assign(c.phone, { skip: false, fast }); c.mon = { ...c.mon, side: 'L', pos: 1, moveAt: 100 }; advance(c, 0.01, () => 0.9); return c.mon.moveAt - c.elapsedTime; }; assert(Math.abs(gap(true) / gap(false) - P.FAST) < 0.01);
+    }
+    { // 47번: 숨지 못한 첫 번째는 그냥 돌아가고 돈을 돌려준다. 두 번째는 없고, 노크 중에 숨어 들킨 것은 봐주지 않는다
+      const { s, got } = deal('kind', 1 + i % 5); assert.equal(got, -P.KIND); const c = s.market.cash, log = play(s, { hide: false, stop: (e) => e.type === 'spared' }); if (at(log, 'spared')) { assert(s.market.cash === c + P.KIND && !s.phone.pal && !s.ending && s.mon.pos === 0); const l2 = play(s, { hide: false }); assert(!at(l2, 'spared') && (s.ending === 'BAD' || !l2.some(([t, e]) => e.type === 'doorBurst' && t < CFG.GAME_SECONDS - CFG.MON.BURST))); }
+      const b = deal('kind').s; play(b, { hide: false, stop: (e) => e.type === 'monMove' && e.pos === 3 }); if (b.mon.pos === 3 && b.elapsedTime < CFG.GAME_SECONDS - 5) { startHide(b); play(b, { hide: false }); assert.equal(b.ending, 'BAD'); }
+    }
+  }
+  { // 시계와 담보: 지금 받는 돈, 그리고 다음 밤은 그만큼 적게 시작한다(다시 도전해도 같고, 겹쳐 쌓이지 않는다)
+    const { s, got } = deal('clock'); assert(got === P.CLOCK && s.phone.noClock); const a = deal('pawn'); assert.equal(a.got, P.PAWN); assert.equal(a.s.market.cash, CFG.START_CASH + P.PAWN);
+    const b = createState(rnd, 3, { cash: 1 }, { owe: a.s.phone.pawn }); assert.equal(b.market.cash, CFG.START_CASH + CFG.REWARD.PERKS.cash.cash - P.PAWN_BACK); assert(b.market.start === b.market.cash && b.owe === P.PAWN_BACK && b.phone.pawn === 0);
+  }
+  for (const k of Object.keys(P.FROM)) { // 아직 못 들은 제안부터 한다
+    let n = 0; for (let i = 0; i < 40; i++) { const s = createState(rnd, 2, {}, { heard: Object.keys(P.FROM).filter((x) => x !== k) }); s.elapsedTime = 60; s.phone.phase = 'ring'; assert(answerPhone(s, rnd)); assert(s.phone.offer === k || s.phone.offer === 'breath', '새 제안이 있는데 들은 제안을 또 한다'); if (s.phone.offer === k) { n++; assert.equal(s.heard.length, Object.keys(P.FROM).length); } } assert(n > 10);
+  }
+  console.log('제안 검사 통과 (내기·시계·침묵·사물함·담보·옆 사무실·47번을 말한 그대로 지킨다)');
+  console.log(`전화 검사 통과 (1200밤 벨 ${rings}번, 노크에 끊김 진짜 ${cut.real}·가짜 ${cut.fake}, 안 받음 ${missed}, 뉴스 약속 ${truth}번 모두 맞음, 제안 ${JSON.stringify(offers)})`);
 }

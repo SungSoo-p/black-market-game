@@ -22,12 +22,14 @@ export const canPick = (perks, k) => !!PK[k] && ((perks && perks[k]) || 0) < PK[
 export function addPerk(perks, k) { if (!canPick(perks, k)) return false; perks[k] = (perks[k] || 0) + 1; return true; }
 
 // ── 한밤중의 전화(CFG.PHONE): 울림(ring) → 받으면 통화(call) → 받아들이거나 끊는다
-// at: 이번 밤에 울릴 시각들 · n: 지금까지 울린 횟수 · until: 울림이나 통화가 끝나는 시각 · offer: 'news' | 'loan' | 'cctv' | 'breath' · used: 이미 나온 제안
+// at: 이번 밤에 울릴 시각들 · n: 지금까지 울린 횟수 · until: 울림이나 통화가 끝나는 시각 · offer: 지금 하는 말(config.js CALLS의 키) · used: 이 밤에 이미 나온 제안
 // lureUntil: 안 받아서 그것이 더 잘 나타나는 동안 · darkUntil: 불이 꺼진 동안 · debt: 갚을 돈 · safe: 오늘 밤은 돈을 뺏지 않는다 · camOff: 꺼진 카메라
-const PH = CFG.PHONE;
+// sent: 불러들인 괴물이 문 앞에 닿을 때까지(내기, 깨진 침묵) · bet: 다음 방문을 넘기면 돈을 받는다 · noClock: 화면의 시각을 팔았다 · mute: 침묵이 끝나는 시각(0 = 없음) · warp: 사물함 문이 휘었다
+// pawn: 다음 밤에 덜 갖고 시작할 돈 · skip: 다음 한 번은 옆 사무실로 간다 · fast: 그 뒤로 걸음이 빨라졌다 · pal: 47번이 한 번 눈감아 준다
+const PH = CFG.PHONE, NO_DEAL = ['breath', 'gone'];   // 고를 것이 없는 전화
 export function newPhone(rnd = Math.random) {
   const at = [between(PH.FIRST, rnd)]; if (rnd() < PH.SECOND_P) at.push(between(PH.SECOND, rnd));
-  return { at, n: 0, phase: null, until: 0, offer: null, used: [], lureUntil: 0, darkUntil: 0, debt: 0, safe: false, camOff: null };
+  return { at, n: 0, phase: null, until: 0, offer: null, used: [], lureUntil: 0, darkUntil: 0, debt: 0, safe: false, camOff: null, sent: false, bet: false, noClock: false, mute: 0, warp: false, pawn: 0, skip: false, fast: false, pal: false };
 }
 export const isDark = (s) => s.elapsedTime < s.phone.darkUntil;
 const doorBusy = (s) => s.mon.pos >= 3 || !!s.mon.fakeSide || s.mon.doomed;
@@ -40,24 +42,40 @@ function phoneStep(s, t, rnd, ev) {
   if (t > PH.LAST) p.n = p.at.length;
   else if (s.mon.pos === 0 && !doorBusy(s) && !s.hiding) { p.n++; p.phase = 'ring'; p.until = t + PH.RING; ev.push({ type: 'phoneRing' }); }
 }
-// 수화기를 든다: 할 말을 고른다. 이번 밤에 이미 한 제안과 지금 지킬 수 없는 제안은 하지 않는다
+// 지금 그 제안을 할 수 있는가: 단계가 됐고, 약속을 지킬 시간이 남았고, 지킬 수 있는 약속이다
+const canOffer = (s, k, t) => stageIdx(s) + 1 >= PH.FROM[k] && t <= (PH.UNTIL[k] ?? 9999) && (k !== 'news' || !!nextShock(s, t + PH.OFFER + PH.LEAD)) && (k !== 'kind' || s.market.cash >= PH.KIND);
+// 수화기를 든다: 할 말을 고른다. 이 밤에 이미 한 제안은 하지 않고, 이번 도전에서 아직 못 들은 제안(s.heard)부터 한다
 export function answerPhone(s, rnd = Math.random) {
   const p = s.phone, t = s.elapsedTime; if (s.ending || s.hiding || p.phase !== 'ring') return false;
-  const can = { news: !!nextShock(s, t + PH.OFFER + PH.LEAD), loan: t <= PH.LOAN_UNTIL, cctv: !p.safe }, free = Object.keys(can).filter((k) => can[k] && !p.used.includes(k));
-  p.offer = !free.length || (!p.used.includes('breath') && rnd() < PH.BREATH_P) ? 'breath' : free[Math.floor(rnd() * free.length)];
-  p.used.push(p.offer); p.phase = 'call'; p.until = t + (p.offer === 'breath' ? PH.BREATH : PH.OFFER);
+  const free = Object.keys(PH.FROM).filter((k) => !p.used.includes(k) && canOffer(s, k, t)), fresh = free.filter((k) => !s.heard.includes(k)), pool = fresh.length ? fresh : free;
+  let k = !pool.length || (!p.used.includes('breath') && rnd() < PH.BREATH_P) ? 'breath' : pool[Math.floor(rnd() * pool.length)];
+  p.used.push(k); if (k !== 'breath' && !s.heard.includes(k)) s.heard.push(k);
+  if (k === 'pawn' && stageIdx(s) + 1 >= CFG.STAGE.COUNT) k = 'gone';   // 마지막 밤에는 담보로 잡을 내일이 없다
+  p.offer = k; p.phase = 'call'; p.until = t + (NO_DEAL.includes(k) ? PH.BREATH : PH.OFFER);
   return true;
 }
-// 받아들인다: 말한 그대로 지킨다(뉴스는 가짜 제보와 상관없이 실제로 일어날 방향)
+// 받아들인다: 말한 그대로 지킨다(뉴스는 가짜 제보와 상관없이 실제로 일어날 방향). r.cash: 지금 들어온 돈(나갔으면 음수)
 export function takeOffer(s, rnd = Math.random) {
-  const p = s.phone, t = s.elapsedTime; if (s.ending || p.phase !== 'call' || p.offer === 'breath') return null;
-  p.phase = null; const r = { offer: p.offer };
-  if (p.offer === 'news') { const n = nextShock(s, t + PH.LEAD); p.darkUntil = t + PH.DARK; Object.assign(r, { sym: n.shock[0], up: n.shock[1] > 0, at: n.t }); }
-  else if (p.offer === 'loan') { s.market.cash += PH.LOAN; p.debt = PH.REPAY; }
-  else { p.safe = true; r.side = p.camOff = rnd() < 0.5 ? 'L' : 'R'; }
+  const p = s.phone, t = s.elapsedTime, k = p.offer; if (s.ending || p.phase !== 'call' || NO_DEAL.includes(k)) return null;
+  p.phase = null; const r = { offer: k, cash: { loan: PH.LOAN, clock: PH.CLOCK, warp: PH.WARP, pawn: PH.PAWN, kind: -Math.min(PH.KIND, Math.max(0, Math.floor(s.market.cash))) }[k] || 0 };
+  s.market.cash += r.cash;
+  if (k === 'news') { const n = nextShock(s, t + PH.LEAD); p.darkUntil = t + PH.DARK; Object.assign(r, { sym: n.shock[0], up: n.shock[1] > 0, at: n.t }); }
+  else if (k === 'loan') p.debt = PH.REPAY;
+  else if (k === 'cctv') { p.safe = true; r.side = p.camOff = rnd() < 0.5 ? 'L' : 'R'; }
+  else if (k === 'bet') p.bet = p.sent = true;
+  else if (k === 'clock') p.noClock = true;
+  else if (k === 'mute') p.mute = t + PH.MUTE;
+  else if (k === 'warp') p.warp = true;
+  else if (k === 'pawn') p.pawn = PH.PAWN_BACK;
+  else if (k === 'next') p.skip = true;
+  else if (k === 'kind') p.pal = true;
   return r;
 }
 export function hangUp(s) { if (s.phone.phase !== 'call') return false; s.phone.phase = null; return true; }
+const pay = (s, ev, offer, amount) => { s.market.cash += amount; ev.push({ type: 'phonePay', offer, amount }); };
+const payBet = (s, ev) => { if (s.phone.bet) { s.phone.bet = false; pay(s, ev, 'bet', PH.BET); } };   // 내기: 보낸 것이 왔다가 갔고 아직 살아 있다
+// 침묵 중에 새 주문을 냈다(main.js가 주문이 받아들여질 때마다 부른다): 돈은 없던 일이 되고 그것이 곧장 온다. 걸어 둔 지정가의 체결과 강제 청산은 어긴 것이 아니다
+export function breakMute(s) { const p = s.phone; if (!p.mute) return false; p.mute = 0; p.sent = true; return true; }
 // 05:30: 현금에서 갚는다. 모자라면 남은 빚은 현금이 생길 때마다 가져간다(주식으로 바꿔 두어도 피할 수 없다)
 function collectDebt(s, t, ev) {
   const p = s.phone; if (!p.debt || t < PH.DUE) return;
@@ -102,12 +120,14 @@ export function buildNews(rnd = Math.random) {
   return out.sort((a, b) => a.t - b.t);
 }
 
-export function createState(rnd = Math.random, stage = 1, perks = {}) {
-  const market = createMarket(rnd), news = buildNews(rnd), phone = newPhone(rnd);
-  market.cash += ((perks && perks.cash) || 0) * PK.cash.cash; market.start = market.cash; // 비자금 보상
+// carry: 밤과 밤 사이에 이어지는 전화의 약속 { owe: 담보로 잡힌 돈, heard: 이번 도전에서 들은 제안 }
+export function createState(rnd = Math.random, stage = 1, perks = {}, carry = {}) {
+  const market = createMarket(rnd), news = buildNews(rnd), phone = newPhone(rnd), owe = carry.owe || 0;
+  market.cash += ((perks && perks.cash) || 0) * PK.cash.cash - owe; market.start = market.cash; // 비자금 보상, 어젯밤의 담보
   return {
     stage,                  // 1~CFG.STAGE.COUNT
     perks: { ...perks },    // 초과 수익 보상 (스테이지 사이에 유지)
+    owe, heard: [...(carry.heard || [])],   // owe: 어젯밤 담보로 이만큼 덜 갖고 시작했다(이 밤을 다시 도전해도 같다)
     hunt: false,            // 사냥 모드: 이번 밤에 현금 목표에 닿은 뒤
     stolen: 0,              // 이번 밤에 괴물이 가져간 현금
     metDoor: false,         // 이번 밤에 진짜 괴물이 문 앞(3)까지 온 적이 있다: 그 뒤에만 가짜 노크가 나온다
@@ -164,7 +184,7 @@ export function judge(s) {
 const between = (a, rnd) => a[0] + rnd() * (a[1] - a[0]);
 const arrive = (s, t, rnd) => { s.mon.graceLen = between(M.DOOR_GRACE, rnd); s.mon.attackAt = t + s.mon.graceLen; }; // 문 앞 도착: 유예 시간은 매번 다르다
 function maybeGlitch(s, t, rnd) { if (s.mon.pos < 3 && rnd() < glitchP(s)) s.mon.glitchUntil = t + between(M.GLITCH_SEC, rnd); }
-const monStep = (s, rnd) => (M.STEP_MIN + rnd() * (M.STEP_MAX - M.STEP_MIN)) * (1 - M.SPEEDUP * night(s)) * mul(s, 'STEP');
+const monStep = (s, rnd) => (M.STEP_MIN + rnd() * (M.STEP_MAX - M.STEP_MIN)) * (1 - M.SPEEDUP * night(s)) * mul(s, 'STEP') * (s.phone.fast ? PH.FAST : 1);
 function monLeave(s, t, ev) { const from = s.mon.pos, side = s.mon.side, inside = s.mon.inside; s.mon.pos = 0; s.mon.rattled = s.mon.inside = s.mon.heard = s.mon.hunting = s.mon.lockerBurst = s.mon.spotted = false; s.mon.burstAt = s.mon.lockerAt = s.mon.insideAt = s.mon.peekAt = s.mon.peekEnd = s.mon.seen = 0; s.mon.side = null; s.mon.cooldownUntil = t + (from >= 3 ? CFG.STAGE.SEARCH_GAP[stageIdx(s)] : M.MIN_GAP * (s.hunt ? CFG.HUNT_MODE.MIN_GAP : 1)); ev.push({ type: 'monLeave', from, side, inside }); }   // inside: 사무실을 뒤지고 나감(문 열고 닫는 소리)
 
 // 매초: 무작위 출현 판정 (밤이 깊을수록 확률 상승)
@@ -188,12 +208,12 @@ function fakeKnock(s, t, rnd, ev) {
 }
 
 function monsterSpawn(s, t, rnd, ev) {
-  const m = s.mon;
+  const m = s.mon, sent = s.phone.sent;   // 전화가 보냈다: 확률을 기다리지 않고 곧장 온다. 가짜 노크도 없다. 다만 다시 숨을 수 있게 된 뒤에 나타난다(피할 수 없는 죽음이 없게)
   if (m.pos !== 0 || t < M.FIRST_AT || m.doomed) return;
-  if (m.fakeSide || t >= m.cooldownUntil) { if (fakeKnock(s, t, rnd, ev)) return; }
+  if (m.fakeSide || !sent && t >= m.cooldownUntil) { if (fakeKnock(s, t, rnd, ev)) return; }
   if (t < m.cooldownUntil) return;
   const p = (M.BASE_P + M.RAMP_P * night(s)) * mul(s, 'P') * (t < s.phone.lureUntil ? PH.LURE_P : 1) * (t < s.phone.darkUntil ? PH.DARK_P : 1);   // 안 받은 전화의 벨소리와 어둠이 그것을 부른다
-  if (rnd() >= p) return;
+  if (sent ? s.hiding || t < s.hideCooldownUntil : rnd() >= p) return;
   m.side = rnd() < 0.5 ? 'L' : 'R'; m.pos = rnd() < M.AMBUSH_P ? 2 : 1; m.moveAt = t + monStep(s, rnd);
   maybeGlitch(s, t, rnd);
   ev.push({ type: 'monMove', pos: m.pos, side: m.side });
@@ -208,11 +228,12 @@ function monsterMove(s, t, dt, rnd, ev) {
   const m = s.mon;
   if (m.pos === 0) return;
   if (m.pos < 3 && t >= m.moveAt) {
-    if (rnd() < (m.pos === 1 ? M.RETREAT_P : M.RETREAT2_P) * mul(s, 'RETREAT')) { monLeave(s, t, ev); return; }
+    if (!s.phone.sent && rnd() < (m.pos === 1 ? M.RETREAT_P : M.RETREAT2_P) * mul(s, 'RETREAT')) { monLeave(s, t, ev); return; }
     const next = Math.min(3, m.pos + (rnd() < M.SKIP_P ? 2 : 1));
     if (next === 3 && lockedSide(s) === m.side) { const side = m.side; monLeave(s, t, ev); ev.push({ type: 'lockRepel', side }); return; } // 잠긴 문: 손잡이만 덜컥이고 물러간다
+    if (next === 3 && s.phone.skip) { const side = m.side; s.phone.skip = false; s.phone.fast = true; monLeave(s, t, ev); ev.push({ type: 'neighbor', side }); return; } // 전화로 한 약속: 이번에는 옆 사무실로 간다
     m.pos = next; m.moveAt = t + monStep(s, rnd);
-    if (m.pos === 3) { s.metDoor = true; arrive(s, t, rnd); } else maybeGlitch(s, t, rnd);
+    if (m.pos === 3) { s.metDoor = true; s.phone.sent = false; arrive(s, t, rnd); } else maybeGlitch(s, t, rnd);
     ev.push({ type: 'monMove', pos: m.pos, side: m.side });
   } else if (m.pos === 3) {
     if (m.burstAt) { if (t >= m.burstAt && !m.attacked) { m.attacked = true; ev.push({ type: 'monAttack' }); } return; }
@@ -226,9 +247,10 @@ function monsterMove(s, t, dt, rnd, ev) {
       if (s.hiding && m.heard) { m.hunting = true; m.lockerAt = t + M.HUNT; ev.push({ type: 'monEnter', side: m.side, hunting: true }); }
       else if (s.hiding && !m.doomed) {
         m.inside = true; m.insideAt = t;
-        if ((s.visits > 0 || (s.stage || 1) > 1) && rnd() < PE.P) { m.peekAt = t + PE.WARN; m.peekEnd = m.peekAt + between(PE.SEC, rnd); s.hiddenUntil = m.peekEnd + PE.LEAVE; }
+        if (s.phone.warp || (s.visits > 0 || (s.stage || 1) > 1) && rnd() < PE.P) { m.peekAt = t + PE.WARN; m.peekEnd = m.peekAt + between(PE.SEC, rnd); s.hiddenUntil = m.peekEnd + PE.LEAVE; }
         ev.push({ type: 'monEnter', side: m.side, peek: !!m.peekAt });
       }
+      else if (s.phone.pal && !m.doomed) { const side = m.side; s.phone.pal = false; monLeave(s, t, ev); ev.push({ type: 'spared', side }); pay(s, ev, 'kind', PH.KIND); payBet(s, ev); }   // 47번에게 돈을 빌려줬다: 숨지 못했어도 이번 한 번은 돌아간다
       else { m.burstAt = t + M.BURST; ev.push({ type: 'doorBurst', side: m.side }); }
     }
   }
@@ -266,11 +288,12 @@ export function advance(s, dt, rnd = Math.random) {
       const amount = s.phone.safe ? 0 : Math.floor(s.market.cash * stealRate(s));
       if (s.phone.safe) ev.push({ type: 'steal', amount, kept: true });   // 전화로 한 약속: 뒤지기만 하고 나간다
       if (amount > 0) { s.market.cash -= amount; s.stolen = (s.stolen || 0) + amount; ev.push({ type: 'steal', amount }); }
-      monLeave(s, t, ev);
+      payBet(s, ev); monLeave(s, t, ev);
     }
   }
 
   collectDebt(s, t, ev);
+  if (s.phone.mute && t >= s.phone.mute) { s.phone.mute = 0; pay(s, ev, 'mute', PH.MUTE_PAY); }   // 침묵을 지켰다
 
   // 전 재산 상실: 퉁퉁퉁사후르가 곧장 문 앞에 나타나 습격한다 (은신 불가). 사무실을 뒤지는 중이면 나간 뒤에 되돌아오고, 사물함 안에 있으면 그 사물함으로 온다(heard)
   if (!s.mon.doomed && !s.mon.inside && !s.mon.hunting && !s.mon.burstAt && t < CFG.GAME_SECONDS && totalAssets(s.market) < CFG.BROKE_BELOW) {
@@ -284,6 +307,7 @@ export function advance(s, dt, rnd = Math.random) {
   while (s.nextMonTick <= t) { const mt = s.nextMonTick++; monsterSpawn(s, mt, rnd, ev); }
   monsterMove(s, t, dt, rnd, ev);
   phoneStep(s, t, rnd, ev);
+  if (t >= CFG.GAME_SECONDS && !s.mon.attacked) payBet(s, ev);   // 보낸 것이 아직 오는 중에 아침이 됐다: 살아남았으니 준다
 
   const end = judge(s);
   if (end) { s.ending = end; ev.push({ type: 'ending', ending: end }); }
