@@ -348,7 +348,7 @@ console.log('정확성 검사 통과');
       while (plan.length && t >= plan[0][0]) {
         const [, pos, by] = plan.shift(), a = h.where(t); h.move(pos, t, false, by); const b = h.where(t); walks++;
         if (a && b) jump = Math.max(jump, Math.hypot(a[map][0] - b[map][0], a[map][1] - b[map][1]));
-        if (pos === 3) assert(h.left(map, t) <= by && Math.abs(h.at(map, t + by).z - HALL_Z[map][2]) < 0.01, '문 앞에 늦게 닿는다');
+        if (pos === 3) assert(h.left(map, t) <= by + 1e-9 && Math.abs(h.at(map, t + by).z - HALL_Z[map][2]) < 0.01, '문 앞에 늦게 닿는다');
       }
       gates(t); return h.over(map, t) ? null : { act, o: { bow: -1 } };
     }, T + 6);
