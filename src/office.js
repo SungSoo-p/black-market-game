@@ -150,12 +150,12 @@ export function createOffice(canvas) {
   for (let r = 0; r < 4; r++) for (const [kx, kw] of r === 3 ? [[-1.02, 0.16], [-0.78, 0.3], [-0.42, 0.28]] : [[-0.83, 0.56], [-0.42, 0.22]]) box(kw, 0.018, 0.048, kx, 0.815 + (3 - r) * 0.005, -3.215 + r * 0.06, crtM, 0, 0.09);
   to.add(new THREE.SphereGeometry(0.035, 8, 4), plasticM, M(-0.12, 0.795, -3.12, 0, 0, 0, 0.8, 0.5, 1.3)); // 마우스
   tube([V(-0.12, 0.795, -3.17), V(-0.05, 0.79, -3.32), V(-0.14, 0.79, -3.5)], 0.004, 5, cableM, 3);
-  cyl(0.045, 0.04, 0.1, 10, 0.06, 0.838, -3.18, paperM); cyl(0.038, 0.038, 0.004, 10, 0.06, 0.8885, -3.18, P(0x120b07)); to.add(new THREE.TorusGeometry(0.026, 0.007, 4, 8), paperM, M(0.11, 0.838, -3.18)); // 머그컵 + 손잡이
+  cyl(0.045, 0.04, 0.1, 10, -1.27, 0.838, -3.18, paperM); cyl(0.038, 0.038, 0.004, 10, -1.27, 0.8885, -3.18, P(0x120b07)); to.add(new THREE.TorusGeometry(0.026, 0.007, 4, 8), paperM, M(-1.22, 0.838, -3.18)); // 머그컵 + 손잡이(전화기를 가리지 않게 왼쪽에)
   for (let i = 0; i < 5; i++) box(0.215, 0.006 + (i % 2) * 0.004, 0.3, -0.33 + halton(i, 2) * 0.03, 0.795 + i * 0.008, -3.62 + halton(i, 3) * 0.03, paperM, 0, 0, halton(i, 5) * 0.5 - 0.2);  // 서류 더미
   // 낡은 전화기: 몸통 + 비스듬한 앞판 + 다이얼 + 수화기 + 꼬인 줄
-  box(0.2, 0.05, 0.2, 0.05, 0.812, -3.58, plasticM, 0, 0, 0.3); box(0.17, 0.05, 0.14, 0.045, 0.85, -3.6, plasticM, 0, 0.25, 0.3);
-  cyl(0.045, 0.045, 0.012, 10, 0.06, 0.88, -3.555, crtM, 0.35, 0, 0); box(0.23, 0.035, 0.05, 0.03, 0.905, -3.64, P(0x24282a), 0, 0, 0.3);
-  for (const s of [-1, 1]) to.add(new THREE.SphereGeometry(0.032, 6, 4), P(0x24282a), M(0.03 + s * 0.1, 0.895, -3.64 - s * 0.031, 0, 0, 0, 1, 0.8, 1));
+  const phoneM = P(0x8a2418);   // 붉은 전화기: 어두운 책상에서도 어디서 벨이 울리는지 보이게
+  box(0.2, 0.05, 0.2, 0.05, 0.812, -3.58, phoneM, 0, 0, 0.3); box(0.17, 0.05, 0.14, 0.045, 0.85, -3.6, phoneM, 0, 0.25, 0.3);
+  cyl(0.045, 0.045, 0.012, 10, 0.06, 0.88, -3.555, crtM, 0.35, 0, 0);   // 수화기는 벨에 떨리고 들어 올려지므로 따로 둔다(handset)
   tube([V(-0.06, 0.88, -3.6), V(-0.13, 0.8, -3.52), V(-0.09, 0.795, -3.4), V(0.0, 0.8, -3.47)], 0.007, 7, cableM, 4);
   // 책상 위 선반: 서류철과 상자. 아래 벽에 그림자가 진다
   box(1.56, 0.03, 0.25, -0.72, 1.86, -3.875, trimM, 1); for (const x of [-1.38, -0.06]) { box(0.03, 0.17, 0.03, x, 1.76, -3.985, brassM, 0); box(0.03, 0.03, 0.2, x, 1.83, -3.9, brassM, 0); box(0.025, 0.2, 0.025, x, 1.77, -3.93, brassM, 0, 0.85); }
@@ -168,6 +168,11 @@ export function createOffice(canvas) {
   to = st;
   // 바닥에 흩어진 서류: 귀퉁이가 말려 있다
   for (const [x, z, r] of [[-1.3, -2.4, 0.5], [0.4, -2.0, 2.1], [-2.6, -3.2, 1.2], [2.2, -2.7, 0.3], [-0.1, -1.2, 2.8]]) to.add(sheet(0.21, 0.297, 0.03), sheetM, M(x, 0.008, z, -Math.PI / 2, 0, r));
+
+  // 전화 수화기: 벨이 울리면 덜덜 떨고, 받으면 귀로 온다 (setPhone)
+  const HANDSET = V(0.03, 0.905, -3.64), EAR = V(0.42, 1.3, HOME_Z - 0.5), handset = new THREE.Group(); handset.position.copy(HANDSET); scene.add(handset);
+  { const hm = new Merger(), c = 0xa02c1c; hm.add(tint(boxGeo(0.23, 0.035, 0.05, 0), c), propM, M(0, 0, 0, 0, 0.3)); for (const s of [-1, 1]) hm.add(tint(new THREE.SphereGeometry(0.032, 6, 4), c), propM, M(s * 0.1, -0.01, -s * 0.031, 0, 0, 0, 1, 0.8, 1));
+    for (const m of hm.build(handset)) bake.receive(m, { still: true }); }
 
   // 사무용 의자 (책상 쪽을 향함). 괴물이 뒤지고 나가면 자리가 바뀌므로 따로 둔다: 재질 하나(정점 색)로 묶어 Draw Call 1
   // 의자 자리: 처음 → 사물함 쪽으로 돌아앉음 → 사물함 바로 앞에서 마주 봄 [x, z, 회전]
@@ -485,6 +490,8 @@ export function createOffice(canvas) {
   const camTex = new THREE.CanvasTexture(camCv); camTex.colorSpace = THREE.SRGBColorSpace;
   const camLabel = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.05), new THREE.MeshBasicMaterial({ map: camTex, transparent: true, depthWrite: false }));
   camLabel.position.set(-1.62, 1.18, -3.345); scene.add(camLabel);
+  const phonePick = pick(0.36, 0.3, 0.36, 0.04, 0.9, -3.58, 'phone'), phoneGlow = glow(0xff8a3c, 0.05, 0.9, -3.4, 0.62, 0); phoneGlow.visible = false;   // 전화기의 호출등: 벨이 울리는 동안 깜빡인다
+  let phone = null, ringTo = 0, lift = 0, dark = false, dead = null;   // phone: null | 'ring' | 'call' · ringTo: 벨이 떨리는 끝(초) · lift: 수화기 0 제자리 ~ 1 귀 · dark: 불이 꺼졌다 · dead: 꺼진 카메라
   let feedSide = 'L', feedSwapT = 0, feedT = 0;
   const drawCamLabel = () => {
     const g = camCv.getContext('2d'); g.clearRect(0, 0, 128, 16);
@@ -662,7 +669,7 @@ export function createOffice(canvas) {
   // Draw Call 줄이기: 가려서 안 보이는 물체는 아예 그리지 않는다
   //  · 복도 전용(콘크리트·타일·복도 형광관·복도 빛 번짐): 사무실에서 두 문이 닫혀 있으면 벽에 가려 안 보인다
   //  · 사무실 전용(TV·시계·사물함·형광등 빛·먼지·비상구 표지): CCTV·문구멍·작은 TV 화면(복도)에서는 안 보인다
-  const roomOnly = [roomG, doors.L.pivot, doors.R.pivot, clockFace, clockGlass, lampGlow, screen, screenGlow, camScreen, camLabel, lockerFront, dust, chair, decorMesh, ...exitMeshes];
+  const roomOnly = [roomG, doors.L.pivot, doors.R.pivot, clockFace, clockGlass, lampGlow, screen, screenGlow, camScreen, camLabel, lockerFront, dust, chair, handset, phoneGlow, decorMesh, ...exitMeshes];
   const hideWhile = (objs, fn) => { const v = objs.map((o) => o.visible); for (const o of objs) o.visible = false; fn(); objs.forEach((o, i) => { o.visible = v[i]; }); };
 
   // ── 상태
@@ -679,7 +686,7 @@ export function createOffice(canvas) {
   const jumpLook = new THREE.Vector3();   // 덮칠 때 카메라가 보는 곳(괴물의 얼굴을 따라간다)
 
   // 지금 화면에 나오는 복도(문구멍, CCTV, 사무실의 작은 TV). sees: 그 복도에 있는 괴물이 지금 눈에 보이는가
-  const hallNow = () => (titleView || hiding || jumping || mon.phase === 'burst' ? null : peep || cctv || feedSide), sees = (side) => !!side && !mon.blind && hallNow() === side;
+  const hallNow = () => (titleView || hiding || jumping || mon.phase === 'burst' || !peep && cctv && cctv === dead ? null : peep || cctv || feedSide), sees = (side) => !!side && !mon.blind && hallNow() === side;
   // 이번 프레임에 괴물이 하는 일을 골라 뼈를 움직인다(motion.js). 보이는 곳이 바뀌면 그 자리에서 새로 시작하고(cut), 같은 곳이면 하던 자세에서 다음 동작으로 이어 간다
   function placeMonster(dt) {
     const { side, phase, T, at } = mon, door = side || 'L', h = DOOR_X[door] > 0 ? -Math.PI / 2 : Math.PI / 2, o = {}; let key = '', g = '', tt = T - at, make;   // h: 그 문에서 사물함 쪽으로 걸어가는 방향 · tt: 그 동작이 시작된 뒤 지난 초
@@ -755,12 +762,13 @@ export function createOffice(canvas) {
     if (Math.random() < 0.006 * nightFlick) k = 0.35;                                 // 가끔 순간 꺼짐 (단계가 오를수록 잦다)
     k *= 1 - nightDim;                                                                 // 단계가 오를수록 조금씩 어둡다
     if (stage >= 1) k = Math.random() < 0.04 * stage ? 0.12 : k * (1 - stage * 0.12); // 괴물이 가까울수록 형광등이 깜빡인다
+    if (dark) k = 0.012;                                                               // 전화의 대가: 형광등이 꺼졌다. 비상등과 문틈의 붉은 빛은 그대로라 숨을 신호는 보인다
     lamp.intensity = LAMP * k; tubeM.emissiveIntensity = 2.0 * k;
     lampGlow.material.opacity = 0.17 * k;
     // 비상등: 배터리 등이라 보통은 꾸준히 켜져 있고, 괴물이 가까우면 가끔 지직거린다
     const e = stage >= 2 && Math.random() < 0.05 * stage ? 0.25 : 0.92 + Math.sin(t * 2.1) * 0.03;
     exitM.color.setScalar(e);
-    ambient.intensity = cctv ? 0.35 : 0.24;
+    ambient.intensity = cctv ? 0.35 : dark ? 0.14 : 0.24;
     const U = bake.U; U.uR.value[0].copy(lamp.color).multiplyScalar(lamp.intensity * BOUNCE); U.uR.value[1].copy(screenC).multiplyScalar(1.5 + Math.sin(t * 31) * 0.05); U.uR.value[2].setHex(0x52e08c).multiplyScalar(0.8 * e); U.uR.value[3].setHex(0x86a8d8).multiplyScalar(MOONLIGHT);
     if (cctv) { corridorLamp.color.setHex(0x9fe8cf); corridorLamp.position.set(DOOR_X[cctv], 2.55, CCTV_LAMP_Z); corridorLamp.intensity = CCTV_LAMP; } // IR 조명은 문 위 카메라 앞쪽
     else if (peep) { // 문구멍: 누렇게 바랜 복도 형광등. 괴물이 가까우면 깜빡이고, 신호 끊김(peepDark) 동안은 꺼진다
@@ -944,6 +952,11 @@ export function createOffice(canvas) {
     setHide(v) { hiding = v; chair.visible = !v; fitFov(); },   // 은신 화면에서는 의자가 틈 앞을 가리지 않게
     get gazing() { return gazing; },
     setMess, setTraces,
+    // 전화: 'ring'이면 ringPhone을 부를 때마다 sec초 떨고, 'call'이면 수화기를 귀에 댄다
+    setPhone(v) { phone = v; },
+    ringPhone(sec) { ringTo = performance.now() / 1000 + sec; },
+    setDark(v) { dark = v; },
+    setDead(side) { dead = side; if (side && feedSide === side) { feedSide = side === 'L' ? 'R' : 'L'; drawCamLabel(); } },   // 꺼진 카메라: 작은 TV는 남은 카메라만 비춘다
     // 문구멍(side: 'L'|'R'|null). 화각을 넓혀 셰이더 어안 렌즈가 복도 전체를 담게 한다. dark: 복도 불 꺼짐(괴물이 안 보인다)
     setPeep(side, dark = false) { if (side !== peep) { peep = side; baseFov = side ? 100 : cctv ? 70 : 65; fitFov(); } peepDark = dark; },
     setTitleView(v) { titleView = v; baseFov = v ? 72 : 65; visit = null; camera.zoom = 1; fitFov(); },
@@ -959,6 +972,7 @@ export function createOffice(canvas) {
       jumping = false; jumpT = 0; hiding = false; peep = null; cctv = null; fakeSide = null; mon = NONE; grp = ''; halls.L.reset(); halls.R.reset(); crouch = false; crouchK = 0; jumpLocker = false; lockerAngle = 0; lockerDoor.visible = false; stage = 0;
       monster.visible = false; setIR(false); scene.fog.density = FOG;
       for (const d of Object.values(doors)) { d.angle = 0; d.target = 0; d.shake = 0; d.hits = []; d.fast = false; d.pivot.rotation.y = 0; }
+      phone = dead = null; dark = false; ringTo = lift = 0;
       yaw = pitch = tyaw = tpitch = 0; chair.visible = true; setMess('');
     },
     jumpHits: HITS,
@@ -968,7 +982,7 @@ export function createOffice(canvas) {
       const r = canvas.getBoundingClientRect();
       ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
-      const hit = ray.intersectObjects([monitor, screen, locker, camMon, camScreen, doors.L.pivot, doors.R.pivot, ...notePick], true)[0];
+      const hit = ray.intersectObjects([monitor, screen, locker, camMon, camScreen, doors.L.pivot, doors.R.pivot, phonePick, ...notePick], true)[0];
       return hit ? hit.object.userData.tag || null : null;
     },
     // 물체가 화면 어디에 보이는지(0~1). 화면 밖이면 가장자리로 붙인다 (첫 노크 아이콘 위치, main.js placeTips)
@@ -991,7 +1005,12 @@ export function createOffice(canvas) {
       t = time;
       yaw += (tyaw - yaw) * Math.min(1, dt * 6); pitch += (tpitch - pitch) * Math.min(1, dt * 6);
       if (jumping) jumpT += dt;
-      if (visit === null && (feedSwapT += dt) > 5) { feedSwapT = 0; feedSide = feedSide === 'L' ? 'R' : 'L'; drawCamLabel(); } // CCTV 모니터: 5초마다 좌·우 카메라 교대. 타이틀의 방문 동안에는 멈춰 둔다(빈 복도라 티가 안 나고, 괴물을 두 번 그리지 않는다)
+      { // 수화기와 호출등
+        const on = phone === 'ring' && t < ringTo, k = (lift = Math.max(0, Math.min(1, lift + (phone === 'call' ? dt : -dt) / 0.45))) ** 2 * (3 - 2 * lift);
+        handset.position.lerpVectors(HANDSET, EAR, k); handset.position.y += on ? Math.abs(Math.sin(t * 66)) * 0.007 : 0; handset.rotation.set(0, k * 1.1, (on ? Math.sin(t * 58) * 0.06 : 0) + k * 1.2); handset.visible = k < 0.97;
+        phoneGlow.visible = phone === 'ring'; phoneGlow.material.opacity = on ? 0.5 + 0.2 * Math.sin(t * 40) : 0.12;
+      }
+      if (visit === null && !dead && (feedSwapT += dt) > 5) { feedSwapT = 0; feedSide = feedSide === 'L' ? 'R' : 'L'; drawCamLabel(); } // CCTV 모니터: 5초마다 좌·우 카메라 교대. 타이틀의 방문 동안에는 멈춰 둔다(빈 복도라 티가 안 나고, 괴물을 두 번 그리지 않는다)
       { const sTick = Math.floor(t), key = sTick * 100000 + Math.floor(clockMin * 6); if (key !== faceKey) { faceKey = key; drawFace(clockMin, sTick); } }
       dust.rotation.y = Math.sin(t * 0.03) * 0.15; dust.position.y = Math.sin(t * 0.11) * 0.08;
       // 사물함 철문: 'locker' 단계에서 벌컥(빠르게) 열린다

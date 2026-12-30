@@ -99,6 +99,7 @@
   <!-- 3D 사무실 -->
   <div id="three">
     <canvas id="gl"></canvas>
+    <div id="cc-dead"><b>신호 없음</b></div>
     <div id="cctv" style="display:none">
       <div class="cc-top"><span class="rec"><i></i>REC</span><b id="cc-name">CAM 1</b><span id="cc-time">00:00</span></div>
       <div class="cc-btns"><button data-cam="L">CAM 1 · 왼쪽 [1]</button><button data-cam="R">CAM 2 · 오른쪽 [2]</button><button id="cc-lock">이쪽 문 잠그기 [F]</button><button id="cc-close">닫기 [C]</button></div>
@@ -114,8 +115,12 @@
       <div id="h-help">모니터 클릭 / SPACE: 거래 화면 · 사물함 클릭 / E: 은신 · 마우스: 주변 보기</div>
       <div id="h-hide"></div>
     </div>
+    <!-- 한밤중의 전화: 받는 동안의 말과 대답 -->
+    <div id="call" class="hidden"><div class="ca-top"><b>통화 중</b><span id="ca-left"></span></div><p id="ca-say"></p><p id="ca-note"></p>
+      <div class="ca-btns"><button id="ca-yes">받아들인다 [1]</button><button id="ca-no">끊는다 [2]</button></div></div>
     <!-- 터치 기기·휴대폰 배치 전용 (mobile.css) -->
     <button id="look-l">◀ 왼쪽 문</button><button id="look-r">오른쪽 문 ▶</button>
+    <button id="btn-call" hidden>전화 받기</button>
     <div id="touchbar"><button data-tb="trade">거래 화면</button><button data-tb="back">돌아가기</button><button data-tb="lock">문 잠그기</button><button data-tb="cctv" class="cctvbtn">CCTV</button><button data-tb="hide" class="hide">은신</button><button data-tb="crouch" class="hide">숙이기 (누르고 있기)</button><button data-tb="pause">일시정지</button></div>
   </div>
 

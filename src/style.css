@@ -347,6 +347,21 @@ body.bent-trade #trade{filter:url(#crt-bend) brightness(.92) contrast(1.05);anim
 body.bent-cctv #hud{padding:34px 54px}
 body.bent-cctv #h-help{bottom:28px}
 body.bent-cctv #cctv .cc-top{top:80px;left:56px;right:56px}
+/* 한밤중의 전화: 통화 창과 꺼진 카메라 */
+#call{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);width:min(620px,92vw);z-index:7;padding:14px 18px;background:rgba(6,9,8,.9);border:1px solid #7a5a1c;box-shadow:0 0 28px rgba(0,0,0,.7)}
+#call .ca-top{display:flex;justify-content:space-between;font-size:12px;color:#d9a441;letter-spacing:.08em}
+#call p{margin:0;word-break:keep-all}
+#ca-say{min-height:2.9em;margin-top:8px!important;font-size:18px;line-height:1.45;color:#f3e6cc}
+#ca-note{min-height:2.8em;margin-top:4px!important;font-size:13px;line-height:1.4;color:#9aa8a2}
+#call .ca-btns{display:flex;gap:10px;margin-top:10px}
+#call .ca-btns button{flex:1;padding:10px;background:#0c1512;border-color:#2c4a3c}
+#call #ca-yes{border-color:#b07a1e;color:#ffd48a}
+#call button[hidden]{display:none}
+body.calling #h-help{visibility:hidden}
+#cc-dead{display:none;position:absolute;inset:0;align-items:center;justify-content:center;background:repeating-linear-gradient(to bottom,#070a09 0,#070a09 2px,#0d1210 2px,#0d1210 4px);color:#6f8a7c;font-size:26px;letter-spacing:.2em}
+body.cam-dead #cc-dead{display:flex}
+#cctv .cc-btns button.dead{color:#6a7a72;text-decoration:line-through}
+.posrow.owe{border-left-color:#a33;cursor:default}.posrow.owe .side{color:#ff9a8a}
 body[data-mode="cctv"] #h-toast{margin-top:36px}   /* 안내 글이 .cc-top(REC·카메라 이름)과 겹치지 않게 그 아래로. 휴대폰은 mobile.css에 따로 있다 */
 /* 앞틀(crt.js drawBezel): 주사선·노이즈보다 앞에 놓인 실물. 배경은 유리에 비친 천장등 */
 #bezel{position:fixed;top:0;left:0;width:100%;height:100%;z-index:101;display:none;pointer-events:none;transform:scale(1.007);transition:transform .18s ease-out;

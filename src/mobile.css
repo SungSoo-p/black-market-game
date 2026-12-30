@@ -1,5 +1,5 @@
 /* 휴대폰 배치(body.m)와 터치 조작(body.touch). PC 화면은 style.css 그대로다. 기준 폭 360px. */
-#mtabs,#mticker,#touchbar,#look-l,#look-r,#btn-pause{display:none}
+#mtabs,#mticker,#touchbar,#look-l,#look-r,#btn-pause,#btn-call{display:none}
 
 /* Netlify 배지(오른쪽 아래 197×64, 맨 위에 뜨는 iframe)가 있으면 그 높이만큼 아래를 비운다. 배지가 없으면 0 */
 body{--nb:0px}
@@ -158,7 +158,17 @@ body.m:not(.land)[data-mode="office"]:not(.peep) #look-l,body.m:not(.land)[data-
 body.knock-tip #look-l,body.knock-tip #look-r{border-color:#ffcf6a;color:#fff3cf}
 body.m #hud,body.m.bent-cctv #hud{padding:12px 14px}
 body.m .hrow{gap:8px;justify-content:space-between;font-size:13px;white-space:nowrap}
-body.m #h-stat{font-size:12px;gap:12px}
+body.m #h-stat{font-size:12px;gap:4px 12px;flex-wrap:wrap}
+body.touch #btn-call:not([hidden]),body.m #btn-call:not([hidden]){display:block}
+#btn-call{position:absolute;left:50%;bottom:calc(84px + var(--nb));transform:translateX(-50%);z-index:7;min-height:44px;padding:2px 16px;font-size:14px;font-weight:700;color:#ffd48a;background:#1c1206e8;border-color:#b07a1e}
+body[data-mode="cctv"] #btn-call{bottom:calc(114px + var(--nb))}
+body.land #btn-call{left:calc((100% - var(--aw)) / 2);bottom:calc(34px + var(--nb))}
+body.land[data-mode="cctv"] #btn-call{bottom:calc(110px + var(--nb))}
+body.touch #call{bottom:66px}
+body.m #call{bottom:calc(60px + var(--nb));width:calc(100% - 16px);padding:10px 12px}
+body.m #ca-say{font-size:16px}body.m #ca-note{font-size:12.5px}
+body.m #call .ca-btns button{min-height:46px}
+body.calling #look-l,body.calling #look-r{display:none!important}
 body.m #h-toast{font-size:13.5px;word-break:keep-all}
 body.m #h-help{bottom:calc(58px + var(--nb));font-size:12px;padding:0 12px;word-break:keep-all}
 body.m #h-hide{bottom:calc(96px + var(--nb));font-size:19px;letter-spacing:.08em;padding:0 12px;word-break:keep-all}
@@ -235,6 +245,8 @@ body.land #hud{right:var(--aw);padding:9px 14px}
 body.land .hrow{justify-content:flex-start;gap:18px}
 body.land #h-stat{margin-top:3px}
 body.land #h-toast{margin-top:5px}
+body.land #call{left:14px;right:calc(max(var(--aw),var(--bw)) + 12px);bottom:8px;width:auto;transform:none;padding:8px 12px}
+body.land #ca-say{margin-top:3px!important;min-height:1.45em;font-size:15px}body.land #ca-note{min-height:1.4em;margin-top:2px!important}body.land #call .ca-btns{margin-top:6px}body.land #call .ca-btns button{min-height:40px;padding:4px}
 body.land #h-help{left:0;right:max(var(--aw),var(--bw));bottom:8px}
 body.land #h-hide{left:14px;right:auto;top:84px;bottom:auto;width:22vw;padding:0;font-size:16px;line-height:1.5;text-align:left}   /* 가운데 환기구와 발치의 틈을 가리지 않게 왼쪽 빈 곳에 */
 body.land #cctv .cc-top{top:9px;left:auto;right:calc(var(--aw) + 14px);gap:16px;font-size:13px}

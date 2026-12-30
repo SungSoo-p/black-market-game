@@ -1,7 +1,7 @@
 import './style.css';
 import './mobile.css';
-import { CFG, STOCKS, SECRETS, FX, TRACES } from './config.js';
-import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, hideSeconds, doorCue, fakeActive, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt, handleSec } from './events.js';
+import { CFG, STOCKS, SECRETS, FX, TRACES, CALLS } from './config.js';
+import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, hideSeconds, doorCue, fakeActive, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt, handleSec, newPhone, answerPhone, takeOffer, hangUp, isDark } from './events.js';
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
@@ -88,6 +88,7 @@ const officeHelp = () => (isTouch() ? TOUCH_HELP : OFFICE_HELP);
 function setPeep(side) {
   if (side && (S.mode !== 'office' || office.doorAngle(side) > 0.3)) return; // 손잡이 덜컥(약 0.05)은 열림이 아니다
   if (side === peepSide) return;
+  if (side) dropCall();
   peepSide = side; office.setPeep(side); sfx.typeKey(); // 문구멍 덮개 딸깍
   hoverTip(lastHover); // 이름표를 문구멍 안/밖에 맞게 바로 바꾼다
   $('h-help').textContent = side ? `문구멍 · ${side === 'L' ? '왼쪽' : '오른쪽'} 복도${isTouch() ? '' : ' — 클릭 / ESC: 돌아가기 · F: 이 문 잠그기 · E: 은신'}` : officeHelp();
@@ -95,6 +96,7 @@ function setPeep(side) {
 }
 function setMode(m) {
   const prev = S.mode;
+  if (prev === 'office' && m !== 'office' && playing()) dropCall();   // 자리를 뜨면 수화기를 내려놓는다
   if (peepSide) { peepSide = null; office.setPeep(null); }
   if ((prev === 'trade' && m === 'office') || (prev === 'office' && m === 'trade')) { crtBurst(150, zoomScreen(m === 'trade')); sfx.staticBurst(); } else stopZoom();
   if (m !== 'trade') { oddClear(); closeMenu(); }
@@ -135,9 +137,11 @@ function zoomScreen(into) {
 }
 function setCamLabel() {
   $('cc-name').textContent = cctvSide === 'L' ? 'CAM 1 · 왼쪽 복도' : 'CAM 2 · 오른쪽 복도';
-  document.querySelectorAll('#cctv [data-cam]').forEach((b) => b.classList.toggle('on', b.dataset.cam === cctvSide));
+  document.querySelectorAll('#cctv [data-cam]').forEach((b) => { b.classList.toggle('on', b.dataset.cam === cctvSide); b.classList.toggle('dead', b.dataset.cam === S.phone.camOff); });
+  document.body.classList.toggle('cam-dead', camDead());
 }
 function setCam(side) { if (S.mode !== 'cctv' || S.paused || side === cctvSide) return; cctvSide = side; office.setCctv(side); setCamLabel(); crtBurst(120); sfx.staticBurst(); }
+const camDead = () => S.mode === 'cctv' && cctvSide === S.phone.camOff;   // 전화의 대가로 꺼진 카메라를 보고 있다
 function toggleCctv() {
   if (!playing() || S.paused || S.hiding) return;
   if (S.mode === 'cctv') setMode(cctvFrom);
@@ -274,7 +278,8 @@ function renderPositions() {
       `<div class="pl1"><b>${s.sym}</b><span class="side">${long ? '▲ 롱' : '▼ 숏'} ${fe(long ? h.qty : h.sq)}주</span></div>` +
       `<div class="pl2"><span class="${pl >= 0 ? 'up' : 'dn'}">${pl >= 0 ? '+' : ''}${fe(pl)} (${pl >= 0 ? '+' : ''}${((pl / base) * 100).toFixed(1)}%)</span><button data-close="${s.sym}" title="시장가로 전량 청산">청산</button></div></div>`;
   });
-  const html = rows.join('') || '<div class="empty">보유 포지션이 없습니다</div>';
+  const owe = S.phone.debt ? `<div class="posrow owe"><div class="pl1"><b>빚</b><span class="side">${S.elapsedTime < CFG.PHONE.DUE ? clockText(CFG.PHONE.DUE) + '에 가져간다' : '현금이 생기면 가져간다'}</span></div><div class="pl2"><span class="dn">-${fe(S.phone.debt)}원</span></div></div>` : '';
+  const html = (rows.join('') || '<div class="empty">보유 포지션이 없습니다</div>') + owe;
   if (html !== posKey) { posKey = html; $('positions').innerHTML = html; }
   $('mt-pos').className = tot >= 0 ? 'up' : 'dn'; $('mt-pos').textContent = rows.length ? `${tot >= 0 ? '+' : ''}${fe(tot)}` : '';
   $('pos-total').innerHTML = rows.length ? `<span class="${tot >= 0 ? 'up' : 'dn'}">${tot >= 0 ? '+' : ''}${fe(tot)}</span>` : '';
@@ -347,6 +352,7 @@ function tryLock() {
   if (!playing() || S.paused || S.mode === 'hide') return;
   const side = peepSide || (S.mode === 'cctv' ? cctvSide : null);
   if (!side) { toast(isTouch() ? 'CCTV나 문구멍으로 잠글 문 쪽을 먼저 보세요' : 'CCTV나 문구멍으로 잠글 문 쪽을 보고 있을 때 F'); return; }
+  if (!peepSide && camDead()) { toast('꺼진 카메라로는 문을 잠글 수 없다. 문구멍으로 봐야 한다.'); sfx.blip('err'); return; }
   const r = lockDoor(S, side);
   if (!r.ok) { if (r.msg) toast(r.msg); sfx.blip('err'); return; }
   sfx.doorLock(); toast(`${side === 'L' ? '왼쪽' : '오른쪽'} 문을 잠갔다 (${CFG.LOCK.SECONDS}초)`); lockLabel();
@@ -354,8 +360,8 @@ function tryLock() {
 function lockLabel() {
   const ls = lockedSide(S), cd = lockCooldownLeft(S), b = $('cc-lock');
   b.textContent = ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : cd > 0 ? `잠금 대기 ${Math.ceil(cd)}s` : tt('이쪽 문 잠그기 [F]');
-  b.disabled = cd > 0;
-  const tb = TB('lock'); tb.textContent = ls ? `잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : cd > 0 ? `잠금 ${Math.ceil(cd)}s` : '문 잠그기'; tb.disabled = b.disabled; // 좁은 버튼에 맞춘 짧은 글
+  b.disabled = cd > 0 || camDead();
+  const tb = TB('lock'); tb.textContent = ls ? `잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : cd > 0 ? `잠금 ${Math.ceil(cd)}s` : '문 잠그기'; tb.disabled = cd > 0; // 좁은 버튼에 맞춘 짧은 글
 }
 // 터치 버튼줄: 지금 화면에서 할 수 있는 것만 보인다 (거래 화면은 위쪽 #top .acts를 아래로 내려 쓴다)
 const TB = (k) => document.querySelector(`[data-tb="${k}"]`);
@@ -363,6 +369,7 @@ function touchBar() {
   const m = S.mode, peep = !!peepSide, show = { trade: !peep && (m === 'office' || m === 'cctv'), back: peep, lock: peep, cctv: !peep && (m === 'office' || m === 'cctv'), hide: m === 'office' || m === 'cctv', crouch: m === 'hide', pause: true };
   document.body.classList.toggle('peep', peep);
   for (const k in show) TB(k).hidden = !show[k];
+  $('btn-call').hidden = S.phone.phase !== 'ring' || m !== 'office' && m !== 'cctv';   // 버튼줄 밖에 띄운다: 벨이 울리고 끊길 때 은신 버튼이 밀리지 않게
   TB('cctv').textContent = m === 'cctv' ? 'CCTV 닫기' : 'CCTV';
 }
 function renderHud() {
@@ -375,7 +382,7 @@ function renderHud() {
   { // 3D 화면에서도 지금 숨을 수 있는지·잠글 수 있는지 보이게
     const hc = hideCooldownLeft(S), lc = lockCooldownLeft(S), ls = lockedSide(S);
     const lockKey = S.mode === 'cctv' || peepSide ? tt('[F]') : isTouch() ? '(CCTV·문구멍)' : '(CCTV·문구멍에서 F)'; // F는 보고 있는 문만 잠근다
-    $('h-stat').innerHTML = `<span class="${S.hiding || hc > 0 ? 'wait' : 'ok'}">${S.hiding ? '은신 중' : hc > 0 ? `은신 대기 ${Math.ceil(hc)}s` : tt('은신 가능 [E]')}</span><span class="${ls || lc > 0 ? 'wait' : 'ok'}">${ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : lc > 0 ? `잠금 대기 ${Math.ceil(lc)}s` : `잠금 가능 ${lockKey}`}</span>`;
+    $('h-stat').innerHTML = `<span class="${S.hiding || hc > 0 ? 'wait' : 'ok'}">${S.hiding ? '은신 중' : hc > 0 ? `은신 대기 ${Math.ceil(hc)}s` : tt('은신 가능 [E]')}</span><span class="${ls || lc > 0 ? 'wait' : 'ok'}">${ls ? `${ls === 'L' ? '왼쪽' : '오른쪽'} 문 잠김 ${Math.ceil(S.lockUntil - S.elapsedTime)}s` : lc > 0 ? `잠금 대기 ${Math.ceil(lc)}s` : `잠금 가능 ${lockKey}`}</span>` + (S.phone.debt ? `<span class="wait">빚 ${fe(S.phone.debt / 1e4)}만 원${S.elapsedTime < CFG.PHONE.DUE ? ' ' + clockText(CFG.PHONE.DUE) : ''}</span>` : '');
   }
   $('h-hide').textContent = S.mon.lockerBurst ? '' : S.hiding && S.mon.heard ? '…들켰다. 발소리가 사물함으로 온다' : S.hiding ? peekHint() || '은신 중…' : ''; // 남은 시간은 보여 주지 않는다: 언제 나가는지 모르는 채 숨소리·심장 소리로 견딘다
   const cd = hideCooldownLeft(S);
@@ -485,6 +492,29 @@ function tryHide() {
   hidWalk = !!doorWait; peekSeen = false;   // 지난번에 들여다보기로 죽었으면 남아 있다: 그대로 두면 다음에 무사히 나오기만 해도 안내가 영영 꺼진다
   sfx.hideSound(); setMode('hide'); toast(''); // 숨었으니 "지금 숨어라" 같은 지난 안내를 지운다
 }
+// ── 한밤중의 전화: 규칙은 events.js, 말은 config.js CALLS. 거래 화면에서는 벨소리와 소식 한 줄뿐이고, 받으려면 사무실로 가야 한다
+function answer() {
+  if (!playing() || S.paused || S.hiding || S.phone.phase !== 'ring') return;
+  if (peepSide) setPeep(null); if (S.mode !== 'office') setMode('office');
+  if (!answerPhone(S)) return;
+  rec().calls = (rec().calls || 0) + 1; sfx.phoneStop(); sfx.handset(true); timers.voice = 0.6; timers.said = false; toast(''); touchBar(); hoverTip(lastHover);
+}
+function dropCall() { if (!hangUp(S)) return; sfx.phoneStop(); sfx.handset(false); sysLog('[전화] 수화기를 내려놓았다.'); hoverTip(lastHover); }
+function accept() {
+  if (!playing() || S.paused) return; const r = takeOffer(S); if (!r) return; hoverTip(lastHover);
+  rec().deals = (rec().deals || 0) + 1; sfx.phoneStop(); sfx.handset(false);
+  if (r.offer === 'news') { const s = `${clockText(r.at)}, ${r.sym} ${r.up ? '상승' : '하락'}. 틀림없다.`; feedAdd('hint', 'hint', S.elapsedTime, '[전화] ' + s); toast(s); sfx.lightsOut(); }
+  else if (r.offer === 'loan') { sysLog(`[전화] 현금 ${fe(CFG.PHONE.LOAN)}원이 들어왔다. ${clockText(CFG.PHONE.DUE)}에 ${fe(CFG.PHONE.REPAY)}원을 가져간다.`); toast(`현금 +${fe(CFG.PHONE.LOAN)}원`); sfx.blip('fill'); }
+  else { const n = r.side === 'L' ? '왼쪽 복도 CCTV(CAM 1)' : '오른쪽 복도 CCTV(CAM 2)'; sysLog(`[전화] 약속했다. 아침까지 ${n}가 꺼져 있다.`); toast(`${n}가 꺼졌다`); office.setDead(r.side); sfx.signalLost(); }
+}
+const SAY_CPS = 16;   // 말이 쳐지는 빠르기(초당 글자)
+let callKey = '';
+function placeCall() {
+  const p = S.phone, on = playing() && S.mode === 'office' && p.phase === 'call'; document.body.classList.toggle('calling', on); $('call').classList.toggle('hidden', !on); if (!on) return;
+  const [say, note] = CALLS[p.offer], br = p.offer === 'breath', t = S.elapsedTime - (p.until - (br ? CFG.PHONE.BREATH : CFG.PHONE.OFFER)), n = Math.min(say.length, Math.floor(t * SAY_CPS)), left = br ? '' : Math.ceil(p.until - S.elapsedTime) + '초', key = p.offer + n + left;
+  if (key === callKey) return; callKey = key;   // 바뀐 때만 고쳐 쓴다
+  $('ca-say').textContent = say.slice(0, n); $('ca-note').textContent = n < say.length ? '' : note; $('ca-left').textContent = left; $('ca-yes').hidden = br;
+}
 // 숙이기(사물함 안): Ctrl이나 터치 버튼을 누르고 있는 동안. 판정은 events.js(S.crouch)
 let crouchHeld = false, peekSeen = false;   // peekSeen: 이번 은신에서 들여다보기를 겪고 있다
 const PEEK_KEY = 'blackmarket-v2-peek';     // '1' = 들여다보기를 한 번 넘겼다: 큰 안내를 더 띄우지 않는다
@@ -567,11 +597,11 @@ function start(loaded, stage = 1, perks = {}) {
   sfx.initAudio(); sfx.startSound(); office.setFpsCap(quality.fps);
   if (!loaded) clearSave();
   if (loaded) { loaded.stage = loaded.stage || 1; loaded.hunt = !!loaded.hunt; loaded.perks = loaded.perks || {}; loaded.stolen = loaded.stolen || 0; }
-  if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; h.debt = h.debt || 0; } loaded.mon = loaded.mon || newMon(); const lm = loaded.market; lm.orders = lm.orders || []; lm.fills = lm.fills || []; lm.seq = lm.seq || Object.fromEntries(STOCKS.map((x) => [x.sym, lm.candles[x.sym].length])); lm.fees = lm.fees || 0; loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1;
+  if (loaded) { for (const h of Object.values(loaded.market.holdings)) { h.sq = h.sq || 0; h.sm = h.sm || 0; h.sl = h.sl || h.sm; h.debt = h.debt || 0; } loaded.mon = loaded.mon || newMon(); if (!loaded.phone) { loaded.phone = newPhone(); loaded.phone.n = loaded.phone.at.filter((t) => t <= loaded.elapsedTime).length; } const lm = loaded.market; lm.orders = lm.orders || []; lm.fills = lm.fills || []; lm.seq = lm.seq || Object.fromEntries(STOCKS.map((x) => [x.sym, lm.candles[x.sym].length])); lm.fees = lm.fees || 0; loaded.nextMonTick = loaded.nextMonTick || Math.floor(loaded.elapsedTime) + 1;
     if (!loaded.news) { loaded.news = buildNews(); const i = loaded.news.findIndex((n) => n.t > loaded.elapsedTime); loaded.newsIdx = i < 0 ? loaded.news.length : i; } } // 예전 저장: 남은 뉴스를 새로 만든다
   office.reset();
   S = loaded || createState(Math.random, stage, perks); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 }; doorWait = lockWait = null;
-  tickFeed = null; setMtab('order'); oddClear(); office.setTraces(S.stage || 1); office.setMess((S.rec && S.rec.mess) || '');
+  tickFeed = null; setMtab('order'); oddClear(); office.setTraces(S.stage || 1); office.setMess((S.rec && S.rec.mess) || ''); office.setDead(S.phone.camOff); callKey = '';
   $('log').innerHTML = ''; $('log-pend').innerHTML = ''; fillSeen = new WeakSet();
   for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.transition = 'none'; $('flash').style.opacity = 0; document.body.classList.remove('shaking');
@@ -649,6 +679,7 @@ function showEnding() {
     .concat([['목표 달성률', goalRate(m).toFixed(1) + '%'], ['괴물이 가져간 현금', fe(S.stolen || 0) + '원'],
       ['괴물', `문 앞 ${rc.door}회 · 숨어서 넘김 ${rc.hid}회 · 잠가서 돌려보냄 ${rc.locks}회`],
       ['가짜 노크', rc.fakes ? `${rc.fakes}회 (속아서 숨음 ${rc.fooled}회)` : '없음'],
+      ...(rc.calls ? [['전화', `${rc.calls}번 받음 · 제안 ${rc.deals || 0}번 받아들임`]] : []),
       ['청산한 거래', m.closed ? `${m.closed}회 중 ${m.wins || 0}회 이익` : '없음']])
     .concat(m.cash < CFG.GOAL_CASH ? [['목표까지 부족', fe(Math.ceil((CFG.GOAL_CASH - m.cash) / 1e4)) + '만 원']] : [])
     .map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
@@ -758,17 +789,35 @@ function handle(events) {
     }
     else if (e.type === 'liquidate') { sysLog(`[강제청산] ${e.sym} 포지션이 전액 청산되었습니다.`, 'horror'); sfx.liquidated(); after(sfx.LIQ_BOOM, () => crtShake(300)); renderTrade(true); }
     else if (e.type === 'doom') { sysLog('[파산] 전 재산을 잃었다. 문 밖에서 북소리가 멈췄다… 퉁퉁퉁사후르가 온다!', 'horror'); sfx.laugh(); knock(S.mon.side); crtShake(400); timers.knock = 1.2; }
+    else if (e.type === 'steal' && e.kept) { rec().hid++; sysLog(`[약속] 숨어서 넘겼다. 사무실을 뒤졌지만 돈에는 손대지 않았다. (은신 재사용 대기 ${hideCooldown(S)}초)`); }
     else if (e.type === 'steal') { rec().hid++; sysLog(`[습격] 숨어서 넘겼다. 사무실을 뒤지고 현금 ${fe(e.amount)}원(${(stealRate(S) * 100).toFixed(1)}%)을 가져갔다. 보유 주식은 무사. (은신 재사용 대기 ${hideCooldown(S)}초)`, 'horror'); toast(`…현금 ${fe(e.amount)}원이 사라졌다`); sfx.laugh(); crtShake(250); if (S.mode === 'trade') renderTrade(true); }
     else if (e.type === 'hunt') { sysLog('[!!] 현금 2,000만 원 달성. …복도 끝에서 북소리가 빨라진다. 06:00까지 살아남아라. (사냥 모드: 퉁퉁퉁사후르가 더 자주, 더 빨리 온다)', 'horror'); toast('목표 달성! 이제 06:00까지 버텨라 — 퉁퉁퉁사후르가 사냥을 시작했다'); sfx.laugh(); crtShake(300); }
     else if (e.type === 'fakeKnock') { doorThreat(e.side); rec().fakes++; firstKnockTip(); }   // 가짜 노크: 거래 화면에서는 진짜 도착과 똑같다
     else if (e.type === 'lockRepel') { rec().locks++; const w = watching(e.side) ? office.repel(e.side, S.elapsedTime) : 0; if (w > 0) lockWait = { side: e.side, at: S.elapsedTime + w }; else lockRattle(e.side); }
     else if (e.type === 'fakeEnd') sysLog('문 앞의 기척이 사라졌다.');
     else if (e.type === 'monLeave') { if (e.from >= 3 && !stole) sysLog('문 앞의 기척이 물러갔다.'); if (e.inside) { sfx.doorLeave(e.side); const r = rec(); r.mess = ((r.mess || '') + e.side).slice(0, 6); office.setMess(r.mess); } } // 뒤지고 나간 사무실은 어질러져 있다
+    else if (e.type === 'phoneRing') {
+      sysLog(S.phone.n === 1 ? '[전화] 책상 위 전화가 울린다. 사무실 화면(SPACE)에서 전화기를 클릭하면 받는다. 끝까지 안 받으면 그것이 벨소리를 듣고 온다.' : '[전화] 전화가 또 울린다.');
+      toast(isTouch() ? '전화가 울린다. 사무실 화면에서 전화 받기' : '전화가 울린다 · T: 전화 받기'); timers.ring = 0; touchBar();
+    }
+    else if (e.type === 'phoneEnd') {
+      sfx.phoneStop(); touchBar(); hoverTip(lastHover); if (e.was === 'call' && e.why !== 'cut') sfx.handset(false);
+      if (e.why === 'missed') sysLog('[전화] 벨이 멎었다. …복도 끝에서 무언가 이쪽을 돌아본다.', 'horror');
+      else sysLog(e.why === 'cut' ? '[전화] 전화가 뚝 끊겼다.' : S.phone.offer === 'breath' ? '[전화] 숨소리만 들리다 끊겼다.' : '[전화] 대답하지 않자 저쪽에서 끊었다.');
+    }
+    else if (e.type === 'debt') { sysLog(`[전화] 약속한 시간이다. 현금 ${fe(e.amount)}원을 가져갔다.${e.left ? ` 남은 빚 ${fe(e.left)}원.` : ' 빚을 모두 갚았다.'}`, 'horror'); toast(`…현금 ${fe(e.amount)}원이 빠져나갔다`); sfx.whisper(0.6); if (S.mode === 'trade') renderTrade(true); }
     else if (e.type === 'ending') onEnding(e.ending);
   }
 }
 function ambience(dt) {
   if (timers.due) timers.due = timers.due.filter(([at, fn]) => S.elapsedTime < at || void fn());
+  const ph = S.phone, dk = isDark(S);
+  if (ph.phase === 'ring' && (timers.ring = (timers.ring ?? 0) - dt) <= 0) { sfx.ring(); office.ringPhone(sfx.RING_SEC); timers.ring = 2.7; }
+  if (ph.phase === 'call' && (timers.voice = (timers.voice ?? 0) - dt) <= 0) {   // 말한 뒤에는 대답을 기다리며 숨을 쉰다
+    if (ph.offer === 'breath' || timers.said) { sfx.phoneBreath(ph.offer === 'breath' ? 1 : 0.4); timers.voice = 2.4; } else { const sec = CALLS[ph.offer][0].length / SAY_CPS - 0.6; sfx.phoneVoice(sec); timers.said = true; timers.voice = sec + 0.8; }
+  }
+  if (timers.dark && !dk && !hushed(S)) sfx.lightsOn(); timers.dark = dk;
+  if (ph.debt && !timers.owe && S.elapsedTime >= CFG.PHONE.DUE - 20 && S.elapsedTime < CFG.PHONE.DUE) { timers.owe = true; sysLog(`[전화] 곧 ${clockText(CFG.PHONE.DUE)}. 빌린 돈 ${fe(ph.debt)}원을 가져간다.`, 'horror'); }
   const pos = monNear(), steps = office.takeSteps();   // steps: 보이는 괴물이 바닥을 디딘 횟수. 보고 있을 때는 발이 닿는 순간 소리가 난다
   if (lockWait && (S.elapsedTime >= lockWait.at || !watching(lockWait.side))) lockRattle(lockWait.side);
   if (S.hiding && S.mon.peekAt) { // 들여다보기: 발소리가 사물함 앞에서 멎고 → 나무가 삐걱이며 허리를 숙인다 → (오래 볼 때) 반 걸음 물러나는 척
@@ -780,7 +829,7 @@ function ambience(dt) {
   if (!timers.list && wait <= sfx.LISTING_LEAD && wait > sfx.LISTING_LEAD - 0.2 && !doorNear()) { timers.list = true; sfx.listing(); }   // 문 앞에 누가 있으면(진짜·가짜 똑같이) 틀지 않는다: 노크와 문고리 소리를 덮지 않게. 그때는 뉴스와 함께 북소리만 난다
   const hour = Math.floor(S.elapsedTime / (CFG.GAME_SECONDS / 6));                          // 정각(01:00~05:00)마다 벽시계 종
   if (timers.hour === undefined) timers.hour = hour; else if (hour > timers.hour) { timers.hour = hour; if (hour < 6 && !hushed(S)) sfx.chime(); }
-  const blind = S.mode === 'cctv' && pos < 3 && S.elapsedTime < S.mon.glitchUntil;            // CCTV 신호 끊김
+  const blind = S.mode === 'cctv' && !camDead() && pos < 3 && S.elapsedTime < S.mon.glitchUntil;            // CCTV 신호 끊김
   if (blind && !timers.blind) sfx.signalLost(); timers.blind = blind;
   const fk = fakeActive(S) && pos === 0, fkKnock = fk && S.elapsedTime < S.mon.fakeKnockEnd; // 가짜 노크 중(노크 → 조용)
   if (pos === 0 && !fk && S.elapsedTime > 20 && (timers.decoy = (timers.decoy ?? 12) - dt) <= 0) { [() => sfx.drum(0.3), () => sfx.step(0.3), () => sfx.whisper(0.5), () => sfx.drag()][Math.floor(Math.random() * 4)](); timers.decoy = 10 + Math.random() * 14; } // 가짜 기척
@@ -874,8 +923,8 @@ function frame(now) {
     if (now - lastSave > 5000) { lastSave = now; saveGame(); }
   }
   const near = playing() && doorNear(); if (!near) knockTip = false;
-  document.body.classList.toggle('door-near', near); document.body.classList.toggle('knock-tip', knockTip); placeTips();
-  crtRisk(playing() && S.mode !== 'trade' ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && (S.mon.inside || S.mon.hunting || S.mon.lockerBurst) ? 22 : peepSide ? [0, 0, 8, 28][monNear()] : S.mode === 'cctv' ? [0, 0, 15, 30][fakeActive(S) ? 3 : monNear()] : [0, 0, 15, 90][fakeActive(S) ? 3 : monNear()])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게. CCTV는 문 앞(가짜 노크 포함)에서도 노이즈를 덜 얹어 실루엣이 보이게 한다 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가. 거래 화면은 노이즈·떨림 없이 차트 테두리만
+  document.body.classList.toggle('door-near', near); document.body.classList.toggle('knock-tip', knockTip); placeTips(); placeCall();
+  crtRisk(playing() && camDead() ? 40 : playing() && S.mode !== 'trade' ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && (S.mon.inside || S.mon.hunting || S.mon.lockerBurst) ? 22 : peepSide ? [0, 0, 8, 28][monNear()] : S.mode === 'cctv' ? [0, 0, 15, 30][fakeActive(S) ? 3 : monNear()] : [0, 0, 15, 90][fakeActive(S) ? 3 : monNear()])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게. CCTV는 문 앞(가짜 노크 포함)에서도 노이즈를 덜 얹어 실루엣이 보이게 한다 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가. 거래 화면은 노이즈·떨림 없이 차트 테두리만
   const m = S.mode, ni = (m === 'title' ? 1 : S.stage || 1) - 1;
   office.setNight(CFG.STAGE.FLICKER[ni], CFG.STAGE.DIM[ni]);   // 단계가 오를수록 형광등이 잦게 꺼지고 조금 어둡다
   if (m === 'title') {
@@ -884,6 +933,7 @@ function frame(now) {
   } else if (m === 'trade') { if (doorWait) doorArrive(); if (!S.paused) odd(dt); if (now - lastUi > 250 || forceChart || S.market.tickN !== lastTick) { lastUi = now; renderTrade(false); } }
   else if (m === 'office' || m === 'hide' || m === 'cctv') {
     if (S.paused) { if (now < redrawTill) office.render(now); return; }
+    office.setPhone(S.phone.phase); office.setDark(isDark(S));
     office.setClock(S.elapsedTime); // 게임 시각 (실제 1초 = 게임 1분): 00:00에 12시, 06:00에 6시
     const dpos = fakeActive(S) && !S.mon.pos ? 3 : monNear(); // 가짜 노크도 형광등 깜빡임은 진짜 문 앞과 같다
     office.setStage(dpos, dpos * 30); const blind = S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil; // CCTV 신호 끊김: 괴물이 화면에 안 잡힌다
@@ -978,6 +1028,7 @@ $('touchbar').addEventListener('click', (e) => { const b = e.target.closest('[da
 $('mtabs').addEventListener('click', (e) => { const b = e.target.closest('[data-mt]'); if (b) setMtab(b.dataset.mt); });
 $('mticker').onclick = () => setMtab('feed');
 $('look-l').onclick = () => office.look(-0.85, 0); $('look-r').onclick = () => office.look(0.85, 0); // 세로 화면은 좁아 양쪽 문이 화면 밖에 있다
+$('btn-call').onclick = answer; $('ca-yes').onclick = accept; $('ca-no').onclick = () => { if (!S.paused) dropCall(); };
 $('btn-restart').onclick = () => start(null, nextStage, nextPerks);
 // 메인 메뉴로: 진행 중이면 저장해 두고(타이틀의 '이어하기'로 복귀) 타이틀 화면으로 돌아간다
 function goTitle() {
@@ -1195,7 +1246,7 @@ addEventListener('keydown', (e) => {
   if ((e.ctrlKey || e.metaKey || e.altKey) && e.code !== 'KeyE' && e.code !== 'Escape') return;   // Ctrl+C·Ctrl+F 등은 브라우저의 것. E는 숙이려고 Ctrl을 미리 누른 채로도 숨고, ESC는 숙인 채로도 멈춘다
   // 입력칸은 모두 숫자 칸이라 글자 키는 늘 단축키다: 수량을 치고 Enter로 주문한 뒤에도(포커스가 칸에 남는다) E·SPACE·C가 바로 듣는다
   const typing = e.target && e.target.tagName === 'INPUT';
-  if (['Space', 'KeyE', 'KeyC', 'KeyF', 'KeyM', 'KeyB'].includes(e.code)) { e.preventDefault(); if (typing && !S.paused) e.target.blur(); }
+  if (['Space', 'KeyE', 'KeyC', 'KeyF', 'KeyT', 'KeyM', 'KeyB'].includes(e.code)) { e.preventDefault(); if (typing && !S.paused) e.target.blur(); }
   if (e.code === 'Escape') { if (!$('cmenu').classList.contains('hidden')) { closeMenu(); return; } if (peepSide && !S.paused) { setPeep(null); e.preventDefault(); return; } pause(!S.paused); e.preventDefault(); }
   else if (e.code === 'KeyM') toggleMute();
   else if (e.code === 'KeyB') toggleMusic();
@@ -1203,6 +1254,8 @@ addEventListener('keydown', (e) => {
   else if (e.code === 'KeyE') tryHide();
   else if (e.code === 'KeyC') toggleCctv();
   else if (e.code === 'KeyF') tryLock();
+  else if (e.code === 'KeyT') answer();
+  else if (S.mode === 'office' && S.phone.phase === 'call' && (e.code === 'Digit1' || e.code === 'Digit2')) { if (e.code === 'Digit1') accept(); else if (!S.paused) dropCall(); }
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit1' || e.code === 'ArrowLeft')) setCam('L');
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit2' || e.code === 'ArrowRight')) setCam('R');
 });
@@ -1213,13 +1266,13 @@ initCrt();
 office = createOffice($('gl'));
 $('title').addEventListener('mousemove', (e) => office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
 // 사무실: 클릭할 수 있는 물체 위에서는 손가락 커서와 이름표
-const HOVER = { 'note-cal': '달력', 'note-badge': '사원증', 'note-tally': '벽에 그은 금', monitor: '거래 화면 [SPACE]', cctv: 'CCTV [C]', locker: '사물함에 숨기 [E]', doorL: '왼쪽 문 · 문구멍으로 보기', doorR: '오른쪽 문 · 문구멍으로 보기' };
+const HOVER = { phone: '전화기', 'note-cal': '달력', 'note-badge': '사원증', 'note-tally': '벽에 그은 금', monitor: '거래 화면 [SPACE]', cctv: 'CCTV [C]', locker: '사물함에 숨기 [E]', doorL: '왼쪽 문 · 문구멍으로 보기', doorR: '오른쪽 문 · 문구멍으로 보기' };
 let lastHover = null;
 const hoverTip = (e) => {
   lastHover = e;
   const tip = $('h-hover'), gl = $('gl');
   const hit = S && !S.paused && S.mode === 'office' && e ? (peepSide ? 'peep' : office.pickAt(e.clientX, e.clientY)) : null;
-  const txt = hit === 'peep' ? '클릭: 돌아가기' : HOVER[hit] || '';
+  const txt = hit === 'peep' ? '클릭: 돌아가기' : hit === 'phone' && S.phone.phase ? (S.phone.phase === 'ring' ? '전화 받기 [T]' : '끊기 [2]') : HOVER[hit] || '';
   gl.style.cursor = txt ? 'pointer' : '';
   tip.textContent = txt; tip.style.display = txt ? '' : 'none';
   if (txt) { tip.style.left = e.clientX + 16 + 'px'; tip.style.top = e.clientY + 14 + 'px'; }
@@ -1241,6 +1294,7 @@ $('gl').addEventListener('click', (e) => {
   if (peepSide) { setPeep(null); return; }
   const hit = office.pickAt(e.clientX, e.clientY);
   if (hit && hit.startsWith('note-')) { toast(TRACES.notes[hit.slice(5)][(S.stage || 1) - 1]); sfx.typeKey(); return; }
+  if (hit === 'phone') { if (S.phone.phase === 'ring') answer(); else if (S.phone.phase === 'call') dropCall(); else { toast(TRACES.notes.phone[(S.stage || 1) - 1]); sfx.typeKey(); } return; }
   if (hit === 'doorL' || hit === 'doorR') setPeep(hit[4]);
   else if (hit === 'monitor') setMode('trade'); else if (hit === 'locker') tryHide(); else if (hit === 'cctv') toggleCctv();
 });
