@@ -445,13 +445,28 @@ function line() {   // 전화선: 가운데 음만 남은 거친 소리
 }
 export const phoneStop = guard(() => { const t = now(); for (const g of [ringOut, lineOut && lineOut.end]) if (g) { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.012); } ringOut = lineOut = null; });
 export const handset = guard((up) => { metal(0, up ? 720 : 540, 0.12, 0.09); N(0, 0.05, up ? 0.2 : 0.4, { f: up ? 1500 : 900, q: 1.2 }); if (!up) { O('sine', 150, 0, 0.12, 0.3, { to: 90 }); metal(0.03, 1180, 0.03, 0.5); } });
-export const phoneVoice = guard((sec) => {   // 낮게 웅얼거리는 말(뜻은 화면의 글로). sec: 글이 다 쳐질 때까지
+export const phoneVoice = guard((sec, soft = false) => {   // 낮게 웅얼거리는 말(뜻은 화면의 글로). sec: 글이 다 쳐질 때까지 · soft: 47번. 높고 떨리는, 기운 없는 목소리
   const seq = []; let left = sec; while (left > 0) { const d = rnd(0.09, 0.2), n = rnd(0.03, 0.06); seq.push(['n', n, pick(['t', 's', 'h'])], ['v', d, pick(['a', 'u', 'eu', 'o', 'ng']), rnd(0.8, 1.12)]); left -= d + n; if (Math.random() < 0.16) { seq.push(['x', 0.16, 'ng']); left -= 0.16; } }
-  N(0, sec + 0.4, 0.05, { f: 1500, q: 0.4, a: 0.05, dest: line() }); voice(0, seq, { pitch: 64, vol: 0.55, growl: 3, shake: 0.08, breath: 0.35, dest: line() });
+  N(0, sec + 0.4, 0.05, { f: 1500, q: 0.4, a: 0.05, dest: line() }); voice(0, seq, soft ? { pitch: 146, vol: 0.5, shake: 0.09, breath: 0.75, dest: line() } : { pitch: 64, vol: 0.55, growl: 3, shake: 0.08, breath: 0.35, dest: line() });
 });
 export const phoneBreath = guard((v = 1) => { N(0, 0.95, 0.5 * v, { f: 900, q: 0.7, a: 0.6, dest: line() }); N(1.05, 1.1, 0.7 * v, { f: 620, q: 0.8, a: 0.12, dest: line() }); });
 export const lightsOut = guard(() => { N(0, 0.03, 0.45, { f: 1800, q: 1 }); metal(0.01, 410, 0.2, 0.2); O('sawtooth', 118, 0.04, 0.9, 0.09, { to: 38, lp: 700 }); });   // 차단기가 떨어지고 형광등의 웅 소리가 죽는다
 export const lightsOn = guard(() => { for (const t of [0, 0.16, 0.42]) { metal(t, 2300, 0.05, 0.12); N(t, 0.02, 0.12, { type: 'highpass', f: 3500 }); } O('square', 120, 0.42, 0.5, 0.02, { lp: 600 }); });   // 형광등이 깜빡이며 켜진다
+// 전화로 한 약속들
+export const dread = guard(() => { for (const f of [49, 51.9]) O('sawtooth', f, 0, 2.8, 0.15, { to: f * 0.84, lp: 620, a: 0.9, wet: 0.5 }); N(0, 1.0, 0.3, { f: 320, to: 1500, q: 1.2, a: 0.9, wet: 0.5 }); O('sine', 66, 0.95, 1.7, 0.6, { to: 30, wet: 0.4 }); metal(0.95, 184, 0.15, 2.2, { wet: 0.6 }); });   // 그것을 불러들였다(내기, 깨진 침묵): 바닥에서 부풀어 오르다 무겁게 떨어진다
+export const clockStop = guard(() => { for (const [t, v] of [[0, 1], [0.5, 0.9], [1.0, 0.75], [1.66, 0.5]]) { N(t, 0.014, 0.5 * v, { type: 'highpass', f: 2600, wet: 0.15 }); metal(t, 2100, 0.07 * v, 0.07, { wet: 0.15 }); } metal(1.7, 700, 0.05, 0.9, { wet: 0.4 }); });   // 초침이 느려지다 멎는다
+export const shush = guard(() => { N(0, 1.4, 0.34, { f: 4300, to: 3000, q: 0.8, a: 0.2, wet: 0.3 }); O('sine', 98, 0.2, 2.6, 0.2, { a: 0.8, wet: 0.5 }); });   // 쉿
+export const bend = guard(() => {   // 사물함 철문이 휜다
+  O('sawtooth', 132, 0, 1.3, 0.3, { to: 74, bp: 620, q: 7, a: 0.1, wet: 0.35 }); O('sawtooth', 92, 0.3, 1.0, 0.24, { to: 150, bp: 980, q: 9, a: 0.18, wet: 0.35 });
+  for (const [t, f, v] of [[0.12, 610, 0.1], [0.55, 420, 0.14], [0.95, 505, 0.1]]) metal(t, f, v, 0.5, { wet: 0.35 }); O('sine', 92, 1.18, 0.3, 0.45, { to: 55 }); metal(1.18, 260, 0.2, 0.7, { wet: 0.35 });
+});
+export const nextDoor = guard(() => {   // 옆 사무실: 벽 너머로 문이 벌컥 열리고, 비명이 나다가 세 번 둔탁한 소리와 함께 끊긴다. 벽에 막혀 낮은 소리만 넘어온다
+  const wall = A.createBiquadFilter(), far = A.createGain(), hits = [2.1, 2.62, 3.14]; wall.frequency.value = 620; wall.Q.value = 0.5; far.gain.value = 0.36; wall.connect(far).connect(sfx(0.5));
+  const thud = (at, v) => { O('sine', 78, at, 0.4, 0.7 * v, { to: 38, dest: wall }); N(at, 0.12, 0.8 * v, { brown: true, type: 'lowpass', f: 300, dest: wall }); }; thud(0, 0.8); hits.forEach((at) => thud(at, 1));
+  if (!smp.scream) { voice(0.45, [['v', 1.0, 'a', 1], ['v', 0.65, 'a', 1.5]], { pitch: 230, vol: 0.9, growl: 5, shake: 0.14, dest: wall }); return; }
+  const t = now() + 0.45, end = now() + hits[0], s = A.createBufferSource(), g = A.createGain(); s.buffer = smp.scream; g.gain.setValueAtTime(2.6, t); g.gain.setValueAtTime(2.6, end); g.gain.linearRampToValueAtTime(0, end + 0.09); s.connect(g).connect(wall); s.start(t, SCREAM_AT); s.stop(end + 0.2);
+});
+export const spared = guard((side) => { stopHandle(); const dest = doorBus(side); N(0.7, 0.4, 1.1, { f: 3000, to: 2000, q: 1.1, a: 0.14, dest }); N(1.16, 0.12, 0.7, { f: 2400, q: 1, a: 0.03, dest }); });   // 문고리가 멎고, 문 밑으로 지폐가 스윽 들어온다
 
 export const doorLock = guard(() => { metal(0, 1300, 0.22, 0.1); metal(0.05, 820, 0.28, 0.16); N(0.04, 0.05, 0.25, { type: 'highpass', f: 2200 }); }); // 문 잠금: 걸쇠가 '찰칵' 걸린다
 export const lockerOut = guard(() => { metal(0, 460, 0.35, 0.3); O('sawtooth', 220, 0.08, 0.4, 0.05, { to: 320, bp: 900, q: 8 }); });
