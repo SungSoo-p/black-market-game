@@ -29,7 +29,7 @@ export function setFull(v) {
   if (host) host.postMessage(v ? 'full' : 'window'); else if (v) enter(); else if (isFull()) document.exitFullscreen();
 }
 // 전체 화면은 사용자가 누른 순간에만 켤 수 있다(브라우저 규칙). 풀려 있으면 다음에 누를 때 켠다: 첫 화면에서 게임을 켤 때, 휴대폰에서 다른 앱에 다녀왔을 때. 밤이 흐르는 중에는 화면이 갑자기 바뀌지 않게 건드리지 않는다
-function again(e) { if (!host && want && canFull && !isFull() && on.idle() && !(e.target.closest && e.target.closest('a,input,select,[data-full],#po-app,#po-how'))) enter(); }
+function again(e) { if (!host && want && canFull && !isFull() && on.idle() && !(e.target.closest && e.target.closest('a,input,select,[data-full],#po-app,#po-how,#end-paper'))) enter(); }   // #end-paper: 전체 화면을 켜며 '누른 순간'을 써 버리면 공유 창이 열리지 않는다
 export function quitApp() { if (host) host.postMessage('quit'); else if (inApp) window.close(); }   // 스스로 닫을 수 없는 곳(아이폰)에서는 꺼진 TV가 남는다
 
 // ── 설치하기
@@ -54,6 +54,21 @@ export function howTo() {
   if (/Safari\//.test(ua)) return [['화면 위 메뉴 막대에서 [파일] → [Dock에 추가]를 누릅니다.'], done];
   return [['크롬이나 엣지로 이 주소를 엽니다.', '거기서 [앱으로 설치하고 시작]을 누릅니다.'], ''];
 }
+
+// ── 그림 내보내기(조간). 되는 방법이 기기마다 다르다
+//   share: 휴대폰의 공유 창. 아이폰은 사진첩에 넣는 것도 거기서 한다 · copy: 대화창에 바로 붙여 넣기(PC) · save: 파일로 받기. 다른 앱 안에서 연 화면은 셋 다 안 될 수 있다
+export function sendWays(file) {
+  const touch = matchMedia('(pointer:coarse)').matches; let share = false; try { share = touch && navigator.canShare({ files: [file] }); } catch { /* 공유 창이 없는 브라우저 */ }
+  return { share, copy: !touch && !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem), save: !boxed && !(ios && share) };
+}
+export async function sendFile(how, file, text) {   // 화면에 보일 말을 돌려준다
+  if (how === 'share') try { await navigator.share(ios ? { files: [file] } : { files: [file], text }); return ''; } catch (e) { return e.name === 'AbortError' ? '' : '공유 창을 열지 못했습니다. 그림을 길게 눌러 저장하세요.'; }   // 아이폰은 글이 함께 가면 글만 받는 앱이 있다
+  if (how === 'copy') try { await navigator.clipboard.write([new ClipboardItem({ [file.type]: file })]); return '복사했습니다. 대화창에 Ctrl+V로 붙여 넣으세요.'; } catch { return '복사하지 못했습니다. 그림 저장을 눌러 보세요.'; }
+  const a = document.createElement('a'), url = URL.createObjectURL(file); a.href = url; a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return '저장했습니다. 다운로드 폴더에 있습니다.';
+}
+// 그림에 적을 주소: 게임이 사이트의 맨 앞에 있을 때만. 파일로 열었거나, 남의 주소 안쪽에 있거나, PC 프로그램이면 적지 않는다
+export const site = () => (!host && location.protocol === 'https:' && /^\/(index\.html)?$/.test(location.pathname) ? location.host : '');
 
 // idle: 지금 화면이 바뀌어도 되는가 · onLeave: 전체 화면이 풀렸거나 다른 창으로 갔다 · onChange: 전체 화면이 바뀌었다 · onApp: 탭이 앱 창이 되었다(또는 그 반대) · onInstalled: 설치를 마쳤다
 export function initApp(hooks) {

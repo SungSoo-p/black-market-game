@@ -1,7 +1,7 @@
 import './style.css';
 import './mobile.css';
-import { CFG, STOCKS, SECRETS, FX, TRACES, CALLS } from './config.js';
-import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, hideSeconds, doorCue, fakeActive, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt, handleSec, newPhone, answerPhone, takeOffer, hangUp, breakMute, NO_DEAL, isDark } from './events.js';
+import { CFG, STOCKS, SECRETS, FX, TRACES, CALLS, REPAID } from './config.js';
+import { createState, newMon, advance, startHide, hideCooldownLeft, clockText, buildNews, rewardPicks, canPick, addPerk, stealRate, hideCooldown, hideSeconds, doorCue, fakeActive, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt, handleSec, newPhone, answerPhone, takeOffer, hangUp, breakMute, NO_DEAL, isDark, causeOf } from './events.js';
 import { maxLevOf, placeLimit, cancelOrder, buy, sell, shortOpen, shortCover, sellAll, maxBuy, avgPrice, avgShortPrice, shortPnl, maxShort, liqPrice, liqDistance, totalAssets, profitRate, goalRate } from './market.js';
 import { drawChart } from './chart.js';
 import { createOffice } from './office.js';
@@ -9,7 +9,8 @@ import { VISIT } from './motion.js';
 import * as sfx from './audio.js';
 import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap, drawBezel } from './crt.js';
 import { initMobile, isPhone, isTouch, tt } from './mobile.js';
-import { initApp, canFull, isFull, setFull, quitApp, canInstall, install, howTo } from './app.js';
+import { initApp, canFull, isFull, setFull, quitApp, canInstall, install, howTo, sendWays, sendFile, site } from './app.js';
+import { story, print, fill, won } from './paper.js';
 
 const $ = (id) => document.getElementById(id);
 const fe = (n) => Math.round(n).toLocaleString('ko-KR');
@@ -61,7 +62,8 @@ function feedAdd(k, cls, t, content) {
 // 휴대폰 배치: 소식 칸이 접혀 있어도 최근 한 줄은 보이게 하고(안내가 뜨면 잠시 그것을), 아래 칸은 탭으로 바꾼다
 let mtab = 'order', tickFeed = null, tickToast = '';
 function tick() {
-  const el = $('mticker'); el.className = tickToast ? 'k-toast' : tickFeed ? 'k-' + tickFeed.k : '';
+  const el = $('mticker'); if (el.classList.contains('odd') && !tickToast && (!tickFeed || tickFeed.k === 'info')) return;   // 저절로 쳐지는 글(ODD)이 떠 있는 동안 수칙 안내는 기다린다. 제보·체결·경고가 오면 그것이 먼저다
+  el.className = tickToast ? 'k-toast' : tickFeed ? 'k-' + tickFeed.k : '';
   el.textContent = tickToast || (tickFeed ? `[${FEED_TAG[tickFeed.k]}] ${tickFeed.text}` : '');
 }
 function setMtab(t) {
@@ -621,7 +623,7 @@ addEventListener('beforeunload', saveGame);
 
 function start(loaded, stage = 1, perks = {}, carry = {}) {
   if (S.mode === 'end') sfx.cutFx();   // 지난 밤의 종소리·비명 꼬리를 새 밤까지 끌고 오지 않게
-  stopVisit();
+  stopVisit(); press = null; zoomPaper(false); dropPaper();
   sfx.initAudio(); sfx.startSound(); office.setFpsCap(quality.fps);
   if (!loaded) clearSave();
   if (loaded) { loaded.stage = loaded.stage || 1; loaded.hunt = !!loaded.hunt; loaded.perks = loaded.perks || {}; loaded.stolen = loaded.stolen || 0; }
@@ -636,7 +638,7 @@ function start(loaded, stage = 1, perks = {}, carry = {}) {
   $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
   for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; ordKey = ''; posKey = ''; hoverY = null; closeMenu(); setFeed('all'); setSide('long'); setOtype('market'); $('lprice').value = ''; buildList(); setMode('office');
   feedAdd('info', 'info', S.elapsedTime, loaded ? `[${clock()}] STAGE ${S.stage}: 저장된 지점부터 이어서 진행합니다.` : S.stage > 1 ? `[00:00] STAGE ${S.stage}/${CFG.STAGE.COUNT}. 새 밤이 시작됐다. 현금 ${fe(S.market.cash)}원. 오늘 밤은 퉁퉁퉁사후르가 더 자주, 더 빨리 온다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
-  if (!loaded || S.elapsedTime < 1) feedAdd('info', 'info', S.elapsedTime, TRACES.log[(S.stage || 1) - 1]);   // 전임자가 남긴 단말기 기록
+  if (!loaded || S.elapsedTime < 1) { S.last = lastNight(); if (!S.last || S.stage > 1) feedAdd('info', 'info', S.elapsedTime, TRACES.log[(S.stage || 1) - 1]); }   // 전임자가 남긴 단말기 기록. 어젯밤에 실패했으면 '마지막 접속'은 47번이 아니라 나다(odd에서 보인다)
   const own = perkText(S.perks); if (own) sysLog(`[보상] ${own}`); if (S.owe) sysLog(`[전화] 어젯밤 담보로 잡힌 ${fe(S.owe)}원이 빠져 있다.`);
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
   if (loaded) pause(true); // 이어하기는 일시정지로 시작: 괴물이 문 앞에 있어도 화면을 파악하고 ESC로 재개
@@ -646,11 +648,15 @@ const PERKS = CFG.REWARD.PERKS;
 const perkText = (p) => Object.entries(p || {}).filter(([, n]) => n > 0).map(([k, n]) => `${PERKS[k].name}${PERKS[k].max > 1 ? ' ' + n : ''}`).join(' · ');
 // 엔딩 뒤 '다시 출근하기'가 시작할 스테이지: 클리어면 다음 단계, 최종 클리어면 1단계, 실패면 같은 단계 재도전
 // 보상: 클리어하면 초과 현금에 비례해 picksLeft개를 골라 nextPerks에 더한다. 실패면 이번 스테이지를 시작할 때의 보상 그대로.
+const LAST_KEY = 'blackmarket-v2-last';   // 어젯밤이 어떻게 끝났나 { at 언제, by 왜(events.js causeOf), gap 모자란 돈 }. 다음 밤의 단말기에 남아 있고, 그 단계를 넘기면 지운다
+function keepLast() { const by = causeOf(S); try { if (by) localStorage.setItem(LAST_KEY, JSON.stringify({ at: S.elapsedTime, by, gap: won(Math.max(0, CFG.GOAL_CASH - S.market.cash), Math.ceil) })); else localStorage.removeItem(LAST_KEY); } catch { /* 무시 */ } }
+function lastNight() { try { const r = JSON.parse(localStorage.getItem(LAST_KEY)); return r && TRACES.cause[r.by] && r.at > 0 ? r : null; } catch { return null; } }
+const lastText = (s, r) => fill(s, { at: clockText(r.at), by: fill(TRACES.cause[r.by], r) });
 let nextStage = 1, nextPerks = {}, nextCarry = {}, picksLeft = 0;   // nextCarry: 전화가 다음 밤까지 가져가는 것(events.js createState의 carry)
 // 2단계 이상이면 그 스테이지의 00:00을 저장해 둔다 (새로고침·메인 메뉴 후 '이어하기'로 계속). 보상을 고를 때마다 다시 저장.
 function saveNextStage() { if (nextStage > 1) try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...createState(Math.random, nextStage, nextPerks, nextCarry), mode: 'trade' })); } catch { /* 무시 */ } }
 function onEnding(kind) {
-  clearSave(); oddClear();
+  clearSave(); oddClear(); keepLast();
   const cur = S.stage || 1;
   nextStage = kind === 'CLEAR' ? cur + 1 : kind === 'GOOD' ? 1 : cur;
   nextPerks = kind === 'GOOD' ? {} : { ...S.perks };
@@ -661,21 +667,24 @@ function onEnding(kind) {
   if (kind === 'BAD') {
     setMode('jumpscare'); office.startJump(!!S.mon.lockerBurst); jumpT = 0; sfx.scream(office.jumpHits.at(-1));
     $('hud').style.display = 'none'; $('flash').style.opacity = 1; document.body.classList.add('shaking');
-  } else if (kind === 'GOOD' || kind === 'CLEAR') { sfx.winSound(); showSecret(kind === 'GOOD' ? SECRETS.length - 1 : cur - 1); }
+  } else if (kind === 'GOOD' || kind === 'CLEAR') {
+    const win = () => { sfx.winSound(); showSecret(kind === 'GOOD' ? SECRETS.length - 1 : cur - 1); };
+    if (S.phone.repaid) { sfx.repaid(S.mon.side || 'L'); showDoc(REPAID.tag, REPAID.title, REPAID.src, REPAID.lines, win); } else win();   // 47번이 모자란 돈을 갚으러 왔다: 그 봉투부터 본다
+  }
   else { sfx.loseSound(); showEnding(); }
 }
-// 괴물의 비밀: 클리어하면 엔딩 카드 전에 비밀 문서 한 장을 보여 준다. 문단은 차례로 나타난다.
-function showSecret(i) {
-  const s = SECRETS[Math.min(i, SECRETS.length - 1)], d = 0.5, gap = 1.1;
-  $('sc-tag').textContent = `[ 괴물의 비밀 ${i + 1} / ${SECRETS.length} ]`;
-  $('sc-title').textContent = s.title; $('sc-src').textContent = '회수한 문서: ' + s.src;
-  $('sc-body').innerHTML = s.lines.map((t, k) => `<p style="animation-delay:${(d + k * gap).toFixed(2)}s">${t}</p>`).join('');
-  $('btn-sc-ok').style.animationDelay = (d + s.lines.length * gap).toFixed(2) + 's';
+// 괴물의 비밀: 클리어하면 엔딩 카드 전에 비밀 문서 한 장을 보여 준다. 문단은 차례로 나타난다. then: 닫으면 이어서 할 일
+let docThen = null;
+function showSecret(i) { const s = SECRETS[Math.min(i, SECRETS.length - 1)]; showDoc(`[ 괴물의 비밀 ${i + 1} / ${SECRETS.length} ]`, s.title, '회수한 문서: ' + s.src, s.lines, showEnding); sfx.staticBurst(); }
+function showDoc(tag, title, src, lines, then) {
+  const d = 0.5, gap = 1.1; docThen = then;
+  $('sc-tag').textContent = tag; $('sc-title').textContent = title; $('sc-src').textContent = src;
+  $('sc-body').innerHTML = lines.map((t, k) => `<p style="animation-delay:${(d + k * gap).toFixed(2)}s">${t}</p>`).join('');
+  $('btn-sc-ok').style.animationDelay = (d + lines.length * gap).toFixed(2) + 's';
   document.body.classList.remove('shaking'); $('secret').classList.remove('hidden'); S.mode = 'end';
-  sfx.staticBurst();
 }
 const secretOpen = () => !$('secret').classList.contains('hidden');
-function closeSecret() { $('secret').classList.add('hidden'); sfx.blip('order'); showEnding(); }
+function closeSecret() { $('secret').classList.add('hidden'); void $('secret').offsetWidth; sfx.blip('order'); docThen(); }   // offsetWidth: 이어서 다른 문서가 떠도 처음부터 차례로 나타나게
 $('btn-sc-ok').onclick = closeSecret;
 function showEnding() {
   const k = S.ending, m = S.market, sg = S.stage || 1, N = CFG.STAGE.COUNT;
@@ -685,16 +694,15 @@ function showEnding() {
     NORMAL: ['NORMAL ENDING', '계약 실패', 'normal', '06:00. 목표 금액에 닿지 못했다. 손등이 검게 그을린 나뭇결처럼 갈라진다. 북소리가 이번엔 당신의 가슴에서 울린다. 이제 다음 트레이더의 문을 두드릴 차례다.'],
     BAD: ['BAD ENDING', '희생', 'bad', '퉁퉁퉁사후르가 문을 열고 들어왔다. 노크 소리가 멈췄다. 장부의 당신 이름 옆에 붉은 글씨가 찍혔다. 「손실 처리」'],
   }[k];
-  if (k === 'BAD' && S.mon.doomed) T[3] = '전 재산을 잃은 순간, 복도의 북소리가 멈췄다. 빈 계좌만 남은 당신을 퉁퉁퉁사후르가 찾아왔다.';
-  let tip = '';
-  if (k === 'BAD' && !S.mon.doomed) { // 왜 죽었는지: 노크 중에 숨음 / 은신 대기 중 / 숨지 않음
-    const end = ' 장부의 당신 이름 옆에 붉은 글씨가 찍혔다. 「손실 처리」', sec = handleSec(S).toFixed(1);
-    if (S.mon.spotted) { T[3] = '사물함 틈으로 그것과 눈이 마주쳤다.' + end; tip = `발소리가 사물함 앞에서 멈추면 ${isTouch() ? '숙이기 버튼' : 'Ctrl'}을 누르고 있으세요. 아래 틈에서 발이 사라진 뒤에 떼야 합니다.`; }
-    else if (S.mon.lockerBurst) { T[3] = `${hidWalk ? '그것이 문 앞으로 걸어오는 동안' : '노크가 멈추기 전에'} 사물함에 들어갔다. 그것은 철문 닫히는 소리를 들었다.` + end; tip = `${hidWalk ? '다가오는 모습이 보여도 바로 숨지 마세요.' : '노크가 들리는 동안에는 숨지 마세요.'} 노크가 멈추고 문고리가 돌아간 뒤에 숨어야 합니다.`; }
-    else if (S.hideCooldownUntil > S.mon.burstAt - CFG.MON.BURST) { T[3] = '사물함에서 나온 지 얼마 되지 않았다. 다시 숨기도 전에 문이 열렸다.' + end; tip = `한 번 숨고 나오면 ${hideCooldown(S)}초 동안 다시 숨을 수 없습니다. 가짜 노크인지 문구멍이나 CCTV로 먼저 확인하세요.`; }
-    else { T[3] = '문고리가 돌아갔지만 숨지 못했다. 문이 벌컥 열리고 그것이 달려들었다.' + end; tip = `문고리 소리가 나면 ${sec}초 안에 사물함에 숨으세요.`; }
-  }
-  $('end-tip').textContent = tip;
+  const end = ' 장부의 당신 이름 옆에 붉은 글씨가 찍혔다. 「손실 처리」', why = {   // 왜 죽었는지, 다음에는 어떻게 할지
+    doomed: ['전 재산을 잃은 순간, 복도의 북소리가 멈췄다. 빈 계좌만 남은 당신을 퉁퉁퉁사후르가 찾아왔다.', ''],
+    peek: ['사물함 틈으로 그것과 눈이 마주쳤다.' + end, `발소리가 사물함 앞에서 멈추면 ${isTouch() ? '숙이기 버튼' : 'Ctrl'}을 누르고 있으세요. 아래 틈에서 발이 사라진 뒤에 떼야 합니다.`],
+    early: [`${hidWalk ? '그것이 문 앞으로 걸어오는 동안' : '노크가 멈추기 전에'} 사물함에 들어갔다. 그것은 철문 닫히는 소리를 들었다.` + end, `${hidWalk ? '다가오는 모습이 보여도 바로 숨지 마세요.' : '노크가 들리는 동안에는 숨지 마세요.'} 노크가 멈추고 문고리가 돌아간 뒤에 숨어야 합니다.`],
+    again: ['사물함에서 나온 지 얼마 되지 않았다. 다시 숨기도 전에 문이 열렸다.' + end, `한 번 숨고 나오면 ${hideCooldown(S)}초 동안 다시 숨을 수 없습니다. 가짜 노크인지 문구멍이나 CCTV로 먼저 확인하세요.`],
+    late: ['문고리가 돌아갔지만 숨지 못했다. 문이 벌컥 열리고 그것이 달려들었다.' + end, `문고리 소리가 나면 ${handleSec(S).toFixed(1)}초 안에 사물함에 숨으세요.`],
+  }[causeOf(S)];
+  if (why) T[3] = why[0];
+  $('end-tip').textContent = why ? why[1] : '';
   document.body.classList.remove('shaking');
   $('end').firstElementChild.className = 'card end-' + T[2];
   $('end-tag').textContent = T[0]; $('end-title').textContent = T[1]; $('end-desc').textContent = T[3];
@@ -716,7 +724,29 @@ function showEnding() {
   $('end').classList.remove('hidden');
   $('three').classList.remove('on'); $('trade').style.display = 'grid'; S.mode = 'end';
   saveBest(k); renderTrade(true);
+  dropPaper(); $('end').firstElementChild.scrollTop = 0; press = { of: S, wait: 2 };
 }
+// 블랙마켓 조간(paper.js): 엔딩 카드가 먼저 뜨고, 바로 다음 프레임에 사진을 찍고 인쇄해서 그 위에 떨어뜨린다. 카드는 인쇄를 기다리지 않는다
+let press = null, issue = null;   // press: 인쇄를 기다리는 밤 · issue: 다 찍은 신문 { file, text, url }
+function dropPaper() { if (issue) URL.revokeObjectURL(issue.url); issue = null; $('paper').classList.remove('in'); $('paper').removeAttribute('src'); $('pp-btns').classList.add('hidden'); $('pp-msg').textContent = ''; }
+function printPaper(of) {
+  let n = 1; try { n = JSON.parse(localStorage.getItem(BEST_KEY)).plays || 1; } catch { /* 기록이 없으면 창간호 */ }
+  const st = story(of, n), img = $('paper'), here = site(); let shot = null;
+  if (st.photo) try { shot = office.snap(st.photo.side, st.photo.pos, 1184, 808); } catch { /* 사진 없이 낸다 */ }
+  print(st, shot, here).toBlob((b) => {
+    const gone = () => S !== of || S.mode !== 'end' || $('end').classList.contains('hidden'); if (!b || gone()) return;   // 그새 다시 출근했다
+    const file = new File([b], `블랙마켓 조간 제${n}호.png`, { type: 'image/png' }), url = URL.createObjectURL(b), w = sendWays(file);
+    issue = { file, url, text: st.head.join(' ') + (here ? ` https://${here}/` : '') };
+    img.onload = () => { if (gone()) return; img.classList.add('in'); sfx.newspaper(); $('pp-btns').classList.remove('hidden'); };
+    img.alt = `${st.head.join(' ')}. ${st.sub.join('. ')}`; img.src = url; for (const k in w) $('pp-' + k).hidden = !w[k];
+    if (!w.share && !w.copy && !w.save) $('pp-msg').textContent = '그림을 길게 눌러 저장하거나 화면을 캡처하세요.';
+  }, 'image/png');
+}
+for (const k of ['share', 'copy', 'save']) $('pp-' + k).onclick = () => { if (issue) { sfx.blip('order'); sendFile(k, issue.file, issue.text).then((m) => { $('pp-msg').textContent = m; }); } };
+// 신문을 누르면 크게 본다(작은 화면에서는 기사가 잘다)
+const zoomed = () => !$('pview').classList.contains('hidden');
+function zoomPaper(on) { if (on && !issue) return; $('pview').classList.toggle('hidden', !on); if (on) { $('pview').firstElementChild.src = issue.url; $('pview').scrollTo((1e4), 0); $('pview').scrollLeft /= 2; } }
+$('paper').onclick = () => zoomPaper(true); $('pview').onclick = () => zoomPaper(false);
 // 클리어 화면의 보상 선택: 초과 현금 500만 원마다 1개. 다 고르기 전에는 다음 스테이지 버튼을 잠근다.
 // 보상 버튼에 다음 단계 기준 '지금 → 고르면' 값을 보여 준다
 function perkVal(k, perks) {
@@ -789,6 +819,7 @@ function placeTips() {
 }
 const after = (sec, fn) => (timers.due ||= []).push([S.elapsedTime + sec, fn]);   // 소리의 한 지점에 맞춰 조금 뒤에 할 일. 게임 시간으로 세어 일시정지하면 소리와 함께 멈춘다
 function handle(events) {
+  const ln = (rec().line ||= []); while (S.elapsedTime >= ln.length * FX.LINE_SEC) ln.push(Math.round(totalAssets(S.market) / 1e4));   // 조간에 실을 밤사이 잔고(만 원)
   const quiet = hushed(S);   // 정적 중에는 뉴스 알림음도 내지 않는다(글은 그대로)
   const stole = events.some((e) => e.type === 'steal' || e.type === 'spared');   // 은신 성공 → 강탈 → 떠남은 한 줄로 합친다. 47번이 그냥 돌아간 것도 제 글이 있다
   for (const e of events) {
@@ -838,6 +869,7 @@ function handle(events) {
     else if (e.type === 'phonePay' && e.offer !== 'kind') { sysLog(`[전화] ${e.offer === 'bet' ? '살아남았다' : '침묵을 지켰다'}. 약속한 현금 ${fe(e.amount)}원이 들어왔다.`); toast(`현금 +${fe(e.amount)}원`); sfx.blip('fill'); if (S.mode === 'trade') renderTrade(true); }
     else if (e.type === 'neighbor') after(2.4, () => { sfx.nextDoor(); crtShake(200); sysLog('[옆 사무실] 벽 너머에서 비명이 들렸다. …벽에 그은 금이 하나 늘었다.', 'horror'); office.addTally(); });   // 옆 철문으로 들어갈 만큼 기다린다(보고 있으면 정말 그 문으로 들어간다)
     else if (e.type === 'spared') { sfx.spared(e.side); sysLog(`문고리가 멈췄다. …문 밑으로 ${fe(CFG.PHONE.KIND)}원이 들어와 있다.`, 'horror'); toast('그것이 그냥 돌아간다'); [1.5, 2.4, 3.3].forEach((t, i) => after(t, () => sfx.step(0.5 - i * 0.15))); }   // 47번에게 돈을 빌려줬었다
+    else if (e.type === 'repaid') sysLog(`[전화] 47번이 빌려 간 ${fe(e.amount)}원을 갚고 갔다.`, 'horror');
     else if (e.type === 'ending') onEnding(e.ending);
   }
 }
@@ -885,16 +917,17 @@ const oddClear = () => { if (oddUndo) oddUndo(); oddUndo = oddTick = null; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)], span = ([a, b]) => a + Math.random() * (b - a);
 const ODD = {
   eyes() { $('odd-eyes').classList.add('on'); sfx.whisper(0.3); oddT = 3.2; oddUndo = () => $('odd-eyes').classList.remove('on'); },   // 어두운 화면에 비친 눈
-  type() { // 차트 아래 안내 글(휴대폰은 소식 한 줄)이 저절로 지워지고 다른 글이 쳐진다
-    const el = isPhone() ? $('mticker') : $('chint'), was = el.textContent, s = pick(TRACES.type); let n = 0, w = 0.4;
+  type(s = pick(TRACES.type)) { // 차트 아래 안내 글(휴대폰은 소식 한 줄)이 저절로 지워지고 다른 글이 쳐진다
+    const el = isPhone() ? $('mticker') : $('chint'), was = el.textContent; let n = 0, w = 0.4;
     el.textContent = ''; el.classList.add('odd'); oddT = 0.4 + s.length * 0.13 + 1.8;
-    oddTick = (dt) => { if (n < s.length && (w -= dt) <= 0) { el.textContent = s.slice(0, ++n); w = 0.13; sfx.typeKey(); } };
+    oddTick = (dt) => { if (el.classList.contains('odd') && n < s.length && (w -= dt) <= 0) { el.textContent = s.slice(0, ++n); w = 0.13; sfx.typeKey(); } };
     oddUndo = () => { el.classList.remove('odd'); if (isPhone()) tick(); else el.textContent = was; };
   },
   chat() { // 47번 단말기가 소식 칸에 말을 걸었다가 지운다
-    const s = S.oddChat = ((S.oddChat ?? Math.floor(Math.random() * TRACES.chat.length) - 1) + 1) % TRACES.chat.length, li = document.createElement('li');
-    li.className = 'k-info odd'; li.innerHTML = '<small>--:--</small><b class="tg">47번</b>'; li.append(TRACES.chat[s]); $('log').prepend(li); sfx.typeKey();
-    const el = $('mticker'); if (isPhone() && !tickToast) { el.classList.add('odd'); el.textContent = '[47번] ' + TRACES.chat[s]; }
+    let s; if (realDawn()) { const d = new Date(), m = d.getMinutes(); s = fill(TRACES.dawn[dawnSaid++], { now: `${d.getHours() || 12}시 ${m ? m + '분' : '정각'}` }); }
+    else { S.oddChat = ((S.oddChat ?? Math.floor(Math.random() * TRACES.chat.length) - 1) + 1) % TRACES.chat.length; s = TRACES.chat[S.oddChat]; }
+    const li = document.createElement('li'); li.className = 'k-info odd'; li.innerHTML = '<small>--:--</small><b class="tg">47번</b>'; li.append(s); $('log').prepend(li); sfx.typeKey();
+    const el = $('mticker'); if (isPhone() && !tickToast) { el.classList.add('odd'); el.textContent = '[47번] ' + s; }
     oddT = 4.2; oddUndo = () => { li.remove(); el.classList.remove('odd'); tick(); };
   },
   kind() { // 종목 설명 한 줄이 잠깐 바뀐다
@@ -902,13 +935,16 @@ const ODD = {
     el.textContent = pick(TRACES.kind); el.classList.add('odd'); oddT = 2.2; oddUndo = () => { el.textContent = was; el.classList.remove('odd'); };
   },
 };
+// 실제로도 새벽에 하고 있으면 47번이 먼저 알은체한다: 켜 둔 동안 두 마디뿐이다
+let dawnSaid = 0; const realDawn = () => dawnSaid < TRACES.dawn.length && new Date().getHours() < FX.DAWN;
 function odd(dt) {
   if (doorNear() || S.mon.doomed) { oddClear(); return; }
   if (oddUndo) { if (oddTick) oddTick(dt); if ((oddT -= dt) <= 0) oddClear(); return; }
+  if (S.last && !S.last.told) { S.last.told = true; feedAdd('info', 'horror', S.elapsedTime, lastText(TRACES.mine, S.last)); ODD.type(lastText(TRACES.again, S.last)); return; }   // 실패한 다음 밤: 거래 화면을 처음 여는 순간 소식 맨 위에 내 마지막 접속이 남아 있고, 차트 아래에 어젯밤 이야기가 쳐진다
   if ((timers.odd = (timers.odd ?? span(FX.ODD_FIRST)) - dt) > 0) return;
   timers.odd = span(FX.ODD_GAP) * FX.ODD_STAGE[(S.stage || 1) - 1];
   const ks = Object.keys(ODD).filter((k) => k !== oddLast && !(k === 'eyes' && sel === 'TUNG'));   // TUNG 제보에 '차트가 얼굴 모양'이 있어 헷갈리지 않게
-  oddLast = pick(ks); ODD[oddLast]();
+  oddLast = realDawn() ? 'chat' : pick(ks); ODD[oddLast]();
 }
 
 // ── 타이틀의 방문(motion.js VISIT): 시작 화면을 보고 있으면 오른쪽 문이 열리고, 괴물이 고개만 내밀어 쳐다보다가 간다. 그림과 소리뿐이고 게임에는 영향이 없다
@@ -988,7 +1024,7 @@ function frame(now) {
     else if (lastHit !== undefined) { f.style.background = '#000'; f.style.opacity = Math.max(0, 0.6 - (jumpT - lastHit) * 2); } // 맞을 때마다 눈앞이 번쩍 꺼졌다 돌아온다
     else f.style.opacity = Math.max(0, 1 - jumpT * 5);
     if (jumpT > last + 1.25) { f.style.background = ''; f.style.opacity = 0; showEnding(); }
-  }
+  } else if (m === 'end' && press && --press.wait < 0) { const { of } = press; press = null; printPaper(of); }
 }
 
 // ── 입력
@@ -1066,7 +1102,7 @@ $('btn-restart').onclick = () => start(null, nextStage, nextPerks, nextCarry);
 function goTitle() {
   if (playing()) { S.paused = false; saveGame(); }
   sfx.cutFx(); sfx.suspendAudio(false);   // 문이 삐걱이는 중에 나와도 그 소리가 타이틀까지 따라오지 않게
-  for (const id of ['end', 'pause']) $(id).classList.add('hidden');
+  press = null; zoomPaper(false); for (const id of ['end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.opacity = 0; document.body.classList.remove('shaking'); closeMenu();
   office.reset(); office.updateScreen(drawMini); S.mode = 'end'; setMode('title');
   $('title').classList.remove('hidden'); $('t-set').classList.add('hidden'); $('t-stage').classList.add('hidden'); $('menu').classList.remove('hidden'); tmsg('');
@@ -1250,6 +1286,7 @@ addEventListener('keydown', (e) => {
     else if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !(e.target.closest && e.target.closest('#po-app,#po-how'))) $('poweroff').onclick();
     return;
   }
+  if (zoomed()) { if (['Enter', 'Space', 'Escape'].includes(e.code)) { e.preventDefault(); zoomPaper(false); } return; }
   if (secretOpen()) { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); closeSecret(); } return; }
   if (inTitle()) {
     const k = e.code, open = !$('t-set').classList.contains('hidden');

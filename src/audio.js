@@ -466,7 +466,13 @@ export const nextDoor = guard(() => {   // 옆 사무실: 벽 너머로 문이 �
   if (!smp.scream) { voice(0.45, [['v', 1.0, 'a', 1], ['v', 0.65, 'a', 1.5]], { pitch: 230, vol: 0.9, growl: 5, shake: 0.14, dest: wall }); return; }
   const t = now() + 0.45, end = now() + hits[0], s = A.createBufferSource(), g = A.createGain(); s.buffer = smp.scream; g.gain.setValueAtTime(2.6, t); g.gain.setValueAtTime(2.6, end); g.gain.linearRampToValueAtTime(0, end + 0.09); s.connect(g).connect(wall); s.start(t, SCREAM_AT); s.stop(end + 0.2);
 });
-export const spared = guard((side) => { stopHandle(); const dest = doorBus(side); N(0.7, 0.4, 1.1, { f: 3000, to: 2000, q: 1.1, a: 0.14, dest }); N(1.16, 0.12, 0.7, { f: 2400, q: 1, a: 0.03, dest }); });   // 문고리가 멎고, 문 밑으로 지폐가 스윽 들어온다
+const slide = (t, dest) => { N(t, 0.4, 1.1, { f: 3000, to: 2000, q: 1.1, a: 0.14, dest }); N(t + 0.46, 0.12, 0.7, { f: 2400, q: 1, a: 0.03, dest }); };   // 문 밑으로 종이가 스윽 들어온다
+export const spared = guard((side) => { stopHandle(); slide(0.7, doorBus(side)); });   // 문고리가 멎고, 문 밑으로 지폐가
+export const repaid = guard((side) => {   // 06:00, 47번이 갚으러 왔다: 손마디로 아주 작게 세 번, 그리고 봉투. 게임 속 노크보다 느리고 여리다
+  stopKnocks(); stopHandle(); const d = doorBus(side);
+  for (const t of [0.45, 0.93, 1.41]) { DOOR_MODES.forEach(([f, dur, vol]) => O('sine', f * 1.12, t, dur * 0.8, vol * 0.55, { a: 0.002, dest: d })); N(t, 0.012, 0.16, { type: 'highpass', f: 2200, dest: d }); N(t, 0.03, 0.2, { brown: true, type: 'lowpass', f: 900, dest: d }); }
+  slide(2.35, d);
+});
 
 export const doorLock = guard(() => { metal(0, 1300, 0.22, 0.1); metal(0.05, 820, 0.28, 0.16); N(0.04, 0.05, 0.25, { type: 'highpass', f: 2200 }); }); // 문 잠금: 걸쇠가 '찰칵' 걸린다
 export const lockerOut = guard(() => { metal(0, 460, 0.35, 0.3); O('sawtooth', 220, 0.08, 0.4, 0.05, { to: 320, bp: 900, q: 8 }); });
@@ -536,6 +542,12 @@ export const powerOff = guard(() => {   // 브라운관 전원 끄기: 스위치
   O('sine', 15600, 0, 0.9, 0.012, { to: 13000, glide: 0.9, wet: 0 });
 });
 export const typeKey = guard(() => { N(0, 0.01, rnd(0.12, 0.2), { type: 'highpass', f: rnd(2600, 3600), wet: 0.05 }); N(0, 0.02, 0.06, { brown: true, type: 'lowpass', f: 700, wet: 0.05 }); });   // 계약서 타자 소리
+export const PAPER_FALL = 0.26;   // 신문이 바닥에 닿는 때(초). style.css의 paperdrop과 같다
+export const newspaper = guard(() => {   // 조간이 책상에 툭 떨어진다: 펄럭 → 툭 → 종이가 자리를 잡으며 바스락
+  N(0, PAPER_FALL + 0.02, 0.24, { f: 1300, to: 3400, q: 0.7, a: 0.18, wet: 0.08 });
+  O('sine', 124, PAPER_FALL, 0.17, 0.55, { to: 60, wet: 0.12 }); N(PAPER_FALL, 0.1, 1.3, { brown: true, type: 'lowpass', f: 520, wet: 0.12 }); N(PAPER_FALL, 0.045, 0.42, { f: 2500, q: 0.6, wet: 0.1 });
+  for (const [t, v] of [[0.1, 0.14], [0.17, 0.09], [0.3, 0.05]]) N(PAPER_FALL + t, 0.07, v, { type: 'highpass', f: 3200, a: 0.02, wet: 0.06 });
+});
 // 서명: 종이 위를 긋는 펜 세 획(쓱 쓱 쓱). 획마다 대역 잡음이 높은 데서 낮은 데로 미끄러진다
 export const penSign = guard(() => {
   [[0, 0.42], [0.5, 0.42], [1.0, 0.26]].forEach(([t, d]) => {

@@ -1034,10 +1034,17 @@ export function createOffice(canvas) {
       placeMonster(dt); setLights(this._risk || 0); updateCamera(dt);
       if (warped && lockerIn.visible) roll(lockerIn, WARP_IN, LOCKER_X, camera.position.y);   // 눈높이를 축으로: 숙여서 아래 틈을 볼 때도 틈이 눈앞에 있다
     },
-    render(now) {
+    // 조간에 실을 사진: 밤이 끝난 뒤 그쪽 복도의 CCTV로 pos에 선 괴물(0이면 빈 복도)을 한 장 찍는다. 부른 쪽이 바로 이어서 canvas를 가져가야 한다(다음 프레임이면 지워진다).
+    // 게임 화면과 다른 크기로 찍고 상태도 처음으로 돌리므로, 3D 화면을 더 그리지 않는 엔딩에서만 부른다. 크기는 사무실이나 타이틀로 돌아갈 때 맞춰진다(main.js resize3d)
+    snap(side, pos, w, h) {
+      this.reset(); this.setSize(w, h, 1); this.setCctv(side);
+      for (let i = 0; i < 40; i++) { this.setMonster({ side: pos ? side : null, pos, near: pos, phase: 'wait', at: 0, T: 60 + i / 20, blind: false, gaze: null }); this.update(1 / 20, t + 1 / 20); }   // 2초쯤 서 있게 해서 자세를 잡는다
+      this.render(performance.now(), true); return canvas;
+    },
+    render(now, force = false) {   // force: 간격을 지키지 않고 바로 그린다(snap)
       // 모니터가 화면을 바꾸는 간격을 재서 늘 똑같은 간격으로 그린다: 75·100·144·165Hz에서 초당 37~55장으로 떨어져 끊겨 보이던 것을 72~100장으로 맞춘다(60·120·240Hz는 60장). 휴대폰은 발열 때문에 그대로 둔다
       const gap = now - lastNow; lastNow = now; if (gap > 2 && gap < 60 && gaps.push(gap) > 40) { beat = gaps.sort((a, b) => a - b)[20]; gaps.length = 0; }
-      if (now - lastRender < (beat && !coarse ? beat * (Math.max(1, Math.floor(1000 / beat / fpsCap + 0.1)) - 0.5) : 1000 / fpsCap - 1)) return;
+      if (!force && now - lastRender < (beat && !coarse ? beat * (Math.max(1, Math.floor(1000 / beat / fpsCap + 0.1)) - 0.5) : 1000 / fpsCap - 1)) return;
       lastRender = now;
       if (cold) { cold = false; warmUp(); }
       const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && !peep && (mon.near >= 3 || fakeSide) ? 1 : 0; u.peep.value = peep ? 1 : 0;
