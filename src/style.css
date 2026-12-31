@@ -128,7 +128,8 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #end #end-paper{grid-column:1;grid-row:1/10;align-self:start}
 #btn-restart{grid-row:8}
 #btn-end-menu{grid-row:9}
-#paper{display:block;width:100%;aspect-ratio:4/5;visibility:hidden;cursor:zoom-in}
+#paper{position:relative;width:100%;aspect-ratio:4/5;visibility:hidden;cursor:zoom-in}
+#paper>*{position:absolute;inset:0;width:100%;height:100%}
 #paper.in{visibility:visible;box-shadow:0 12px 30px #000d;animation:paperdrop .26s ease-in}   /* .26초: audio.js PAPER_FALL */
 @keyframes paperdrop{from{opacity:0;transform:translateY(-7%) rotate(-6deg) scale(1.2)}55%{opacity:1}to{opacity:1;transform:none}}
 #pp-btns{display:flex;gap:8px;margin-top:10px}

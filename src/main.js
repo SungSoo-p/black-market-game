@@ -10,7 +10,7 @@ import * as sfx from './audio.js';
 import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap, drawBezel } from './crt.js';
 import { initMobile, isPhone, isTouch, tt } from './mobile.js';
 import { initApp, canFull, isFull, setFull, quitApp, canInstall, install, howTo, sendWays, sendFile, site } from './app.js';
-import { story, print, fill, won } from './paper.js';
+import { story, develop, print, fill, won } from './paper.js';
 
 const $ = (id) => document.getElementById(id);
 const fe = (n) => Math.round(n).toLocaleString('ko-KR');
@@ -623,7 +623,7 @@ addEventListener('beforeunload', saveGame);
 
 function start(loaded, stage = 1, perks = {}, carry = {}) {
   if (S.mode === 'end') sfx.cutFx();   // 지난 밤의 종소리·비명 꼬리를 새 밤까지 끌고 오지 않게
-  stopVisit(); press = null; zoomPaper(false); dropPaper();
+  stopVisit(); dropPaper();
   sfx.initAudio(); sfx.startSound(); office.setFpsCap(quality.fps);
   if (!loaded) clearSave();
   if (loaded) { loaded.stage = loaded.stage || 1; loaded.hunt = !!loaded.hunt; loaded.perks = loaded.perks || {}; loaded.stolen = loaded.stolen || 0; }
@@ -724,23 +724,29 @@ function showEnding() {
   $('end').classList.remove('hidden');
   $('three').classList.remove('on'); $('trade').style.display = 'grid'; S.mode = 'end';
   saveBest(k); renderTrade(true);
-  dropPaper(); $('end').firstElementChild.scrollTop = 0; press = { of: S, wait: 2 };
+  dropPaper(); $('end').firstElementChild.scrollTop = 0; press = printPaper(S);
 }
-// 블랙마켓 조간(paper.js): 엔딩 카드가 먼저 뜨고, 바로 다음 프레임에 사진을 찍고 인쇄해서 그 위에 떨어뜨린다. 카드는 인쇄를 기다리지 않는다
-let press = null, issue = null;   // press: 인쇄를 기다리는 밤 · issue: 다 찍은 신문 { file, text, url }
-function dropPaper() { if (issue) URL.revokeObjectURL(issue.url); issue = null; $('paper').classList.remove('in'); $('paper').removeAttribute('src'); $('pp-btns').classList.add('hidden'); $('pp-msg').textContent = ''; }
-function printPaper(of) {
-  let n = 1; try { n = JSON.parse(localStorage.getItem(BEST_KEY)).plays || 1; } catch { /* 기록이 없으면 창간호 */ }
-  const st = story(of, n), img = $('paper'), here = site(); let shot = null;
-  if (st.photo) try { shot = office.snap(st.photo.side, st.photo.pos, 1184, 808); } catch { /* 사진 없이 낸다 */ }
-  print(st, shot, here).toBlob((b) => {
-    const gone = () => S !== of || S.mode !== 'end' || $('end').classList.contains('hidden'); if (!b || gone()) return;   // 그새 다시 출근했다
-    const file = new File([b], `블랙마켓 조간 제${n}호.png`, { type: 'image/png' }), url = URL.createObjectURL(b), w = sendWays(file);
-    issue = { file, url, text: st.head.join(' ') + (here ? ` https://${here}/` : '') };
-    img.onload = () => { if (gone()) return; img.classList.add('in'); sfx.newspaper(); $('pp-btns').classList.remove('hidden'); };
-    img.alt = `${st.head.join(' ')}. ${st.sub.join('. ')}`; img.src = url; for (const k in w) $('pp-' + k).hidden = !w[k];
+// 블랙마켓 조간(paper.js): 엔딩 카드가 먼저 뜨고, 그 뒤 한 프레임에 한 걸음씩 사진을 찍고 인쇄해서 떨어뜨린다. 카드는 인쇄를 기다리지 않는다.
+// 찍은 그림(canvas)을 바로 보여 주고 내보낼 파일은 다 떨어진 뒤에 만든다: 느린 기기의 브라우저는 파일 만들기를 몇 초씩 미룬다. 파일이 되면 같은 자리를 img로 바꾼다(길게 눌러 저장할 수 있게)
+let press = null, issue = null;   // press: 인쇄 중인 신문(next()가 다음 걸음) · issue: 내보낼 수 있는 신문 { file, text, url }
+const sheet = $('paper').firstElementChild;
+function dropPaper() { press = null; zoomPaper(false); if (issue) URL.revokeObjectURL(issue.url); issue = null; $('paper').classList.remove('in'); $('paper').replaceChildren(sheet); sheet.removeAttribute('src'); $('pp-btns').classList.add('hidden'); $('pp-msg').textContent = ''; }
+function* printPaper(of) {
+  yield; yield;   // 엔딩 카드가 화면에 나온 다음
+  let n = 1, half = null; try { n = JSON.parse(localStorage.getItem(BEST_KEY)).plays || 1; } catch { /* 기록이 없으면 창간호 */ }
+  const st = story(of, n), here = site(), ext = isTouch() ? 'jpeg' : 'png', name = `블랙마켓 조간 제${n}호.${ext.replace('e', '')}`, type = 'image/' + ext;   // 휴대폰은 JPEG: 느린 기기에서 몇 배 빨리 되고 보내기도 가볍다. 대화창에 붙여 넣기(PC)는 PNG만 된다
+  if (st.photo) try { half = develop(office.snap(st.photo.side, st.photo.pos, 1184, 808), st.photo.zoom); } catch { /* 사진 없이 낸다 */ }
+  yield;
+  const cv = yield* print(st, half, here), w = sendWays(new File(['.'], name, { type }));
+  sheet.alt = `${st.head.join(' ')}. ${st.sub.join('. ')}`; $('paper').append(cv); $('paper').classList.add('in'); sfx.newspaper();
+  for (const k in w) Object.assign($('pp-' + k), { hidden: !w[k], disabled: true }); $('pp-btns').classList.remove('hidden');
+  for (const t = performance.now(); performance.now() - t < 400;) yield;   // 떨어지는 동안에는 파일을 만들지 않는다
+  cv.toBlob((b) => {
+    if (!b || !cv.isConnected) return;   // 그새 다시 출근했다
+    issue = { file: new File([b], name, { type }), url: URL.createObjectURL(b), text: st.head.join(' ') + (here ? ` https://${here}/` : '') };
+    sheet.src = issue.url; sheet.decode().catch(() => {}).then(() => cv.remove()); for (const k in w) $('pp-' + k).disabled = false;
     if (!w.share && !w.copy && !w.save) $('pp-msg').textContent = '그림을 길게 눌러 저장하거나 화면을 캡처하세요.';
-  }, 'image/png');
+  }, type);
 }
 for (const k of ['share', 'copy', 'save']) $('pp-' + k).onclick = () => { if (issue) { sfx.blip('order'); sendFile(k, issue.file, issue.text).then((m) => { $('pp-msg').textContent = m; }); } };
 // 신문을 누르면 크게 본다(작은 화면에서는 기사가 잘다)
@@ -1024,7 +1030,7 @@ function frame(now) {
     else if (lastHit !== undefined) { f.style.background = '#000'; f.style.opacity = Math.max(0, 0.6 - (jumpT - lastHit) * 2); } // 맞을 때마다 눈앞이 번쩍 꺼졌다 돌아온다
     else f.style.opacity = Math.max(0, 1 - jumpT * 5);
     if (jumpT > last + 1.25) { f.style.background = ''; f.style.opacity = 0; showEnding(); }
-  } else if (m === 'end' && press && --press.wait < 0) { const { of } = press; press = null; printPaper(of); }
+  } else if (m === 'end' && press && press.next().done) press = null;
 }
 
 // ── 입력
@@ -1102,7 +1108,7 @@ $('btn-restart').onclick = () => start(null, nextStage, nextPerks, nextCarry);
 function goTitle() {
   if (playing()) { S.paused = false; saveGame(); }
   sfx.cutFx(); sfx.suspendAudio(false);   // 문이 삐걱이는 중에 나와도 그 소리가 타이틀까지 따라오지 않게
-  press = null; zoomPaper(false); for (const id of ['end', 'pause']) $(id).classList.add('hidden');
+  dropPaper(); for (const id of ['end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.opacity = 0; document.body.classList.remove('shaking'); closeMenu();
   office.reset(); office.updateScreen(drawMini); S.mode = 'end'; setMode('title');
   $('title').classList.remove('hidden'); $('t-set').classList.add('hidden'); $('t-stage').classList.add('hidden'); $('menu').classList.remove('hidden'); tmsg('');

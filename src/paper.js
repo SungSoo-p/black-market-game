@@ -1,6 +1,6 @@
 // 블랙마켓 조간: 밤이 끝나면 그 밤이 신문 1면 한 장이 된다. 화면에 보이는 것과 남에게 보내는 것이 같은 그림이다.
 //   story: 그 밤에 맞는 기사를 고른다(글은 config.js PAPER). DOM 없는 함수라 node로 검사한다
-//   print: Canvas 2D로 찍는다. 명조 글꼴은 기기마다 다르므로 모든 글을 재어 보고 크기와 줄을 맞춘다
+//   develop · print: 사진을 망점으로 바꾸고 Canvas 2D로 찍는다. 명조 글꼴은 기기마다 다르므로 모든 글을 재어 보고 크기와 줄을 맞춘다
 import { CFG, STOCKS, PAPER, FX } from './config.js';
 import { causeOf } from './events.js';
 import { totalAssets } from './market.js';
@@ -30,7 +30,7 @@ export function story(s, no = 1, now = new Date()) {
 
 // ── 찍기
 const MYEONGJO = "'Noto Serif KR','Noto Serif CJK KR','Nanum Myeongjo','NanumMyeongjo','AppleMyungjo','Batang','바탕',serif", GOTHIC = "'Apple SD Gothic Neo','Noto Sans KR','Malgun Gothic',sans-serif";
-const INK = '#1d1a16', PALE = '#ddd6c4', RED = '#a3221b';
+const INK = '#1d1a16', PALE = '#ddd6c4', RED = '#a3221b', PW = 592, PH = 392;   // PW·PH: 사진의 크기
 const paperCv = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
 
 // 굵은 명조가 없는 기기에서는 제목이 가늘게 나온다. 글자 하나를 찍어 먹이 묻은 넓이를 재고, 모자란 만큼 테두리를 덧그릴 굵기를 돌려준다(굵은 명조가 있으면 거의 0)
@@ -39,8 +39,8 @@ function thin(fam) {
   const d = g.getImageData(0, 0, 100, 100).data; let n = 0; for (let i = 3; i < d.length; i += 4) n += d[i]; return Math.min(5, Math.max(0, (0.34 - n / 255 / 1e4) * 30));
 }
 // 망점 사진: 밝기를 고르게 펴고 45도로 누운 점의 크기로 바꾼다. zoom: 가운데서 조금 위를 그만큼 당겨 싣는다(복도 멀리 선 것은 그 자리에 찍힌다)
-function halftone(src, w, h, zoom, dot = 4.4) {
-  const c = paperCv(w, h), g = c.getContext('2d', { willReadFrequently: true }), k = Math.max(w / src.width, h / src.height) * zoom, dw = src.width * k, dh = src.height * k;
+export function develop(src, zoom, dot = 4.4) {
+  const w = PW, h = PH, c = paperCv(w, h), g = c.getContext('2d', { willReadFrequently: true }), k = Math.max(w / src.width, h / src.height) * zoom, dw = src.width * k, dh = src.height * k;
   g.drawImage(src, (w - dw) / 2, Math.min(0, Math.max(h - dh, h * 0.5 - dh * 0.45)), dw, dh);
   const im = g.getImageData(0, 0, w, h), d = im.data, n = w * h, L = new Float32Array(n), hist = new Uint32Array(256);
   for (let i = 0; i < n; i++) { const v = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11; L[i] = v; hist[v | 0]++; }
@@ -54,7 +54,8 @@ function halftone(src, w, h, zoom, dot = 4.4) {
   g.putImageData(im, 0, 0); return c;
 }
 
-export function print(st, photo, site = '') {
+// 한 번에 다 찍으면 느린 휴대폰의 첫 신문에서 화면이 1초쯤 멈춘다(글꼴을 처음 읽는다). 세 번에 나눠 찍는다: 부른 쪽이 한 프레임에 하나씩 이어 간다
+export function* print(st, half, site = '') {
   const c = paperCv(W, H), g = c.getContext('2d'), X = 56, R = W - X, CW = R - X;
   const font = (weight, size, fam) => { g.font = `${weight} ${size}px ${fam}`; };
   const fit = (s, size, weight, fam, max) => { font(weight, size, fam); const w = g.measureText(s).width; return w > max ? Math.floor((size * max) / w) : size; };
@@ -62,7 +63,6 @@ export function print(st, photo, site = '') {
     font(weight, fit(s, size, weight, fam, max), fam);
     g.textAlign = align; g.fillStyle = color; g.fillText(s, x, y); if (bold) { g.strokeStyle = color; g.lineWidth = bold; g.lineJoin = 'round'; g.strokeText(s, x, y); }
   };
-  const wrap = (s, max) => { const out = []; let line = ''; for (const w of s.split(' ')) { const t = line ? line + ' ' + w : w; if (line && g.measureText(t).width > max) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out; };
   const rule = (y, h, x0 = X, x1 = R) => { g.fillStyle = INK; g.fillRect(x0, y, x1 - x0, h); };
 
   // 종이: 누렇게 바랜 색, 가장자리의 때, 짧은 섬유(가운데 접힌 자국은 맨 나중에 덮는다)
@@ -77,10 +77,11 @@ export function print(st, photo, site = '') {
 
   // 제목 두 줄과 작은 제목
   const big = Math.min(...st.head.map((s) => fit(s, 122, 900, MYEONGJO, CW))); let y = 232; for (const s of st.head) { y += big * 1.05; text(s, X - 4, y - big * 0.11, big, { weight: 900, bold: 2 + fat, max: CW + 8 }); }
+  yield;
   y += 24; rule(y, 2); const mark = y + 56; y += 50; for (const s of st.sub) { text(s, X, y, 42, { weight: 700, fam: GOTHIC, max: CW - 312 }); y += 55; } y -= 24;   // 오른쪽 312는 도장 자리
 
   // 사진(왼쪽)과 밤사이 잔고 · 마감 시세(오른쪽)
-  const PW = 592, PH = 392, RX = X + PW + 30, top = y, half = photo && halftone(photo, PW, PH, st.photo.zoom);
+  const RX = X + PW + 30, top = y;
   if (half) g.drawImage(half, X, top);
   else { g.fillStyle = INK; g.fillRect(X, top, PW, PH); for (let i = 0; i < 5200; i++) { g.fillStyle = `rgba(221,214,196,${Math.random() * 0.5})`; g.fillRect(X + Math.random() * (PW - 9), top + Math.random() * (PH - 2), 2 + Math.random() * 7, 2); } g.fillStyle = INK; g.fillRect(X + PW / 2 - 120, top + PH / 2 - 38, 240, 72); text(PAPER.noPhoto, X + PW / 2, top + PH / 2 + 14, 40, { weight: 700, fam: GOTHIC, align: 'center', color: PALE }); }
   g.strokeStyle = INK; g.lineWidth = 3; g.strokeRect(X + 1.5, top + 1.5, PW - 3, PH - 3); text(st.cap, X, top + PH + 32, 24, { fam: GOTHIC, max: PW });
@@ -95,11 +96,13 @@ export function print(st, photo, site = '') {
     const ty = y0 + h + 42; text(PAPER.table, x0, ty, 27, { weight: 700, fam: GOTHIC }); rule(ty + 13, 2, x0, R);
     st.table.forEach(([sym, p, up], i) => { const yy = ty + 45 + i * 33; text(sym, x0, yy, 24, { fam: GOTHIC, weight: 700 }); text(p, x0 + w * 0.66, yy, 24, { fam: GOTHIC, align: 'right' }); if (up !== null) text(Math.abs(up) < 0.5 ? '0%' : `${up > 0 ? '▲' : '▼'}${Math.abs(up).toFixed(0)}%`, R, yy, 24, { fam: GOTHIC, align: 'right', weight: 700 }); });
   }
-  // 기사와 구인. 남는 자리에 맞춰 글자를 줄인다
-  y = top + PH + 54; const bottom = H - 118; rule(y, 2); let size = 37, lines; const body = st.lead.join(' ');
-  const lone = () => lines.length > 1 && g.measureText(lines[lines.length - 1]).width < CW * 0.2;   // 마지막 줄에 한 낱말만 남았다
-  do { size--; font(600, size, MYEONGJO); lines = wrap(body, CW); } while (size > 22 && (lines.length * size * 1.42 > bottom - y - 14 || lone()));
-  const lh = (bottom - y - 6) / lines.length; lines.forEach((s, i) => text(s, X, y + 4 + (i + 0.5) * Math.min(lh, size * 1.55) + size * 0.36, size, { weight: 600 }));
+  yield;
+  // 기사와 구인. 남는 자리에 맞춰 글자를 줄이고, 마지막 줄에 한 낱말만 남지 않게 한다. 낱말의 폭은 한 번만 잰다(크기마다 다시 재면 느리다)
+  y = top + PH + 54; const bottom = H - 118; rule(y, 2); font(600, 36, MYEONGJO);
+  const words = st.lead.join(' ').split(' ').map((w) => [w, g.measureText(w).width / 36]), blank = g.measureText(' ').width / 36;
+  const wrap = (size) => { const out = []; for (const [w, len] of words) { const l = out[out.length - 1]; if (l && (l[1] + blank + len) * size <= CW) { l[0] += ' ' + w; l[1] += blank + len; } else out.push([w, len]); } return out; };
+  let size = 37, lines; do lines = wrap(--size); while (size > 22 && (lines.length * size * 1.42 > bottom - y - 14 || (lines.length > 1 && lines[lines.length - 1][1] * size < CW * 0.2)));
+  const lh = (bottom - y - 6) / lines.length; lines.forEach(([s], i) => text(s, X, y + 4 + (i + 0.5) * Math.min(lh, size * 1.55) + size * 0.36, size, { weight: 600 }));
   g.fillStyle = INK; g.fillRect(X, H - 110, CW, 50); g.fillStyle = PALE; g.fillRect(X + 6, H - 104, 84, 38); text(PAPER.adName, X + 48, H - 75, 27, { weight: 800, fam: GOTHIC, align: 'center' }); text(st.ad, X + 108, H - 75, 27, { weight: 700, fam: GOTHIC, color: PALE, max: CW - 124 });
   text('BLACK MARKET: 괴물의 비밀', X, H - 24, 24, { weight: 700, fam: GOTHIC }); text(site || st.night, R, H - 24, 24, { weight: 700, fam: GOTHIC, align: 'right' });
   const fold = g.createLinearGradient(0, H / 2 - 60, 0, H / 2 + 60); fold.addColorStop(0, 'rgba(60,50,30,0)'); fold.addColorStop(0.49, 'rgba(60,50,30,.1)'); fold.addColorStop(0.51, 'rgba(255,250,235,.28)'); fold.addColorStop(1, 'rgba(255,250,235,0)'); g.fillStyle = fold; g.fillRect(0, H / 2 - 60, W, 120);
