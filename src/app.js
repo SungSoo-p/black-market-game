@@ -56,10 +56,12 @@ export function howTo() {
 }
 
 // ── 그림 내보내기(조간). 되는 방법이 기기마다 다르다
-//   share: 휴대폰의 공유 창. 아이폰은 사진첩에 넣는 것도 거기서 한다 · copy: 대화창에 바로 붙여 넣기(PC) · save: 파일로 받기. 다른 앱 안에서 연 화면은 셋 다 안 될 수 있다
+//   share: 휴대폰의 공유 창. 아이폰은 사진첩에 넣는 것도 거기서 한다 · copy: 대화창에 바로 붙여 넣기(PC) · save: 파일로 받기. 다른 앱 안에서 연 화면은 셋 다 안 될 수 있다.
+//   다른 사이트가 틀(iframe) 안에 넣은 화면: 받기가 막혀 있어도 알 길이 없으므로 저장은 빼고, 복사와 공유는 그 사이트가 허락했을 때만 보인다
+const framed = window.top !== window, may = (what) => { const p = document.permissionsPolicy || document.featurePolicy; return !framed || !!(p && p.allowsFeature(what)); };
 export function sendWays(file) {
-  const touch = matchMedia('(pointer:coarse)').matches; let share = false; try { share = touch && navigator.canShare({ files: [file] }); } catch { /* 공유 창이 없는 브라우저 */ }
-  return { share, copy: !touch && !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem), save: !boxed && !(ios && share) };
+  const touch = matchMedia('(pointer:coarse)').matches; let share = false; try { share = touch && may('web-share') && navigator.canShare({ files: [file] }); } catch { /* 공유 창이 없는 브라우저 */ }
+  return { share, copy: !touch && may('clipboard-write') && !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem), save: !boxed && !framed && !(ios && share) };
 }
 export async function sendFile(how, file, text) {   // 화면에 보일 말을 돌려준다
   if (how === 'share') try { await navigator.share(ios ? { files: [file] } : { files: [file], text }); return ''; } catch (e) { return e.name === 'AbortError' ? '' : '공유 창을 열지 못했습니다. 그림을 길게 눌러 저장하세요.'; }   // 아이폰은 글이 함께 가면 글만 받는 앱이 있다

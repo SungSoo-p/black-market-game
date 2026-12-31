@@ -745,7 +745,7 @@ function* printPaper(of) {
     if (!b || !cv.isConnected) return;   // 그새 다시 출근했다
     issue = { file: new File([b], name, { type }), url: URL.createObjectURL(b), text: st.head.join(' ') + (here ? ` https://${here}/` : '') };
     sheet.src = issue.url; sheet.decode().catch(() => {}).then(() => cv.remove()); for (const k in w) $('pp-' + k).disabled = false;
-    if (!w.share && !w.copy && !w.save) $('pp-msg').textContent = '그림을 길게 눌러 저장하거나 화면을 캡처하세요.';
+    if (!w.share && !w.copy && !w.save) $('pp-msg').textContent = isTouch() ? '그림을 길게 눌러 저장하거나 화면을 캡처하세요.' : '신문을 마우스 오른쪽 버튼으로 누르면 저장하거나 복사할 수 있습니다.';
   }, type);
 }
 for (const k of ['share', 'copy', 'save']) $('pp-' + k).onclick = () => { if (issue) { sfx.blip('order'); sendFile(k, issue.file, issue.text).then((m) => { $('pp-msg').textContent = m; }); } };
