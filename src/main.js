@@ -637,7 +637,7 @@ function start(loaded, stage = 1, perks = {}, carry = {}) {
   $('flash').style.transition = 'none'; $('flash').style.opacity = 0; document.body.classList.remove('shaking');
   $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
   for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; ordKey = ''; posKey = ''; hoverY = null; closeMenu(); setFeed('all'); setSide('long'); setOtype('market'); $('lprice').value = ''; buildList(); setMode('office');
-  feedAdd('info', 'info', S.elapsedTime, loaded ? `[${clock()}] STAGE ${S.stage}: 저장된 지점부터 이어서 진행합니다.` : S.stage > 1 ? `[00:00] STAGE ${S.stage}/${CFG.STAGE.COUNT}. 새 밤이 시작됐다. 현금 ${fe(S.market.cash)}원. 오늘 밤은 퉁퉁퉁사후르가 더 자주, 더 빨리 온다.` : '[00:00] 첫 출근. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.');
+  feedAdd('info', 'info', S.elapsedTime, loaded ? `[${clock()}] STAGE ${S.stage}: 저장된 지점부터 이어서 진행합니다.` : S.stage > 1 ? `[00:00] STAGE ${S.stage}/${CFG.STAGE.COUNT}. 새 밤이 시작됐다. 현금 ${fe(S.market.cash)}원. 오늘 밤은 퉁퉁퉁사후르가 더 자주, 더 빨리 온다.` : `[00:00] ${lastNight() ? '다시 출근했다' : '첫 출근'}. 가운데 모니터를 클릭(SPACE)해 거래를 시작하세요.`);
   if (!loaded || S.elapsedTime < 1) { S.last = lastNight(); if (!S.last || S.stage > 1) feedAdd('info', 'info', S.elapsedTime, TRACES.log[(S.stage || 1) - 1]); }   // 전임자가 남긴 단말기 기록. 어젯밤에 실패했으면 '마지막 접속'은 47번이 아니라 나다(odd에서 보인다)
   const own = perkText(S.perks); if (own) sysLog(`[보상] ${own}`); if (S.owe) sysLog(`[전화] 어젯밤 담보로 잡힌 ${fe(S.owe)}원이 빠져 있다.`);
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
