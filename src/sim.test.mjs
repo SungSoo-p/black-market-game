@@ -1,10 +1,11 @@
 // node src/sim.test.mjs  — 로직만 헤드리스로 검증
-import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt, answerPhone, takeOffer, hangUp, breakMute, isDark } from './events.js';
+import { createState, advance, startHide, hideSeconds, hideCooldown, doorCue, stealRate, rewardPicks, addPerk, canPick, lockDoor, lockedSide, lockCooldownLeft, hushed, beforeHush, handleAt, answerPhone, takeOffer, hangUp, breakMute, isDark, causeOf } from './events.js';
 import { buy, sell, shortOpen, shortCover, sellAll, totalAssets, liquidate, maxBuy, maxShort, accrueInterest } from './market.js';
 import assert from 'node:assert';
 import { CFG } from './config.js';
 import { placeLimit, checkLimits, cancelOrder, feeOf } from './market.js';
 import { createRig, Motion, Hall, ACTS, HALL_Z, HITS, DOOR_X, GATE, VISIT, HIP } from './motion.js';
+import { story, won } from './paper.js';
 const FEE = CFG.FEE_RATE; CFG.FEE_RATE = 0; // 기존 검사는 수수료 0으로, 아래 수수료 검사에서 되돌린다
 let x = 7; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
 function run(name, plan) {
@@ -456,6 +457,34 @@ console.log('정확성 검사 통과');
   for (const k of Object.keys(P.FROM)) { // 아직 못 들은 제안부터 한다
     let n = 0; for (let i = 0; i < 40; i++) { const s = createState(rnd, 2, {}, { heard: Object.keys(P.FROM).filter((x) => x !== k) }); s.elapsedTime = 60; s.phone.phase = 'ring'; assert(answerPhone(s, rnd)); assert(s.phone.offer === k || s.phone.offer === 'breath', '새 제안이 있는데 들은 제안을 또 한다'); if (s.phone.offer === k) { n++; assert.equal(s.heard.length, Object.keys(P.FROM).length); } } assert(n > 10);
   }
-  console.log('제안 검사 통과 (내기·시계·침묵·사물함·담보·옆 사무실·47번을 말한 그대로 지킨다)');
+  { // 06:00에 갚으러 오는 47번: 그 밤에 빌려준 돈이 남아 있고, 꼭 그 돈만큼까지만 모자랄 때. 이미 갚았거나, 빌려준 적이 없거나, 1원이라도 더 모자라면 오지 않는다
+    const G = CFG.GOAL_CASH, dawn = ({ gap = 1, stage = 1, set = {}, mon = {}, debt = 0 }) => { const s = deal('kind', stage).s; s.mon = { ...s.mon, cooldownUntil: 999, ...mon }; s.elapsedTime = CFG.GAME_SECONDS - 0.5; s.nextMonTick = 999; Object.assign(s.phone, { debt }, set); s.market.cash = G - gap + debt; const ev = [...advance(s, 0.25, rnd), ...advance(s, 0.5, rnd)]; return { s, paid: ev.filter((e) => e.type === 'repaid').length }; };
+    for (const gap of [1, 5000, P.KIND]) { const { s, paid } = dawn({ gap }); assert(paid === 1 && s.ending === 'CLEAR' && s.market.cash === G - gap + P.KIND && s.phone.repaid && !s.phone.pal, '모자란 만큼을 갚으러 오지 않았다 ' + gap); assert.equal(rewardPicks(s.market.cash), 0); assert.equal(causeOf(s), null); }
+    assert.equal(dawn({ gap: 10, stage: CFG.STAGE.COUNT }).s.ending, 'GOOD'); assert.equal(dawn({ gap: P.KIND, debt: P.REPAY }).paid, 1, '빚을 갚은 뒤에 재야 한다');
+    for (const [why, o] of [['1원 더 모자람', { gap: P.KIND + 1 }], ['빌려준 적 없음', { set: { pal: false } }]]) { const { s, paid } = dawn(o); assert(!paid && s.ending === 'NORMAL' && !s.phone.repaid && causeOf(s) === 'short', why); }
+    { const { s, paid } = dawn({ gap: 0 }); assert(!paid && s.ending === 'CLEAR' && s.phone.pal, '모자라지 않은데 갚았다'); }
+    { const { s, paid } = dawn({ mon: { side: 'L', pos: 3, burstAt: CFG.GAME_SECONDS - 0.3 } }); assert(!paid && s.ending === 'BAD', '죽은 사람에게 갚았다'); }
+  }
+  { // 왜 죽었나: 엔딩 화면과 조간, 다음 밤의 기록이 같은 답을 쓴다
+    const die = (f) => { const s = createState(rnd); s.news = []; s.nextMonTick = 9999; s.phone.at = []; s.elapsedTime = 100; s.nextTick = 9999; s.mon = { ...s.mon, side: 'L', pos: 3, attackAt: 110 }; let i = 0; while (!s.ending && i++ < 200) { f(s, i); advance(s, 0.25, rnd); } return causeOf(s); };
+    assert.equal(die(() => {}), 'late'); assert.equal(die((s, i) => { if (i === 1) startHide(s); }), 'early'); assert.equal(die((s, i) => { if (i === 1) s.hideCooldownUntil = 111; }), 'again'); assert.equal(die((s, i) => { if (i === 1) s.market.cash = 0; }), 'doomed');
+    assert.equal(die((s) => { s.phone.warp = true; if (s.mon.rattled && !s.hiding) startHide(s); }), 'peek');
+  }
+  console.log('제안 검사 통과 (내기·시계·침묵·사물함·담보·옆 사무실·47번을 말한 그대로 지킨다. 47번은 06:00에 꼭 그만큼 모자랄 때도 갚는다)');
   console.log(`전화 검사 통과 (1200밤 벨 ${rings}번, 노크에 끊김 진짜 ${cut.real}·가짜 ${cut.fake}, 안 받음 ${missed}, 뉴스 약속 ${truth}번 모두 맞음, 제안 ${JSON.stringify(offers)})`);
+}
+{ // 블랙마켓 조간: 어떤 밤이든 빈칸 없이 기사가 되고, 남에게 보내는 그림이므로 뒤 단계에서야 드러나는 것은 적히지 않는다
+  assert.equal(won(86_406), '86,406원'); assert.equal(won(8_129_999), '812만 원'); assert.equal(won(8_120_001, Math.ceil), '813만 원');
+  const G = CFG.GOAL_CASH, day = new Date(2027, 0, 3), news = ({ end, stage = 1, at = 360, cash = 1e7, door = 3, mon = {}, phone = {}, cool = 0, stock = 0 }) => {
+    const s = createState(rnd, stage); Object.assign(s, { ending: end, elapsedTime: at, hideCooldownUntil: cool, rec: { door, line: [1000, 1200] } }); Object.assign(s.mon, { side: 'L', burstAt: at }, mon); Object.assign(s.phone, phone); s.market.cash = cash; if (stock) Object.assign(s.market.holdings.ORION, { qty: stock, cost: stock * s.market.prices.ORION });
+    const st = story(s, 12, day), all = [st.date, st.night, ...st.head, ...st.sub, ...st.lead, st.stamp, st.ad, st.cap].join(' / ');
+    assert(st.head.length === 2 && st.sub.length === 2 && st.lead.length > 0 && [...st.head, ...st.sub].every(Boolean), '빈 제목 ' + all); assert(!/[{}]|undefined|NaN|null|-\d/.test(all), '채우지 못한 칸 ' + all); assert(!/48번|마흔여덟|나뭇결|다음 트레이더의 문/.test(all), '비밀이 샜다 ' + all); assert.equal(st.date, '2027년 1월 3일 일요일');
+    return { st, all };
+  };
+  const causes = [{ mon: {} }, { mon: { lockerBurst: true } }, { cool: 400 }, { mon: { spotted: true } }, { mon: { doomed: true }, cash: 0 }].map((o) => news({ end: 'BAD', at: 192, ...o }).st.sub[1]); assert.equal(new Set(causes).size, 5, '죽은 까닭마다 글이 달라야 한다');
+  assert.match(news({ end: 'BAD', at: 192 }).st.head[1], /^새벽 3시 12분 실종$/); assert.match(news({ end: 'BAD', at: 351 }).st.head[1], /^퇴근 9분 전 실종$/); assert.match(news({ end: 'BAD', at: 300, cash: G + 1 }).st.sub[0], /이미 채운 뒤/); assert(!/노크는 0번/.test(news({ end: 'BAD', at: 60, door: 0 }).all));
+  assert.match(news({ end: 'NORMAL', cash: G - 5000 }).st.head[0], /^5,000원 모자라$/); assert.match(news({ end: 'NORMAL', cash: G - 5000, stock: 100 }).st.sub[1], /팔지 않은 주식/); assert.match(news({ end: 'CLEAR', cash: G, door: 0 }).st.sub[1], /노크 한 번 없어/);
+  { const { st } = news({ end: 'GOOD', stage: 5, cash: G }); assert.equal(st.photo.pos, 0, '탈출한 아침의 복도는 비어 있다'); } { const { st, all } = news({ end: 'CLEAR', cash: G - 5000 + CFG.PHONE.KIND, phone: { repaid: true } }); assert(/마감 직전 5,000원 모자라/.test(all) && /47번/.test(all) && st.stamp === '퇴근 확인'); }
+  assert.equal(news({ end: 'BAD', at: 192, phone: { camOff: 'L' } }).st.photo, null, '꺼진 카메라가 사진을 찍었다'); assert(news({ end: 'BAD', at: 192, phone: { camOff: 'R' } }).st.photo);
+  console.log('조간 검사 통과 (죽은 까닭 다섯, 돈이 모자란 밤, 깬 밤, 탈출, 47번이 갚은 밤, 꺼진 카메라)');
 }

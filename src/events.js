@@ -25,12 +25,12 @@ export function addPerk(perks, k) { if (!canPick(perks, k)) return false; perks[
 // at: 이번 밤에 울릴 시각들 · n: 지금까지 울린 횟수 · until: 울림이나 통화가 끝나는 시각 · offer: 지금 하는 말(config.js CALLS의 키) · used: 이 밤에 이미 나온 제안
 // lureUntil: 안 받아서 그것이 더 잘 나타나는 동안 · darkUntil: 불이 꺼진 동안 · debt: 갚을 돈 · safe: 오늘 밤은 돈을 뺏지 않는다 · camOff: 꺼진 카메라
 // sent: 불러들인 괴물이 문 앞에 닿을 때까지(내기, 깨진 침묵) · bet: 다음 방문을 넘기면 돈을 받는다 · noClock: 화면의 시각을 팔았다 · mute: 침묵이 끝나는 시각(0 = 없음) · warp: 사물함 문이 휘었다
-// pawn: 다음 밤에 덜 갖고 시작할 돈 · skip: 다음 한 번은 옆 사무실로 간다 · fast: 그 뒤로 걸음이 빨라졌다 · pal: 47번이 한 번 눈감아 준다
+// pawn: 다음 밤에 덜 갖고 시작할 돈 · skip: 다음 한 번은 옆 사무실로 간다 · fast: 그 뒤로 걸음이 빨라졌다 · pal: 47번이 아직 돈을 갚지 않았다(한 번 눈감아 주며 갚거나, 06:00에 갚는다) · repaid: 06:00에 갚았다
 const PH = CFG.PHONE;
 export const NO_DEAL = ['breath', 'gone'];   // 고를 것이 없는 전화
 export function newPhone(rnd = Math.random) {
   const at = [between(PH.FIRST, rnd)]; if (rnd() < PH.SECOND_P) at.push(between(PH.SECOND, rnd));
-  return { at, n: 0, phase: null, until: 0, offer: null, used: [], lureUntil: 0, darkUntil: 0, debt: 0, safe: false, camOff: null, sent: false, bet: false, noClock: false, mute: 0, warp: false, pawn: 0, skip: false, fast: false, pal: false };
+  return { at, n: 0, phase: null, until: 0, offer: null, used: [], lureUntil: 0, darkUntil: 0, debt: 0, safe: false, camOff: null, sent: false, bet: false, noClock: false, mute: 0, warp: false, pawn: 0, skip: false, fast: false, pal: false, repaid: false };
 }
 export const isDark = (s) => s.elapsedTime < s.phone.darkUntil;
 const doorBusy = (s) => s.mon.pos >= 3 || !!s.mon.fakeSide || s.mon.doomed;
@@ -75,6 +75,8 @@ export function takeOffer(s, rnd = Math.random) {
 export function hangUp(s) { if (s.phone.phase !== 'call') return false; s.phone.phase = null; return true; }
 const pay = (s, ev, offer, amount) => { s.market.cash += amount; ev.push({ type: 'phonePay', offer, amount }); };
 const payBet = (s, ev) => { if (s.phone.bet) { s.phone.bet = false; pay(s, ev, 'bet', PH.BET); } };   // 내기: 보낸 것이 왔다가 갔고 아직 살아 있다
+// 06:00에 꼭 47번이 빌려 간 만큼까지만 모자라면 47번이 갚으러 온다: 47번도 바로 그 돈이 모자랐다. 이 밤에 이미 갚았으면(spared) 오지 않는다
+function repay(s, ev) { const p = s.phone, gap = CFG.GOAL_CASH - s.market.cash; if (!p.pal || gap <= 0 || gap > PH.KIND) return; p.pal = false; p.repaid = true; s.market.cash += PH.KIND; ev.push({ type: 'repaid', amount: PH.KIND }); }
 // 침묵 중에 새 주문을 냈다(main.js가 주문이 받아들여질 때마다 부른다): 돈은 없던 일이 되고 그것이 곧장 온다. 걸어 둔 지정가의 체결과 강제 청산은 어긴 것이 아니다
 export function breakMute(s) { const p = s.phone; if (!p.mute) return false; p.mute = 0; p.sent = true; return true; }
 // 05:30: 현금에서 갚는다. 모자라면 남은 빚은 현금이 생길 때마다 가져간다(주식으로 바꿔 두어도 피할 수 없다)
@@ -180,6 +182,12 @@ export function judge(s) {
     return (s.stage || 1) >= CFG.STAGE.COUNT ? 'GOOD' : 'CLEAR';
   }
   return null;
+}
+
+// 왜 깨지 못했나. 엔딩 화면과 조간, 다음 밤의 단말기 기록이 함께 쓴다: doomed 파산 · peek 틈으로 눈이 마주쳤다 · early 노크 중에 숨었다 · again 나온 지 얼마 안 돼 다시 숨지 못했다 · late 숨지 않았다 · short 06:00에 돈이 모자랐다 · null 깼다
+export function causeOf(s) {
+  const m = s.mon; if (s.ending === 'NORMAL') return 'short'; if (s.ending !== 'BAD') return null;
+  return m.doomed ? 'doomed' : m.spotted ? 'peek' : m.lockerBurst ? 'early' : s.hideCooldownUntil > m.burstAt - M.BURST ? 'again' : 'late';
 }
 
 const between = (a, rnd) => a[0] + rnd() * (a[1] - a[0]);
@@ -308,7 +316,7 @@ export function advance(s, dt, rnd = Math.random) {
   while (s.nextMonTick <= t) { const mt = s.nextMonTick++; monsterSpawn(s, mt, rnd, ev); }
   monsterMove(s, t, dt, rnd, ev);
   phoneStep(s, t, rnd, ev);
-  if (t >= CFG.GAME_SECONDS && !s.mon.attacked) payBet(s, ev);   // 보낸 것이 아직 오는 중에 아침이 됐다: 살아남았으니 준다
+  if (t >= CFG.GAME_SECONDS && !s.mon.attacked) { payBet(s, ev); repay(s, ev); }   // 보낸 것이 아직 오는 중에 아침이 됐다: 살아남았으니 준다
 
   const end = judge(s);
   if (end) { s.ending = end; ev.push({ type: 'ending', ending: end }); }
