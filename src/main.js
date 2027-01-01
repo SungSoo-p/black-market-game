@@ -123,7 +123,7 @@ function setMode(m) {
   touchBar();
   if (showThree) { resize3d(); office.setHide(m === 'hide'); }
   if (m !== 'jumpscare') sfx.turnBack(m === 'hide');   // 사물함 안에서는 돌아서 있다(덮치는 장면은 보고 있던 쪽 그대로)
-  if (m === 'trade') { forceChart = true; renderTrade(true); }
+  if (m === 'trade') { forceChart = true; renderTrade(true); setTimeout(firstTerms, ZOOM_MS + 100); }   // 모니터로 다가가는 그림이 끝난 뒤에
 }
 // 거래 화면 ↔ 사무실: 책상 위 모니터로 다가가고 물러난다. 규칙과 단축키는 setMode에서 바로 바뀌고 그림만 ZOOM_MS 동안 따라온다.
 // 두 화면을 같은 곡선으로 함께 키우고 줄여서, 사무실 모니터 유리와 거래 화면이 처음부터 끝까지 포개진다
@@ -227,7 +227,7 @@ function renderTrade(force) {
 function action() { return side === 'long' ? (act === 'open' ? 'buy' : 'sell') : (act === 'open' ? 'short' : 'cover'); }
 const opening = (a) => a === 'buy' || a === 'short';
 function setSide(s, a = 'open') {
-  side = s; act = a;
+  side = s; act = a; mean = null;
   $('tab-long').classList.toggle('on', s === 'long'); $('tab-short').classList.toggle('on', s === 'short');
   $('act-open').classList.toggle('on', a === 'open'); $('act-close').classList.toggle('on', a === 'close');
   renderTicket();
@@ -238,6 +238,10 @@ const WHAT = {
   short: () => '<b>숏(공매도) 진입</b> — 가격이 <b class="dn">내리면</b> 이익',
   cover: (h) => `<b>보유 숏 ${fe(h.sq)}주 환매</b> (숏 청산)`,
 };
+// 방금 누른 배율이나 주문 방식의 뜻: 티켓 맨 위 한 줄이 방향 설명 대신 이것을 보여 준다(방향을 바꾸면 돌아간다). 휴대폰에는 그 줄이 없어 처음 누를 때 한 번씩만 소식 줄에 띄운다
+const MEAN = { lev: () => `${lev()}x — 손익 ${lev()}배, 청산가에 닿으면 전액 손실`, limit: () => '지정가 — 정한 가격에 닿으면 저절로 체결', market: () => '시장가 — 지금 가격에 바로 체결' };
+let mean = null; const meant = new Set(['market']);
+function explain(k) { mean = k; if (k && isPhone() && !meant.has(k)) { meant.add(k); toast(MEAN[k]()); } renderTicket(); }
 const orderPrice = () => (otype === 'limit' ? Math.max(1, Math.floor(Number($('lprice').value) || 0)) : S.market.prices[sel]);
 // 미리보기: 시장 상태를 얕게 복사해 같은 순수 함수로 주문을 모의 실행한다 (실제 상태는 그대로)
 function simulate(a, qty, price) {
@@ -248,7 +252,7 @@ function simulate(a, qty, price) {
 }
 function renderTicket() {
   const m = S.market, h = m.holdings[sel], a = action(), listed = m.listed[sel], q = Math.floor(Number($('qty').value) || 0), price = orderPrice();
-  $('t-what').innerHTML = WHAT[a](h); $('t-what').className = 'what ' + a;
+  $('t-what').innerHTML = mean ? MEAN[mean]().replace(/^\S+/, '<b>$&</b>') : WHAT[a](h); $('t-what').className = 'what ' + a;
   $('lev-row').classList.toggle('off', !opening(a));
   if (otype === 'market' && listed) $('lprice').value = m.prices[sel];
   const sim = listed && q > 0 ? simulate(a, q, price) : null;
@@ -567,13 +571,27 @@ function toggleLook() {
   if (!playing() || S.paused) return;
   if (S.mode === 'trade') setMode('office'); else if (S.mode === 'office' || S.mode === 'cctv') setMode('trade');
 }
-function pause(v) {
+function pause(v, box = 'pause') {   // box: 멈춘 동안 띄우는 창
   if (!playing()) return;
-  S.paused = v; $('pause').classList.toggle('hidden', !v); sfx.suspendAudio(v);
+  S.paused = v; $(box).classList.toggle('hidden', !v); sfx.suspendAudio(v);
   if (v) { hoverTip(null); if (document.activeElement) document.activeElement.blur(); } // 사무실 이름표가 일시정지 창 위에 남지 않게, 멈춘 동안 친 숫자가 뒤의 수량 칸에 들어가지 않게
   // 은신 중에는 저장하지 않으므로(saveGame) 버튼 문구로 알린다: 이전 저장이 있으면 그대로 남는다
   $('btn-menu').textContent = S.hiding ? '메인 메뉴로 (은신 중 · 저장 안 됨)' : '메인 메뉴로 (진행 상황 저장)';
   if (!v) lastFrame = performance.now();
+}
+// ── 거래 용어 안내(롱·숏, 레버리지, 지정가): 거래 화면을 처음 열 때 한 번 저절로 뜨고, 그 뒤로는 ? 버튼으로 본다. 떠 있는 동안은 일시정지다
+const TERMS_KEY = 'blackmarket-v2-terms';   // '1' = 한 번 봤다
+let termsSeen = false, termsAt = 0;
+const termsOpen = () => !$('terms').classList.contains('hidden');
+function openTerms(open) {
+  if (open ? !canTrade() : performance.now() - termsAt < 400) return;   // 막 뜬 것을 SPACE를 잇달아 누르다 놓치지 않게
+  pause(open, 'terms');
+  if (open) { termsAt = performance.now(); $('terms').firstElementChild.scrollTop = 0; } else { termsSeen = true; try { localStorage.setItem(TERMS_KEY, '1'); } catch { /* 무시 */ } }
+}
+function firstTerms() {   // 한 단계라도 깨 본 사람과 이미 본 사람에게는 띄우지 않는다. 문 앞에 누가 와 있으면 다음에 거래 화면을 열 때로 미룬다
+  if (S.mode !== 'trade' || termsSeen || bestStage() || doorNear()) return;
+  try { if (localStorage.getItem(TERMS_KEY)) return; } catch { /* 무시 */ }
+  openTerms(true);
 }
 function toggleMute(v = !sfx.isMuted()) { sfx.setMuted(v); soundLabels(); saveSound(); }
 function toggleMusic(v = !sfx.isMusicMuted()) { sfx.setMusicMuted(v); soundLabels(); saveSound(); }
@@ -633,7 +651,7 @@ function start(loaded, stage = 1, perks = {}, carry = {}) {
   S = loaded || createState(Math.random, stage, perks, carry); cctvSide = 'L'; lastTick = -1; jumpT = 0; timers = { drum: 2, knock: 3, step: 2 }; doorWait = lockWait = null;
   tickFeed = null; setMtab('order'); oddClear(); office.setTraces(S.stage || 1); office.setMess((S.rec && S.rec.mess) || ''); office.setDead(S.phone.camOff); office.setWarp(!!S.phone.warp); if (S.phone.fast) office.addTally(); callKey = '';
   $('log').innerHTML = ''; $('log-pend').innerHTML = ''; clockOff(); fillSeen = new WeakSet();
-  for (const id of ['title', 'end', 'pause']) $(id).classList.add('hidden');
+  for (const id of ['title', 'end', 'pause', 'terms']) $(id).classList.add('hidden');
   $('flash').style.transition = 'none'; $('flash').style.opacity = 0; document.body.classList.remove('shaking');
   $('hud').style.display = ''; $('h-hide').textContent = ''; $('h-toast').textContent = ''; $('status').textContent = '';
   for (const k in liqWarned) delete liqWarned[k]; sel = 'ORION'; $('lev').value = 1; ordKey = ''; posKey = ''; hoverY = null; closeMenu(); setFeed('all'); setSide('long'); setOtype('market'); $('lprice').value = ''; buildList(); setMode('office');
@@ -1047,7 +1065,7 @@ document.querySelectorAll('.pct').forEach((b) => b.addEventListener('click', () 
   const base = a === 'buy' ? maxBuy(S.market, sel, lev(), orderPrice()) : a === 'short' ? maxShort(S.market, sel, lev(), Math.max(orderPrice(), S.market.prices[sel])) : a === 'cover' ? hh.sq : hh.qty;   // 공매도는 지정가가 현재가보다 낮으면 바로 현재가에 체결된다
   $('qty').value = Math.max(base > 0 ? 1 : 0, p === 1 ? base : Math.floor(base * p)); renderTicket();
 }));
-$('levs').onclick = (e) => { const b = e.target.closest('[data-lev]'); if (!b) return; $('lev').value = b.dataset.lev; markLev(); renderTicket(); };
+$('levs').onclick = (e) => { const b = e.target.closest('[data-lev]'); if (!b) return; $('lev').value = b.dataset.lev; markLev(); explain(lev() > 1 ? 'lev' : null); };
 $('tab-long').onclick = () => setSide('long', side === 'long' ? act : 'open');
 $('tab-short').onclick = () => setSide('short', side === 'short' ? act : 'open');
 $('act-open').onclick = () => setSide(side, 'open');
@@ -1065,8 +1083,10 @@ $('positions').addEventListener('pointerdown', (e) => {   // 1초마다 다시 �
   const c = e.target.closest('[data-close]'); if (c) { closePos(c.dataset.close); return; }
   const r = e.target.closest('[data-pos]'); if (r) selectStock(r.dataset.pos);
 });
-$('ot-mkt').onclick = () => setOtype('market');
-$('ot-lmt').onclick = () => setOtype('limit');
+$('ot-mkt').onclick = () => { setOtype('market'); explain('market'); };
+$('ot-lmt').onclick = () => { setOtype('limit'); explain('limit'); };
+document.querySelectorAll('.q-btn').forEach((b) => { b.onclick = () => openTerms(true); });
+$('btn-tm-ok').onclick = () => openTerms(false);
 $('log-pend').addEventListener('click', (e) => { const b = e.target.closest('[data-cancel]'); if (!b) return; if (cancelOrder(S.market, Number(b.dataset.cancel))) { toast('지정가 주문을 취소했습니다.'); renderTrade(true); } });
 // 차트: 마우스 높이의 가격을 십자선으로 보여주고, 클릭하면 그 가격으로 지정가 주문 메뉴를 띄운다
 const chartEl = $('chart');
@@ -1302,6 +1322,7 @@ addEventListener('keydown', (e) => {
   }
   if (zoomed()) { if (['Enter', 'Space', 'Escape'].includes(e.code)) { e.preventDefault(); zoomPaper(false); } return; }
   if (secretOpen()) { if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); closeSecret(); } return; }
+  if (termsOpen()) { if (['Enter', 'NumpadEnter', 'Space', 'Escape'].includes(e.code)) { e.preventDefault(); openTerms(false); } return; }
   if (inTitle()) {
     const k = e.code, open = !$('t-set').classList.contains('hidden');
     if (storyOpen()) {

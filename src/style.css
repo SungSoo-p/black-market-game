@@ -493,7 +493,9 @@ kbd{font:11px ui-monospace,Consolas,'Malgun Gothic',monospace;border:1px solid #
 .act{padding:6px 4px;font-size:12.5px;color:#8a98a2;background:#0b1015}
 .act.on{color:#e8eef2;background:#16222c;border-color:#5a7a8a;font-weight:700}
 .act.has:not(.on){color:#d8b46a}
-.what{font-size:12.5px;padding:6px 8px;background:#0b1015;border-left:3px solid;line-height:1.4}
+.t-top{display:flex;gap:4px}
+.what{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;padding:6px 8px;background:#0b1015;border-left:3px solid;line-height:1.4}
+.q-btn{flex:0 0 28px;padding:0;font-size:14px;font-weight:700;color:#8fd0ff;background:#0b1015;border-color:#2a5a7a}
 .what.buy{border-color:#1fc46a}.what.short{border-color:#a855f7}.what.sell{border-color:#ff5a5a}.what.cover{border-color:#4fd1ff}
 #ticket .row{display:flex;align-items:center;gap:6px}
 #ticket .lb{width:56px;flex:0 0 56px;font-size:12px;color:var(--dim)}
@@ -585,3 +587,22 @@ body.knock-tip .ic{opacity:1}
 .odd,#log li.odd,#chint.odd,#mticker.odd,.stock .kd.odd{color:#d8493c!important}
 #chint.odd,#mticker.odd{font-weight:700;text-shadow:0 0 8px rgba(255,50,30,.7)}
 #log li.odd .tg{color:#d8493c;border-color:#7a2018}
+
+/* 거래 용어 안내(main.js openTerms): 왼쪽 표식은 주문 칸의 실제 버튼과 같은 모양. 뒤의 거래 화면이 비쳐 어느 버튼 이야기인지 보인다 */
+#terms{background:#040609a0;--tb:20px}   /* --tb: 카드 아래 여백 */
+.tm-card{width:min(560px,92vw);max-height:96vh;overflow-y:auto;padding:20px 28px 0;word-break:keep-all}
+.tm-card h2{margin:0 0 4px;font-size:19px;text-align:center}
+.tm-sub{font-size:12.5px;text-align:center;color:#74838d}
+.tm-card dl{display:grid;gap:12px;margin:16px 0 14px}
+.tm-card dl>div{display:grid;grid-template-columns:100px minmax(0,1fr);gap:16px;align-items:center}
+.tm-k{display:block;padding:2px 0;text-align:center;font-size:13.5px;font-weight:700;color:#e8f8ff;background:#1d3b4a;border:1px solid #4fd1ff}
+.tm-k.up1{color:#04140b;background:#1fc46a;border-color:#1fc46a}.tm-k.dn1{color:#1a0505;background:#ff5a5a;border-color:#ff5a5a}
+.tm-card svg{display:block;width:100%;margin-top:5px;fill:none;stroke-width:1.8;stroke-linejoin:round}
+.tm-card text{fill:#8fa0ac;font-size:10.5px}
+.tm-card .u{stroke:#1fc46a}.tm-card .d{stroke:#ff5a5a}.tm-card .p{stroke:#aeb8bf}.tm-card .l{stroke:#ffb000;stroke-dasharray:4 3;stroke-width:1.2}.tm-card .o{stroke:#4fd1ff;stroke-width:1.2;stroke-dasharray:3 2}
+.tm-card circle.u{fill:#1fc46a}.tm-card circle.d{fill:#ff5a5a}.tm-card .f{fill:#4fd1ff}.tm-card .h{fill:#ffb000}
+.tm-card dd{font-size:13.5px;line-height:1.6}
+.tm-card dd strong{display:block;color:#eef3f6}
+.tm-tip{padding:9px 12px;font-size:13px;line-height:1.65;text-align:center;background:#0b1015;border:1px solid #1d2a33}
+.tm-tip strong{color:#ffcf6a;white-space:nowrap}
+#btn-tm-ok{position:sticky;bottom:var(--tb);margin:14px 0 var(--tb);box-shadow:0 var(--tb) 0 var(--panel)}   /* 화면이 작아 안내가 스크롤돼도 버튼은 보인다 */

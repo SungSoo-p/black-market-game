@@ -43,9 +43,17 @@ body.m #po-how,body.land #po-how{max-height:calc(100dvh - var(--nb) - 12px);over
 body.m #btn-ap-back,body.land #btn-ap-back{flex:0 0 auto;min-height:44px}
 
 /* ── 창: 일시정지·엔딩·비밀 문서 ── */
-body.m #pause,body.m #end,body.m #secret{padding:8px 0 calc(8px + var(--nb))}
+body.m #pause,body.m #terms,body.m #end,body.m #secret{padding:8px 0 calc(8px + var(--nb))}
 body.m .card,body.m .sc-card{width:94vw;max-height:100%!important;overflow-y:auto;padding:18px 16px}
 body.m .card.small{width:min(380px,94vw);gap:10px}
+/* 거래 용어 안내: 360×640에 스크롤 없이 들어간다 */
+body.m #terms{--tb:12px}
+body.m .tm-card{padding:14px 16px 0}
+body.m .tm-card dl{gap:9px;margin:11px 0}
+body.m .tm-card dl>div{grid-template-columns:88px minmax(0,1fr);gap:12px}
+body.m .tm-card dd{font-size:13px;line-height:1.5}
+body.m .tm-tip{padding:7px 8px;line-height:1.55}
+body.m #btn-tm-ok{margin-top:10px;min-height:46px;padding:4px;font-size:17px}
 body.m .card button{min-height:42px}
 /* 엔딩: 한 줄 제목 → 다음 밤을 위한 조언 → (보상) → 신문 → 글과 기록. 신문은 제목·조언·버튼과 함께 한 화면에 들어오는 크기까지만 커지고, 두 버튼은 스크롤해도 늘 보인다 */
 body.m #end{--pw:min(100%,max(230px,calc((100dvh - var(--nb) - 190px)*.8)))}
@@ -109,10 +117,11 @@ body.m #cmenu button{min-height:38px;font-size:13px}
 body.m #mticker{grid-area:ticker;display:block;height:35px;padding:3px 10px;overflow:hidden;background:#080b0d;font-size:11.5px;line-height:14.5px;color:#9aa7b0;word-break:keep-all;text-align:left;border:0}
 body.m #mticker.k-hint{color:#e2c27a}body.m #mticker.k-news{color:#cfd8de}body.m #mticker.k-order{color:#5fe39a}body.m #mticker.k-sys{color:#ff9a6a}
 body.m #mticker.k-toast{color:#fff3cf;background:#16222c}
-body.m #mtabs{grid-area:tabs;display:grid;grid-template-columns:repeat(3,1fr);background:#060809}
+body.m #mtabs{grid-area:tabs;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr) 42px;background:#060809}
 body.m #mtabs button{position:relative;padding:0 4px;min-height:32px;font-size:12.5px;white-space:nowrap;overflow:hidden;border-width:0 0 2px;border-color:transparent;background:#060809;color:#7d8b95}
 body.m #mtabs button.on{color:#fff;border-bottom-color:var(--warn);background:#10161b}
 body.m #mtabs small{font:11px ui-monospace,Consolas,'Malgun Gothic',monospace}
+body.m #mtabs .q-btn{font-size:14px;color:#8fd0ff}
 body.m #mtabs button.new::after{content:"";position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:50%;background:#4fd1ff}
 body.m #mtabs button.alert::after{background:#ff4040;box-shadow:0 0 6px #ff4040}
 
@@ -132,7 +141,7 @@ body.m #ticket #preview{order:5;grid-column:1/13}
 body.m #ticket .panic{order:6;grid-column:1/4;padding:2px;font-size:11px;line-height:1.25;word-break:keep-all}
 body.m #ticket .submit{order:7;grid-column:4/13;min-height:44px;padding:4px;font-size:14px;word-break:keep-all}
 body.m #ticket .panic,body.m #ticket .submit{position:sticky;bottom:0}   /* 낮은 화면에서 주문 칸이 스크롤돼도 주문 버튼은 보인다 */
-body.m #t-what,body.m #ticket #status,body.m #ticket .row>.lb,body.m #ticket .r-qty .unit{display:none}
+body.m .t-top,body.m #ticket #status,body.m #ticket .row>.lb,body.m #ticket .r-qty .unit{display:none}
 body.m #ticket .r-price:has(#lprice:disabled){display:none}
 body.m .tab{padding:3px 2px;font-size:13.5px;line-height:1.2;min-height:38px}
 body.m .tab small{display:block;margin:0;font-size:10px}
@@ -320,6 +329,16 @@ body.land #btn-menu,body.land #pause .q:nth-of-type(3){grid-row:4}
 body.land #pause .card button{min-height:44px;padding:3px 6px;font-size:14px;line-height:1.25;word-break:keep-all}
 body.land #pause #btn-resume{font-size:17px}
 body.land #pause #btn-full{min-height:32px;padding:0 6px}
+/* 거래 용어 안내: 네 가지를 두 칸씩, 요령과 버튼은 한 줄에 */
+body.land .tm-card{display:grid;grid-template-columns:auto minmax(0,1fr) 180px;column-gap:12px;width:min(760px,96vw);padding-top:10px}
+body.land .tm-card h2{margin:0;font-size:16px;line-height:1.3;white-space:nowrap}
+body.land .tm-sub{grid-column:2/4;align-self:center;text-align:right}
+body.land .tm-card dl{grid-column:1/4;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin:8px 0}
+body.land .tm-card dl>div{grid-template-columns:80px minmax(0,1fr)}
+body.land .tm-card svg{margin-top:4px}
+body.land .tm-card dd{font-size:12.5px;line-height:1.45}
+body.land .tm-tip{grid-column:1/3;margin-bottom:var(--tb);padding:3px 8px;font-size:12.5px;line-height:1.5}
+body.land #btn-tm-ok{margin-top:0;min-height:44px;font-size:16px}
 /* 엔딩: 왼쪽에 신문, 오른쪽에 결과(차례는 세로 화면과 같다). 오른쪽만 스크롤되고 신문은 제자리에 있다. 신문을 조금이라도 크게 두려고 공유 버튼은 오른쪽으로 뺀다 */
 body.land #end{--pw:min(calc((100dvh - var(--nb) - 40px)*.8),36vw)}
 body.land #end .card{grid-template-columns:var(--pw) minmax(0,2fr) minmax(0,1fr);grid-template-rows:repeat(8,auto) 1fr;column-gap:12px;width:min(900px,96vw);padding:12px 16px 0}

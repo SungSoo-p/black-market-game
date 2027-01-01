@@ -66,12 +66,12 @@
     </main>
     <!-- 휴대폰 배치 전용(mobile.css): 최근 소식 한 줄과 아래 칸 탭 -->
     <button id="mticker"></button>
-    <div id="mtabs"><button data-mt="order" class="on">주문</button><button data-mt="pos">포지션 <small id="mt-pos"></small></button><button data-mt="feed">소식</button></div>
+    <div id="mtabs"><button data-mt="order" class="on">주문</button><button data-mt="pos">포지션 <small id="mt-pos"></small></button><button data-mt="feed">소식</button><button class="q-btn" aria-label="롱·숏, 레버리지, 지정가 뜻 보기">?</button></div>
     <aside id="side">
       <section id="ticket">
         <div class="tabs"><button id="tab-long" class="tab buy on">롱 ▲<small>오르면 이익</small></button><button id="tab-short" class="tab sell">숏 ▼<small>내리면 이익</small></button></div>
         <div class="acts"><button id="act-open" class="act on"></button><button id="act-close" class="act"></button></div>
-        <div id="t-what"></div>
+        <div class="t-top"><div id="t-what"></div><button class="q-btn" title="롱·숏, 레버리지, 지정가 뜻 보기">?</button></div>
         <div class="row r-type"><span class="lb">주문 방식</span>
           <div class="segs"><button id="ot-mkt" class="seg on" title="현재가로 즉시 체결">시장가</button><button id="ot-lmt" class="seg" title="원하는 가격에 닿으면 체결">지정가</button></div></div>
         <div class="row r-price"><span class="lb">가격</span>
@@ -211,6 +211,25 @@
           <option value="0.4">매우 낮음 (40% / 30FPS)</option>
         </select>
       </label>
+    </div>
+  </div>
+  <!-- 거래 용어 안내: 처음 거래 화면을 열 때 한 번 저절로, 그 뒤로는 주문 칸의 ? 버튼으로 -->
+  <div id="terms" class="overlay hidden">
+    <div class="card tm-card">
+      <h2>단말기 사용 안내</h2>
+      <p class="tm-sub">시장과 시간이 멈췄습니다 · 다시 보려면 ? 버튼</p>
+      <dl>
+        <div><dt><span class="tm-k up1">롱 ▲</span><svg viewBox="0 0 100 42" aria-hidden="true"><path class="u" d="M7 34 L23 27 L33 30 L50 18 L62 21 L90 7"/><circle class="u" cx="7" cy="34" r="3"/><circle class="u" cx="90" cy="7" r="3"/><text x="3" y="22">산다</text><text x="97" y="30" text-anchor="end">판다</text></svg></dt>
+          <dd><strong>오를 것 같을 때</strong>지금 사 두고, 오르면 팔아 차액을 법니다.</dd></div>
+        <div><dt><span class="tm-k dn1">숏 ▼</span><svg viewBox="0 0 100 42" aria-hidden="true"><path class="d" d="M7 7 L23 14 L33 11 L50 23 L62 20 L90 34"/><circle class="d" cx="7" cy="7" r="3"/><circle class="d" cx="90" cy="34" r="3"/><text x="3" y="28">판다</text><text x="97" y="17" text-anchor="end">되산다</text></svg></dt>
+          <dd><strong>내릴 것 같을 때</strong>빌려서 먼저 팔고, 내리면 싸게 되사서 갚습니다.</dd></div>
+        <div><dt><span class="tm-k">2x 3x 5x</span><svg viewBox="0 0 100 42" aria-hidden="true"><text x="2" y="15">1x</text><rect class="f" x="22" y="6" width="23" height="11"/><text x="2" y="36">3x</text><rect class="f" x="22" y="27" width="23" height="11"/><rect class="o" x="48" y="27" width="23" height="11"/><rect class="o" x="74" y="27" width="23" height="11"/><text x="97" y="21" text-anchor="end">빌린 돈</text></svg></dt>
+          <dd><strong>레버리지: 더 크게 걸 때</strong>3x는 돈을 빌려 3배로 거래합니다. 이익도 손실도 3배, 이자도 붙습니다. 청산가에 닿으면 건 돈을 모두 잃습니다.</dd></div>
+        <div><dt><span class="tm-k">지정가</span><svg viewBox="0 0 100 42" aria-hidden="true"><path class="l" d="M2 28 H98"/><path class="p" d="M4 12 L18 6 L31 16 L44 9 L62 28 L75 18 L95 12"/><circle class="h" cx="62" cy="28" r="3.4"/><text x="2" y="40">정한 가격</text><text x="68" y="40">체결</text></svg></dt>
+          <dd><strong>원하는 가격을 기다릴 때</strong>정한 가격에 닿으면 저절로 체결됩니다. 시장가는 지금 가격에 바로 체결됩니다.</dd></div>
+      </dl>
+      <p class="tm-tip">버튼이 많아 보여도 처음에는 셋이면 됩니다. <strong>롱 → 25% → 매수</strong><br>팔 때는 <strong>포지션</strong>의 <strong>[청산]</strong>을 누르세요.</p>
+      <button id="btn-tm-ok" class="big go">계속하기 [ENTER]</button>
     </div>
   </div>
   <div id="secret" class="overlay hidden">
