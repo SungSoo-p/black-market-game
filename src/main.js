@@ -1140,13 +1140,15 @@ function openStory(open, then = null, forced = false) {   // forced: 첫 접속 
   if (open) { $('t-story').scrollTop = 0; if (sfx.audioOn()) sfx.blip('order'); storyType(); } else storyFinish(false);
 }
 // 계약서 타자 효과: 조항을 한 글자씩 친다(굵게·색 강조 태그는 유지). 타이머는 이 체인 하나만, 닫거나 끝나면 지운다.
-const SY_LI = [...document.querySelectorAll('#t-story .sy-ty')], SY_HTML = SY_LI.map((li) => li.innerHTML);
+// 빠르기는 실제 시간에 맞춘다: 화면 그리기가 느린 기기는 타이머가 밀리므로 그사이 쳤어야 할 글자를 한꺼번에 친다(타이머마다 한 글자씩이면 13초가 1분으로 늘어난다)
+const SY_LI = [...document.querySelectorAll('#t-story .sy-ty')], SY_HTML = SY_LI.map((li) => li.innerHTML), SY_SIGN = document.querySelector('#t-story .sy-sign');
 const SY_CHAR = 0.015, SY_LINE = 0.2; // 글자당·줄 사이 초
-let syTimer = 0, syQueue = [], syCur = null;
+const SY_HOLD = 0.4; // 다 보인 뒤 이만큼(초)은 서명을 받지 않는다: 넘기려고 두 번 누른 것이 서명이 되지 않게
+let syTimer = 0, syQueue = [], syCur = null, syDue = 0, syOpenAt = 0;   // syDue: 다음 글자를 칠 시각 · syOpenAt: 서명을 받기 시작하는 시각
 function storyType() {
   const el = $('t-story');
   clearTimeout(syTimer); el.classList.remove('done'); el.style.minHeight = '';
-  el.querySelector('.sy-sign').classList.remove('signed');
+  SY_SIGN.classList.remove('signed');
   SY_LI.forEach((li, i) => { li.innerHTML = SY_HTML[i]; li.classList.add('sy-wait'); }); // 번호까지 그 줄을 칠 때 나타나게
   el.style.minHeight = el.offsetHeight + 'px';   // 다 친 크기로 상자를 고정해 치는 동안 흔들리지 않게
   syQueue = [];
@@ -1156,24 +1158,29 @@ function storyType() {
     nodes.forEach((n) => { syQueue.push({ n, full: n.textContent, at: 0, li: i }); n.textContent = ''; });
   });
   syCur = document.createElement('span'); syCur.className = 'sy-cur';
-  syTick();
+  syDue = performance.now(); syTick();
 }
 function syTick() {
-  let q = syQueue[0];
-  while (q && q.at >= q.full.length) { syQueue.shift(); const nx = syQueue[0]; if (nx && nx.li !== q.li) { syTimer = setTimeout(syTick, SY_LINE * 1000); return; } q = nx; }
-  if (!q) { storyFinish(true); return; }
-  SY_LI[q.li].classList.remove('sy-wait');
-  const ch = q.full[q.at++]; q.n.textContent += ch; q.n.after(syCur);
-  if (q.at % 8 === 1) syCur.scrollIntoView({ block: 'nearest' });   // 상자가 화면보다 길면 치는 곳을 따라 내려간다
-  if (ch.trim() && sfx.audioOn()) sfx.typeKey();   // 첫 클릭 전(오디오 잠김)에는 소리를 예약하지 않는다: 풀릴 때 한꺼번에 터지지 않게
-  syTimer = setTimeout(syTick, SY_CHAR * 1000 * (/[.,…]/.test(ch) ? 5 : 1));
+  const now = performance.now(); let q = null, key = false, follow = false;
+  while (syDue <= now) {
+    while (syQueue.length && syQueue[0].at >= syQueue[0].full.length) { const was = syQueue.shift(); if (syQueue.length && syQueue[0].li !== was.li) syDue += SY_LINE * 1000; }
+    if (!syQueue.length) { storyFinish(true); SY_SIGN.scrollIntoView({ block: 'nearest' }); return; }
+    if (syDue > now) break;   // 줄 사이에서 쉰다
+    q = syQueue[0]; SY_LI[q.li].classList.remove('sy-wait');
+    const ch = q.full[q.at++]; q.n.textContent += ch; syDue += SY_CHAR * 1000 * (/[.,…]/.test(ch) ? 5 : 1);
+    if (ch.trim()) key = true; if (q.at % 8 === 1) follow = true;
+  }
+  if (q) q.n.after(syCur);
+  if (follow) syCur.scrollIntoView({ block: 'nearest' });   // 상자가 화면보다 길면 치는 곳을 따라 내려간다
+  if (key && sfx.audioOn()) sfx.typeKey();   // 한꺼번에 친 글자도 소리는 한 번. 첫 클릭 전(오디오 잠김)에는 소리를 예약하지 않는다: 풀릴 때 한꺼번에 터지지 않게
+  syTimer = setTimeout(syTick, syDue - now);
 }
 function storyFinish(show) {   // 남은 글자를 한 번에 채우고 서명란·버튼을 보인다(show=false면 정리만)
   clearTimeout(syTimer); syTimer = 0;
   syQueue.forEach((q) => { q.n.textContent = q.full; }); syQueue = [];
   SY_LI.forEach((li) => li.classList.remove('sy-wait'));
   if (syCur) syCur.remove();
-  if (show) $('t-story').classList.add('done');
+  if (show) { $('t-story').classList.add('done'); syOpenAt = performance.now() + SY_HOLD * 1000; }
 }
 const storyTyping = () => !$('t-story').classList.contains('done');
 $('t-story').addEventListener('click', (e) => { if (storyTyping() && !e.target.closest('#btn-sy-back')) storyFinish(true); });
@@ -1181,9 +1188,10 @@ $('t-story').addEventListener('click', (e) => { if (storyTyping() && !e.target.c
 const SIGN_SEC = 1.8;
 let signing = false;
 function storyOk() {
-  if (signing) return;
+  if (signing || performance.now() < syOpenAt) return;
   signing = true; $('btn-sy-ok').disabled = true;
-  document.querySelector('#t-story .sy-sign').classList.add('signed'); sfx.penSign();
+  SY_SIGN.scrollIntoView({ block: 'nearest' });   // 긴 계약서를 넘기고 바로 서명하면 서명란은 아직 화면 아래에 있다
+  SY_SIGN.classList.add('signed'); sfx.penSign();
   setTimeout(() => { signing = false; $('btn-sy-ok').disabled = false; const then = storyThen; openStory(false); sfx.blip('fill'); if (then) then(); }, SIGN_SEC * 1000);
 }
 $('btn-sy-ok').onclick = () => { if (!storyTyping()) storyOk(); };

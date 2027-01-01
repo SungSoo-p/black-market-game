@@ -28,7 +28,8 @@ body.m #t-set{max-width:none}
 body.m #t-set .mi2{min-height:42px}
 body.m #t-story{left:10px;right:10px;top:10px;bottom:calc(10px + var(--nb));width:auto;min-height:0!important;max-height:none;transform:none;padding:16px 16px 0;gap:9px}   /* min-height: 타자를 치는 동안 main.js가 적어 둔 높이. 상자가 화면에 맞춰져 있어 필요 없고, 휴대폰을 돌리면 버튼이 화면 밖으로 밀린다 */
 body.m #t-story .sy-l{margin-left:18px}
-body.m #t-story .st,body.m #t-story #btn-sy-back{position:sticky;bottom:0;flex:0 0 auto;min-height:50px;margin-bottom:12px;background:#0a1a10}
+body.m #t-story .st,body.m #t-story #btn-sy-back{min-height:50px}
+body.m .sy-foot{padding-bottom:12px}
 body.m #t-story.forced .sy-sign{margin-top:auto}
 body.m #t-stage{top:calc(50% - var(--nb) / 2);width:min(380px,90vw);max-height:calc(100% - var(--nb) - 16px);overflow-y:auto}
 body.m #t-stage .mi2{min-height:44px}
@@ -293,10 +294,11 @@ body.land #mango-badge{bottom:calc(3vh + var(--nb))}
 /* 계약서: 왼쪽 글만 스크롤되고 서명란과 버튼은 오른쪽에 늘 보인다 */
 body.land #t-story{bottom:10px;display:grid;grid-template-columns:minmax(0,1fr) 196px;column-gap:18px;align-content:start;padding:12px 14px}
 body.land #t-story>*{grid-column:1}
-body.land #t-story .sy-sign,body.land #t-story .st,body.land #t-story #btn-sy-back{grid-column:2;grid-row:1/7;align-self:end;justify-self:stretch;position:sticky;margin:0}
+body.land #t-story .sy-sign,body.land #t-story .sy-foot{grid-column:2;grid-row:1/7;align-self:end;justify-self:stretch;position:sticky;margin:0}
 body.land #t-story .sy-sign{bottom:calc(var(--nb) + 62px);white-space:nowrap}
 body.land #t-story .sy-sign span{width:120px}
-body.land #t-story .st,body.land #t-story #btn-sy-back{bottom:var(--nb)}
+body.land .sy-foot{bottom:var(--nb);padding:0;background:none}
+body.land #t-story{scroll-padding-bottom:12px}   /* 버튼 칸이 글 옆에 있다 */
 /* 단계 선택: 다섯 단계와 [뒤로]를 두 칸씩 */
 body.land #t-stage{top:calc(50% - var(--nb) / 2);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;width:min(680px,100vw - 20px);max-height:calc(100% - var(--nb) - 12px);padding:9px 12px}
 body.land #st-list{display:contents}

@@ -230,7 +230,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #t-stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:min(380px,84vw);display:flex;flex-direction:column;gap:10px;padding:18px;background:rgba(0,0,0,.78);border:1px solid #2c6b44}
 #t-stage.hidden{display:none}
 /* 스토리 안내(고용 계약서): 줄마다 차례로 나타남 */
-#t-story{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;width:min(600px,92vw);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:20px 24px;background:rgba(0,0,0,.86);border:1px solid #2c6b44;color:#9bd8ae}
+#t-story{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;width:min(600px,92vw);max-height:90vh;overflow:auto;scroll-padding-bottom:104px;display:flex;flex-direction:column;gap:10px;padding:20px 24px 0;background:rgba(0,0,0,.86);border:1px solid #2c6b44;color:#9bd8ae}   /* scroll-padding: 치는 줄과 서명란이 아래에 붙은 버튼 칸에 가리지 않게 */
 #t-story.hidden{display:none}
 #t-story.forced #btn-sy-back,#t-story:not(.forced) #btn-sy-ok,#t-story:not(.forced) .sy-sign{display:none} /* 메뉴 '스토리'로 다시 볼 때는 서명란·서명 버튼 없이 */
 #title.story .tv-left,#title.story .notice{opacity:.12;transition:opacity .4s}
@@ -244,8 +244,15 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 .sy-sign{margin-top:auto;align-self:flex-end;font-size:13px;letter-spacing:.2em}
 .sy-sign span{display:inline-block;width:140px;border-bottom:1px solid #2c6b44;margin-left:8px}
 #t-story .st{justify-content:center}
-#t-story:not(.forced) #btn-sy-back{margin-top:auto} /* 서명란이 없으니 뒤로 버튼을 상자 맨 아래에 고정: 타자 치는 동안 내려가지 않게 */
-/* 타자 효과: 다 칠 때까지 서명란·서명 버튼은 자리만 차지하고 숨김. 커서가 치는 위치를 따라간다 */
+#t-story:not(.forced) .sy-foot{margin-top:auto} /* 서명란이 없으니 버튼 칸을 상자 맨 아래에 고정: 타자 치는 동안 내려가지 않게 */
+/* 버튼 칸: 글이 화면보다 길어 스크롤돼도 늘 아래에 보인다 */
+.sy-foot{position:sticky;bottom:0;z-index:1;flex:0 0 auto;display:flex;flex-direction:column;gap:8px;margin-top:-12px;padding:12px 0 20px;background:linear-gradient(transparent,#050706 12px)}
+/* 타자 효과: 다 칠 때까지 서명란·서명 버튼은 자리만 차지하고 숨김. 커서가 치는 위치를 따라간다. 그동안 서명 버튼 자리에는 넘기기 안내가 보인다 */
+.sy-go{display:grid}
+.sy-go>*{grid-area:1/1}
+#t-story.forced:not(.done) .sy-go{background:#0a1a10}
+#sy-skip{align-self:center;text-align:center;font-size:15px;font-weight:700;letter-spacing:.06em;color:#9bd8ae;animation:poblink 1.6s ease-in-out infinite}
+#t-story.done #sy-skip{visibility:hidden}
 #t-story:not(.done) .sy-sign,#t-story:not(.done) .st{visibility:hidden}
 #t-story.done .sy-sign,#t-story.done .st{animation:syin .4s ease-out}
 .sy-cur{display:inline-block;width:.55em;height:1.05em;margin-left:1px;vertical-align:-.15em;background:#9bd8ae;animation:sycur .9s steps(1) infinite}
