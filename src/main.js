@@ -19,7 +19,7 @@ let otype = 'market', hoverY = null, ordKey = '', ordLast = null; // 주문 방�
 const SIDES = { buy, sell, short: shortOpen, cover: shortCover };
 const LABEL = { buy: '매수(롱)', sell: '매도(롱 청산)', short: '공매도(숏)', cover: '환매(숏 청산)' };
 const TEXT_BEND = 0.13; // 타이틀 글자 휨 정도 (배경 3D는 office.js의 k)
-const SCREEN_BEND = 0.05; // 거래 화면·공지·계약서 휨 정도 (SVG 필터 #crt-bend). 클수록 작은 글씨가 픽셀 단위로 끊긴다
+const SCREEN_BEND = 0.05; // 거래 화면·공지·계약서 휨 정도 (SVG 필터 #crt-bend). 클수록 작은 글씨가 흐려진다
 
 let S = createState();
 // 다른 탭·앱으로 가면 일시정지(mobile.js). onAway: 일시정지가 없는 타이틀·엔딩에서는 소리만 멈췄다가 돌아오면 잇는다
@@ -1271,7 +1271,7 @@ $('poweroff').onclick = () => {
 // 브라우저는 첫 클릭·키 입력 전에는 소리를 막는다. 어떤 입력이든 처음 들어오면 오디오를 깨운다.
 addEventListener('pointerdown', () => sfx.initAudio(), { once: true });
 // ── 볼록 화면: 거래 화면은 배럴 필터(#crt-bend, SCREEN_BEND)와 베젤, CCTV는 베젤만(영상은 office.js 셰이더가 휜다). '매우 낮음' 화질에서는 끈다.
-// SVG 필터는 최근접 샘플링이라 글자가 1픽셀씩 끊기므로 필터 끝에 0.4px 번짐을 넣어 메운다.
+// 글자가 1픽셀씩 끊기지 않게 네 번 어긋나게 밀어 평균 내는 일은 crt.js updateBarrelMap이 한다.
 // 필터는 그림만 옮기고 클릭 판정은 원래 자리에 남으므로, 보이는 위치의 마우스 입력을 원래 요소 위치로 옮겨 다시 보낸다.
 function setBend() {
   const b = document.body.classList, on = !b.contains('lowfx') && !isPhone();   // 휴대폰 배치는 휘지 않는다(작은 글씨·손가락 위치가 어긋난다)
@@ -1363,7 +1363,7 @@ addEventListener('keydown', (e) => {
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit1' || e.code === 'ArrowLeft')) setCam('L');
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit2' || e.code === 'ArrowRight')) setCam('R');
 });
-function bendMaps() { if (isPhone()) return; updateBarrelMap(TEXT_BEND); updateBarrelMap(SCREEN_BEND, 'crt-bend', 'bend-map'); drawBezel($('bezel')); }
+function bendMaps() { if (isPhone()) return; updateBarrelMap(TEXT_BEND, 'crt-barrel', 1.05); updateBarrelMap(SCREEN_BEND, 'crt-bend'); drawBezel($('bezel')); }
 addEventListener('resize', () => { bendMaps(); if (S.mode !== 'trade' && S.mode !== 'end') resize3d(); forceChart = true; });
 
 initCrt();

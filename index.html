@@ -11,16 +11,8 @@
 </head>
 <body class="off boot">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <filter id="crt-barrel" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB" x="0" y="0" width="1280" height="720">
-    <feImage id="barrel-map" x="0" y="0" width="1280" height="720" preserveAspectRatio="none" result="map" />
-    <feDisplacementMap in="SourceGraphic" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" />
-    <feGaussianBlur stdDeviation="0.4" />
-  </filter>
-  <filter id="crt-bend" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB" x="0" y="0" width="1280" height="720">
-    <feImage id="bend-map" x="0" y="0" width="1280" height="720" preserveAspectRatio="none" result="map" />
-    <feDisplacementMap in="SourceGraphic" in2="map" scale="0" xChannelSelector="R" yChannelSelector="G" />
-    <feGaussianBlur stdDeviation="0.4" />
-  </filter>
+  <filter id="crt-barrel" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB" x="0" y="0" width="1280" height="720"></filter>   <!-- 속은 crt.js updateBarrelMap이 채운다 -->
+  <filter id="crt-bend" filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB" x="0" y="0" width="1280" height="720"></filter>
 </svg>
 <div id="poweroff">
   <div id="po-main">
@@ -158,7 +150,7 @@
         <div class="keys">↑↓ 선택 · ENTER 확인</div>
       </div>
     </div></div>
-    <!-- 공지·계약서는 타이틀 로고(0.13)보다 약한 휨(#crt-bend, 거래 화면과 같은 값)으로: 작은 글씨는 많이 휠수록 픽셀이 끊긴다 -->
+    <!-- 공지·계약서는 타이틀 로고(0.13)보다 약한 휨(#crt-bend, 거래 화면과 같은 값)으로: 작은 글씨는 많이 휠수록 흐려진다 -->
     <div class="tv-ui tv-soft">
     <div class="notice">
       <div class="nh">[ SYSTEM NOTICE ]</div>

@@ -101,24 +101,24 @@ export function drawBezel(cv, k = 0.042) {
 }
 
 // 배럴 왜곡(볼록 화면): 3D 셰이더(k)와 같은 식으로 변위 맵을 만들어 SVG 필터에 넣는다. 화면 크기가 바뀔 때만 재생성.
-// 글자가 깨지지 않게: 맵은 실제 화면 픽셀 해상도로 만들고(작은 맵을 늘리면 칸마다 변위가 계단처럼 튀어 글자가 끊긴다),
-// 8비트 값의 범위는 베젤 안쪽(r² ≤ 1.3)에서 실제로 쓰는 최대 변위에만 맞춰 한 단계를 1픽셀보다 작게 한다.
-export function updateBarrelMap(k = 0.09, fid = 'crt-barrel', mid = 'barrel-map') {
-  const W = innerWidth, H = innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const mw = Math.max(2, Math.round(W * dpr)), mh = Math.max(2, Math.round(H * dpr));
-  const R2 = 1.3, scale = 2 * k * R2 * Math.max(W, H) / 2 + 2; // 쓰는 최대 변위의 2배 (베젤에 가려지는 모서리는 잘라 낸다)
-  const cv = document.createElement('canvas'); cv.width = mw; cv.height = mh;
-  const g = cv.getContext('2d'), img = g.createImageData(mw, mh), d = img.data;
-  for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
-    const cx = (x + 0.5) / mw * 2 - 1, cy = (y + 0.5) / mh * 2 - 1, r2 = cx * cx + cy * cy;
-    const dx = cx * k * r2 * W / 2, dy = cy * k * r2 * H / 2, i = (y * mw + x) * 4;
-    d[i] = Math.round(Math.min(1, Math.max(0, 0.5 + dx / scale)) * 255);
-    d[i + 1] = Math.round(Math.min(1, Math.max(0, 0.5 + dy / scale)) * 255);
-    d[i + 2] = 0; d[i + 3] = 255;
-  }
-  g.putImageData(img, 0, 0);
-  const f = document.getElementById(fid), m = document.getElementById(mid);
-  for (const el of [f, m]) { el.setAttribute('width', W); el.setAttribute('height', H); }
-  m.setAttribute('href', cv.toDataURL());
-  f.querySelector('feDisplacementMap').setAttribute('scale', scale.toFixed(1));
+// 글자가 깨지지 않게: SVG 변위는 가장 가까운 픽셀 하나만 집어 와서 한 번만 밀면 획과 테두리가 1픽셀씩 끊긴다. 조금씩 어긋나게 네 번 밀어 평균 낸다(TAPS). 1픽셀을 꽉 채워 어긋나면 '블'처럼 가로획이 촘촘한 글자가 뭉개지고 0.6배면 1366×768에서 끊김이 남아 0.75배로 정했다.
+// 느려지지 않게: 브라우저는 맵 그림을 매 프레임 통째로 복사한다(화면 크기 맵이면 1920×1080에서 한 장에 16ms). MAP_CELL마다 한 점만 적고 필터가 늘려 쓰게 한다.
+// 8비트 한 단계(step)는 0.5픽셀이고, 최대 변위(reach: 가장자리 변위의 몇 배까지 담나)가 넘치는 화면에서만 키운다. 단계가 1픽셀에 가까워질수록 결이 보인다.
+const MAP_CELL = 8, TAPS = [[-3, 1], [-1, -3], [1, 3], [3, -1]].map((t) => t.map((v) => v / 8 * 0.75));
+export function updateBarrelMap(k = 0.09, fid = 'crt-barrel', reach = 1.3) {
+  const W = innerWidth, H = innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), nx = Math.ceil(W / MAP_CELL) + 1, ny = Math.ceil(H / MAP_CELL) + 1;
+  const step = Math.max(0.5, (k * reach * Math.max(W, H) * dpr / 2 + 1) / 127), jit = Math.max(1, step);
+  const cv = document.createElement('canvas'); cv.width = nx; cv.height = ny;
+  const g = cv.getContext('2d'), img = g.createImageData(nx, ny), d = img.data, enc = (v) => Math.round(v / step + 127.5);   // 범위를 벗어난 값은 0~255로 잘린다
+  const maps = TAPS.map(([jx, jy], t) => {
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const cx = i * MAP_CELL / W * 2 - 1, cy = j * MAP_CELL / H * 2 - 1, r2 = cx * cx + cy * cy, a = (j * nx + i) * 4;
+      d[a] = enc(cx * k * r2 * W * dpr / 2 + jx * jit); d[a + 1] = enc(cy * k * r2 * H * dpr / 2 + jy * jit); d[a + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);   // 맵의 픽셀 한가운데가 0, MAP_CELL, 2×MAP_CELL…에 오게 반 칸 밖에서 시작한다
+    return `<feImage x="${-MAP_CELL / 2}" y="${-MAP_CELL / 2}" width="${nx * MAP_CELL}" height="${ny * MAP_CELL}" preserveAspectRatio="none" result="m${t}" href="${cv.toDataURL()}"/><feDisplacementMap in="SourceGraphic" in2="m${t}" scale="${step * 255 / dpr}" xChannelSelector="R" yChannelSelector="G" result="d${t}"/>`;
+  });
+  const mix = (a, b, r) => `<feComposite in="${a}" in2="${b}" operator="arithmetic" k1="0" k2=".5" k3=".5" k4="0" result="${r}"/>`;
+  const f = document.getElementById(fid); f.setAttribute('width', W); f.setAttribute('height', H);
+  f.innerHTML = maps.join('') + mix('d0', 'd2', 'e0') + mix('d1', 'd3', 'e1') + mix('e0', 'e1', 'e2');
 }
