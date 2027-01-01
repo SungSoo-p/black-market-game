@@ -370,6 +370,7 @@ body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
 /* 볼록 화면: 거래 화면은 배럴 필터(#crt-bend)로 휘고, 기존 깜빡임(dim)과 필터를 함께 쓰므로 dimb로 바꾼다.
    CCTV는 글자를 휘지 않고(영상만 셰이더로 휨) 베젤 안쪽으로 들인다. */
 body.bent-trade #trade{filter:url(#crt-bend) brightness(.92) contrast(1.05);animation-name:dimb}
+body.bent-trade #trade :disabled{pointer-events:none}   /* 꺼진 칸은 클릭을 삼켜서, 그 위로 휘어 보이는 켜진 단추(지정가 등)가 안 눌린다 */
 @keyframes dimb{0%,100%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}60%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}61%{filter:url(#crt-bend) brightness(.6) contrast(1.15)}62%{filter:url(#crt-bend) brightness(.95)}63%{filter:url(#crt-bend) brightness(.7)}64%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}}
 body.bent-cctv #hud{padding:34px 54px}
 body.bent-cctv #h-help{bottom:28px}
