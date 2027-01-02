@@ -1,4 +1,5 @@
 // 브라운관(CRT) 공포 연출. 오버레이는 모두 pointer-events:none, 게임 로직과는 setRisk/burst/shake 세 함수로만 연결된다.
+import { uiZ } from './mobile.js';
 const noiseW = 384, noiseH = 216; // 필름 그레인처럼 촘촘하게 (예전 160×90은 큰 사각형으로 보였다)
 let root, noiseCv, noiseCtx, noiseImg, noiseU32, tear, app;
 let level = 0, timer = null, burstUntil = 0, tearTimer = null, shakeTimer = null;
@@ -106,7 +107,7 @@ export function drawBezel(cv, k = 0.042) {
 // 8비트 한 단계(step)는 0.5픽셀이고, 최대 변위(reach: 가장자리 변위의 몇 배까지 담나)가 넘치는 화면에서만 키운다. 단계가 1픽셀에 가까워질수록 결이 보인다.
 const MAP_CELL = 8, TAPS = [[-3, 1], [-1, -3], [1, 3], [3, -1]].map((t) => t.map((v) => v / 8 * 0.75));
 export function updateBarrelMap(k = 0.09, fid = 'crt-barrel', reach = 1.3) {
-  const W = innerWidth, H = innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), nx = Math.ceil(W / MAP_CELL) + 1, ny = Math.ceil(H / MAP_CELL) + 1;
+  const W = innerWidth / uiZ, H = innerHeight / uiZ, dpr = Math.min((window.devicePixelRatio || 1) * uiZ, 2), nx = Math.ceil(W / MAP_CELL) + 1, ny = Math.ceil(H / MAP_CELL) + 1;
   const step = Math.max(0.5, (k * reach * Math.max(W, H) * dpr / 2 + 1) / 127), jit = Math.max(1, step);
   const cv = document.createElement('canvas'); cv.width = nx; cv.height = ny;
   const g = cv.getContext('2d'), img = g.createImageData(nx, ny), d = img.data, enc = (v) => Math.round(v / step + 127.5);   // 범위를 벗어난 값은 0~255로 잘린다

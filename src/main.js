@@ -8,7 +8,7 @@ import { createOffice } from './office.js';
 import { VISIT } from './motion.js';
 import * as sfx from './audio.js';
 import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap, drawBezel } from './crt.js';
-import { initMobile, isPhone, isTouch, tt } from './mobile.js';
+import { initMobile, isPhone, isTouch, tt, fitUi, uiZ } from './mobile.js';
 import { initApp, canFull, isFull, setFull, quitApp, canInstall, install, howTo, sendWays, sendFile, site } from './app.js';
 import { story, develop, print, fill, won } from './paper.js';
 
@@ -23,7 +23,7 @@ const SCREEN_BEND = 0.05; // 거래 화면·공지·계약서 휨 정도 (SVG �
 
 let S = createState();
 // 다른 탭·앱으로 가면 일시정지(mobile.js). onAway: 일시정지가 없는 타이틀·엔딩에서는 소리만 멈췄다가 돌아오면 잇는다
-initMobile({ onLayout: () => { closeMenu(); bendMaps(); setBend(); resize3d(); forceChart = true; }, onLeave: () => { if (!S.paused) pause(true); }, onAway: (away) => { if (!S.paused && !document.body.classList.contains('off')) sfx.suspendAudio(away); } });
+initMobile({ onLayout: () => { closeMenu(); fitUi(); bendMaps(); setBend(); resize3d(); forceChart = true; }, onLeave: () => { if (!S.paused) pause(true); }, onAway: (away) => { if (!S.paused && !document.body.classList.contains('off')) sfx.suspendAudio(away); } });
 // 전체 화면이 풀리면(ESC 길게, 휴대폰에서 다른 앱으로) 일시정지한다
 initApp({ idle: () => (!playing() || S.paused) && !howOpen(), onLeave: () => { if (!S.paused) pause(true); }, onChange: () => fullLabel(), onApp: () => installButton(), onInstalled: () => { $('btn-install').hidden = true; $('po-msg').textContent = '설치했습니다. BLACK MARKET 아이콘으로 켜세요.'; } });
 let office = null;
@@ -133,11 +133,12 @@ function stopZoom() { for (const a of zooms) a.cancel(); zooms = []; document.bo
 function zoomScreen(into) {
   const b = document.body.classList; stopZoom();
   if (!office || b.contains('lowfx') || isPhone() || !$('gl').animate || still.matches) return false;
-  const [x, y, w, h] = office.screenRect(!into), W = innerWidth, H = innerHeight, at = (px, py, sx, sy) => ({ transformOrigin: '0 0', transform: `translate(${px}px,${py}px) scale(${sx},${sy})` });
-  const full = at(0, 0, 1, 1), small = at(x * W, y * H, w, h), near = at(-x / w * W, -y / h * H, 1 / w, 1 / h);
+  const [x, y, w, h] = office.screenRect(!into), at = (px, py, sx, sy) => ({ transformOrigin: '0 0', transform: `translate(${px * 100}%,${py * 100}%) scale(${sx},${sy})` });   // 셋 다 화면을 꽉 채우므로 %로 적는다(px는 uiZ가 걸린 것과 아닌 것이 어긋난다)
+  const full = at(0, 0, 1, 1), small = at(x, y, w, h), near = at(-x / w, -y / h, 1 / w, 1 / h);
   b.add('zooming');
   small.opacity = 0; full.opacity = 1; const seen = { opacity: 1, offset: into ? 0.15 : 0.7 };   // 모니터에 포개진 순간 사무실 모니터의 작은 화면과 자연스럽게 바뀐다
-  zooms = [['trade', small, full, seen], ['bezel', small, { opacity: 1 }, seen], ['gl', at(0, 0, 1, 1), near]].map(([id, a, z, mid]) => $(id).animate((into ? [a, mid, z] : [z, mid, a]).filter(Boolean), { duration: ZOOM_MS, easing: into ? 'cubic-bezier(.25,.6,.3,1)' : 'cubic-bezier(.3,.4,.3,1)' }));
+  zooms = [['trade', small, full, seen], ['bezel', small, { ...at(-0.0035, -0.0035, 1.007, 1.007), opacity: 1 }, seen], ['gl', at(0, 0, 1, 1), near]].map(([id, a, z, mid]) => $(id).animate((into ? [a, mid, z] : [z, mid, a]).filter(Boolean), { duration: ZOOM_MS, easing: into ? 'cubic-bezier(.25,.6,.3,1)' : 'cubic-bezier(.3,.4,.3,1)' }));
+  // 틀의 끝 모습은 평소의 scale(1.007)과 같은 자리를 왼쪽 위 기준으로 적은 것이다. 비워 두면 기준점이 가운데로 옮겨 가며 움직이는 동안 거래 화면과 어긋난다
   const mine = zooms; mine[0].onfinish = () => { if (zooms === mine) { b.remove('zooming'); setBend(); } };
   return true;
 }
@@ -1090,12 +1091,14 @@ $('btn-tm-ok').onclick = () => openTerms(false);
 $('log-pend').addEventListener('click', (e) => { const b = e.target.closest('[data-cancel]'); if (!b) return; if (cancelOrder(S.market, Number(b.dataset.cancel))) { toast('지정가 주문을 취소했습니다.'); renderTrade(true); } });
 // 차트: 마우스 높이의 가격을 십자선으로 보여주고, 클릭하면 그 가격으로 지정가 주문 메뉴를 띄운다
 const chartEl = $('chart');
-chartEl.addEventListener('mousemove', (e) => { hoverY = e.offsetY; if (S && S.mode === 'trade') redrawChart(); });
+const chartXY = (e) => { const q = chartEl.getBoundingClientRect(); return [(e.clientX - q.left) / uiZ, (e.clientY - q.top) / uiZ]; };   // offsetX·Y는 확대했을 때의 뜻이 브라우저마다 달라 쓰지 않는다
+chartEl.addEventListener('mousemove', (e) => { hoverY = chartXY(e)[1]; if (S && S.mode === 'trade') redrawChart(); });
 chartEl.addEventListener('mouseleave', () => { hoverY = null; if (S && S.mode === 'trade') redrawChart(); });
 chartEl.addEventListener('click', (e) => {
   const mp = chartEl._map; if (!mp || !canTrade() || !S.market.listed[sel]) return;
-  if (e.offsetY < mp.top || e.offsetY > mp.top + mp.plotH || e.offsetX > mp.plotW) { closeMenu(); return; }
-  const price = mp.toPrice(e.offsetY), h = S.market.holdings[sel], q = $('qty').value, below = price < S.market.prices[sel];
+  const [ox, oy] = chartXY(e);
+  if (oy < mp.top || oy > mp.top + mp.plotH || ox > mp.plotW) { closeMenu(); return; }
+  const price = mp.toPrice(oy), h = S.market.holdings[sel], q = $('qty').value, below = price < S.market.prices[sel];
   const btn = (side, label, ok) => `<button data-side="${side}" class="cm-${side}" ${ok ? '' : 'disabled'}>${label}</button>`;
   const menu = $('cmenu');
   menu.innerHTML = `<div class="cm-h">${sel} <b>${fe(price)}원</b> 지정가 · ${fe(q)}주${lev() > 1 ? ` · ${lev()}x` : ''}<span>${below ? '현재가보다 낮음' : '현재가보다 높음'}</span></div>` +
@@ -1103,8 +1106,8 @@ chartEl.addEventListener('click', (e) => {
     '<button data-side="" class="cm-x">닫기</button>';
   menu.dataset.price = price; menu.classList.remove('hidden');
   const box = $('center').getBoundingClientRect(), cr = chartEl.getBoundingClientRect();
-  if (isPhone()) { menu.style.left = Math.max(4, Math.min(e.offsetX, box.width - menu.offsetWidth - 6)) + 'px'; menu.style.top = Math.min(cr.top - box.top + e.offsetY + 8, box.height - menu.offsetHeight - 4) + 'px'; return; }
-  menu.style.left = Math.min(cr.left - box.left + e.offsetX + 8, box.width - 210) + 'px'; menu.style.top = Math.min(cr.top - box.top + e.offsetY + 8, box.height - 230) + 'px';
+  if (isPhone()) { menu.style.left = Math.max(4, Math.min(ox, box.width - menu.offsetWidth - 6)) + 'px'; menu.style.top = Math.min(cr.top - box.top + oy + 8, box.height - menu.offsetHeight - 4) + 'px'; return; }
+  menu.style.left = Math.min((cr.left - box.left) / uiZ + ox + 8, box.width / uiZ - 210) + 'px'; menu.style.top = Math.min((cr.top - box.top) / uiZ + oy + 8, box.height / uiZ - 230) + 'px';
 });
 $('cmenu').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const side = b.dataset.side, price = Number($('cmenu').dataset.price); closeMenu(); if (side) placeOrder(side, price); });
 $('btn-panic').onclick = () => { if (!canTrade()) return; const any = Object.values(S.market.holdings).some((h) => h.qty || h.sq); sfx.blip(any ? 'sell' : 'err'); toast(any ? `비상 전량 청산(롱 매도·숏 환매): ${fe(sellAll(S.market))}원 회수` : '정리할 포지션이 없습니다.'); if (any) noise(); renderTrade(true); };
@@ -1364,7 +1367,7 @@ addEventListener('keydown', (e) => {
   else if (S.mode === 'cctv' && !typing && (e.code === 'Digit2' || e.code === 'ArrowRight')) setCam('R');
 });
 function bendMaps() { if (isPhone()) return; updateBarrelMap(TEXT_BEND, 'crt-barrel', 1.05); updateBarrelMap(SCREEN_BEND, 'crt-bend'); drawBezel($('bezel')); }
-addEventListener('resize', () => { bendMaps(); if (S.mode !== 'trade' && S.mode !== 'end') resize3d(); forceChart = true; });
+addEventListener('resize', () => { fitUi(); bendMaps(); if (S.mode !== 'trade' && S.mode !== 'end') resize3d(); forceChart = true; });
 
 initCrt();
 office = createOffice($('gl'));
@@ -1379,7 +1382,7 @@ const hoverTip = (e) => {
   const txt = hit === 'peep' ? '클릭: 돌아가기' : hit === 'phone' && S.phone.phase ? (S.phone.phase === 'ring' ? '전화 받기 [T]' : '끊기 [2]') : HOVER[hit] || '';
   gl.style.cursor = txt ? 'pointer' : '';
   tip.textContent = txt; tip.style.display = txt ? '' : 'none';
-  if (txt) { tip.style.left = e.clientX + 16 + 'px'; tip.style.top = e.clientY + 14 + 'px'; }
+  if (txt) { tip.style.left = e.clientX / uiZ + 16 + 'px'; tip.style.top = e.clientY / uiZ + 14 + 'px'; }
 };
 // 터치: 화면을 밀면 고개를 돌리고, 짧게 누르면 아래 click이 받는다. 터치 뒤에 브라우저가 흉내 내는 mousemove는 무시한다
 let touching = false, drag = null, dragged = false;

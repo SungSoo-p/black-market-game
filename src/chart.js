@@ -1,4 +1,5 @@
 // Canvas 2D 캔들스틱 + 거래량. 최근 100개만 그린다.
+import { uiZ } from './mobile.js';
 const UP = '#00E676', DOWN = '#FF4040', SP = '#A855F7', GRID = '#1b2631', DIM = '#6f8294', WARN = '#FFB000';
 
 const SIDE_COL = { buy: '#1fd673', sell: '#ff5a5a', short: '#c08cff', cover: '#7fc8ff' };
@@ -9,7 +10,7 @@ const fmt = (v) => Math.round(v).toLocaleString('ko-KR');
 // 그린 뒤 canvas._map 에 y↔가격 변환 정보를 남긴다 (차트 클릭 주문용).
 export function drawChart(canvas, candles, cur, special, ov = {}) {
   const N = canvas.clientWidth < 480 ? 60 : 100;   // 휴대폰 폭에서는 캔들이 뭉개지지 않게 60개만
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.min((window.devicePixelRatio || 1) * uiZ, 2);
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {

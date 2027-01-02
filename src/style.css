@@ -2,7 +2,10 @@
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%;background:var(--bg);color:var(--txt);font-family:Malgun Gothic,system-ui,sans-serif;overflow:hidden}
 b,.num,#assets,#cash,#rate,#clock,input{font-variant-numeric:tabular-nums;font-family:ui-monospace,Consolas,Malgun Gothic,monospace}
-#app{position:relative;width:100vw;height:100vh}
+/* --z: 큰 화면 자동 확대(mobile.js fitUi). 확대한 안쪽의 vw·vh는 배율만큼 더 커지므로, 화면에 맞추는 자리는 --vw·--vh로 적는다. min(640px,92vw)처럼 큰 화면에서 늘 px가 이기는 곳은 그대로 둔다 */
+:root{--vw:calc(1vw / var(--z,1));--vh:calc(1vh / var(--z,1))}
+#app,#poweroff{zoom:var(--z,1)}
+#app{position:relative;width:calc(100*var(--vw));height:calc(100*var(--vh))}
 .hidden{display:none!important}
 button{font:inherit;color:var(--txt);background:#17212b;border:1px solid var(--line);padding:7px 12px;cursor:pointer}
 button:hover{background:#1f2d3a;border-color:#35506a}
@@ -137,7 +140,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #pp-msg{font-size:12px;line-height:1.5;color:#9fe8c0;text-align:center}
 #pp-msg:not(:empty){margin-top:6px}
 #pview{z-index:22;display:block;overflow:auto;background:#000e;cursor:zoom-out}
-#pview img{display:block;width:max(min(1080px,100vw),80vh);margin:0 auto}
+#pview img{display:block;width:max(min(1080px,100vw),calc(80*var(--vh)));margin:0 auto}
 @media (prefers-reduced-motion:reduce){#paper.in{animation:none}}
 /* 괴물의 비밀(클리어 때 한 장씩): 붉은 기밀 문서 */
 #secret{background:#050203f2;z-index:21}
@@ -198,8 +201,8 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
   background:radial-gradient(ellipse 60% 45% at 24% 12%,rgba(255,255,255,.16),rgba(255,255,255,.04) 45%,transparent 70%),radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(0,0,0,.35) 100%)}
 .tv-frame:after{content:"";position:absolute;left:0;right:0;top:-20%;height:18%;background:linear-gradient(to bottom,transparent,rgba(190,255,220,.07),transparent);animation:roll 7s linear infinite}
 @keyframes roll{to{transform:translateY(700%)}}
-.tv-left{position:relative;z-index:2;width:min(560px,50vw);height:100%;padding:7vh 4vw 6vh 7vw;display:flex;flex-direction:column;justify-content:space-between;gap:16px}
-.vcr{display:flex;gap:18px;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;font-size:15px;letter-spacing:.08em;margin-bottom:2.2vh}
+.tv-left{position:relative;z-index:2;width:min(560px,50vw);height:100%;padding:calc(7*var(--vh)) calc(4*var(--vw)) calc(6*var(--vh)) calc(7*var(--vw));display:flex;flex-direction:column;justify-content:space-between;gap:16px}
+.vcr{display:flex;gap:18px;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;font-size:15px;letter-spacing:.08em;margin-bottom:calc(2.2*var(--vh))}
 .rec{color:#ff4a4a;text-shadow:0 0 6px rgba(255,60,60,.7)}
 .rec i{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:50%;background:#ff3030;box-shadow:0 0 8px #f00;animation:recb 1s steps(2) infinite}
 @keyframes recb{50%{opacity:0}}
@@ -208,7 +211,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 .t-main{font-family:Impact,'Arial Black','Malgun Gothic',sans-serif;font-weight:900;font-size:clamp(40px,6.6vw,92px);line-height:.95;letter-spacing:.03em;color:#eaf6ee;
   text-shadow:0 0 8px rgba(160,255,190,.55),0 0 28px rgba(60,255,130,.28),-2px 0 rgba(255,0,60,.5),2px 0 rgba(0,200,255,.5)!important;animation:tflick 5s infinite}
 @keyframes tflick{0%,100%{opacity:1}6%{opacity:.82}8%{opacity:1}52%{opacity:.9}54%{opacity:.7}56%{opacity:1}}
-.t-sub{position:relative;display:inline-block;margin:10px 0 3.5vh;font-size:clamp(20px,2.6vw,34px);font-weight:800;letter-spacing:.18em;color:#e0952e;
+.t-sub{position:relative;display:inline-block;margin:10px 0 calc(3.5*var(--vh));font-size:clamp(20px,2.6vw,34px);font-weight:800;letter-spacing:.18em;color:#e0952e;
   text-shadow:0 0 10px rgba(255,150,30,.65),0 0 26px rgba(255,110,0,.3)!important;animation:jit 3.4s infinite steps(1)}
 .t-sub::before,.t-sub::after{content:attr(data-t);position:absolute;left:0;top:0;opacity:.0;pointer-events:none}
 .t-sub::before{color:#ff2a55;animation:gl1 3.4s infinite steps(1)}
@@ -328,7 +331,7 @@ body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
 @keyframes tvon{0%{transform:scale(0,.006);filter:brightness(6)}12%{transform:scale(.08,.006);filter:brightness(7)}32%{transform:scale(1,.006);filter:brightness(5)}55%{transform:scale(1,1.035);filter:brightness(2.4) contrast(1.5)}68%{transform:scale(1,.985);filter:brightness(.7)}78%{transform:scale(1,1.005);filter:brightness(1.6)}88%{filter:brightness(.9)}100%{transform:scale(1,1);filter:brightness(1)}}
 
 /* 시스템 공지: 타이틀 우측 상단 */
-.tv-ui .notice{position:absolute;top:6vh;right:6vw;max-width:340px;z-index:3;transition:opacity 1.2s}
+.tv-ui .notice{position:absolute;top:calc(6*var(--vh));right:calc(6*var(--vw));max-width:340px;z-index:3;transition:opacity 1.2s}
 #title.visit .notice{opacity:.12} /* 괴물이 문으로 내다보는 동안(main.js titleVisit): 작은 화면에서 문 위에 겹친다 */
 .tv-soft .notice{pointer-events:none}
 @media (max-width:760px){.tv-ui .notice{top:2vh;right:3vw;max-width:60vw}}
@@ -375,7 +378,7 @@ body.bent-trade #trade{filter:url(#crt-bend) brightness(.92) contrast(1.05);anim
 body.bent-trade #trade :disabled{pointer-events:none}   /* 꺼진 칸은 클릭을 삼켜서, 그 위로 휘어 보이는 켜진 단추(지정가 등)가 안 눌린다 */
 @keyframes dimb{0%,100%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}60%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}61%{filter:url(#crt-bend) brightness(.6) contrast(1.15)}62%{filter:url(#crt-bend) brightness(.95)}63%{filter:url(#crt-bend) brightness(.7)}64%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}}
 /* 앞틀(crt.js drawBezel)은 화면에 비례해 두꺼워지므로 글자도 비례해 들인다. 세로에도 vw가 드는 것은 둥근 모서리가 화면 폭에 비례하기 때문이다 */
-body.bent-cctv{--gx:max(54px,4.9vw);--gy:max(34px,calc(3.4vh + 1.5vw));--gb:max(28px,3.1vh)}
+body.bent-cctv{--gx:max(54px,calc(4.9*var(--vw)));--gy:max(34px,calc(3.4*var(--vh) + 1.5*var(--vw)));--gb:max(28px,calc(3.1*var(--vh)))}
 body.bent-cctv #hud{padding:var(--gy) var(--gx)}
 body.bent-cctv #h-help{bottom:var(--gb)}
 body.bent-cctv #cctv .cc-btns{bottom:calc(var(--gb) + 18px)}

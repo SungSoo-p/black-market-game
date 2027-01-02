@@ -267,7 +267,7 @@
 <canvas id="bezel"></canvas>
 <script type="module" src="/src/main.js"></script>
 <style>
-#mango-badge{display:none;position:fixed;right:6vw;bottom:7vh;z-index:90}
+#mango-badge{display:none;position:fixed;right:calc(6*var(--vw));bottom:calc(7*var(--vh));z-index:90;zoom:var(--z,1)}
 body:not(.off):not(.on):has(#title:not(.hidden) #menu:not(.hidden)) #mango-badge{display:block}
 @media (max-width:760px),(max-height:480px){#mango-badge{right:4vw;bottom:3vh;transform:scale(.7);transform-origin:right bottom}}
 @media (max-width:760px) and (min-height:481px){#mango-badge{bottom:calc(12vh + 72px)}}
