@@ -1024,7 +1024,7 @@ function frame(now) {
   document.body.classList.toggle('door-near', near); document.body.classList.toggle('knock-tip', knockTip); placeTips(); placeCall();
   crtRisk(playing() && camDead() ? 40 : playing() && S.mode !== 'trade' ? (S.mon.pos < 3 && S.elapsedTime < S.mon.glitchUntil && S.mode === 'cctv' ? 70 : (S.hiding && (S.mon.inside || S.mon.hunting || S.mon.lockerBurst) ? 22 : peepSide ? [0, 0, 8, 28][monNear()] : S.mode === 'cctv' ? [0, 0, 15, 30][fakeActive(S) ? 3 : monNear()] : [0, 0, 15, 90][fakeActive(S) ? 3 : monNear()])) : 0); // 은신 중 뒤지는 장면은 노이즈를 줄여 틈으로 보이게. CCTV는 문 앞(가짜 노크 포함)에서도 노이즈를 덜 얹어 실루엣이 보이게 한다 // 퉁퉁퉁사후르가 가까울수록 화면 노이즈 증가. 거래 화면은 노이즈·떨림 없이 차트 테두리만
   const m = S.mode, ni = (m === 'title' ? 1 : S.stage || 1) - 1;
-  office.setNight(CFG.STAGE.FLICKER[ni], CFG.STAGE.DIM[ni]);   // 단계가 오를수록 형광등이 잦게 꺼지고 조금 어둡다
+  office.setNight(CFG.STAGE.FLICKER[ni], CFG.STAGE.DIM[ni], ni);   // 단계가 오를수록 형광등이 잦게 꺼지고 조금 어둡다. 빛의 색과 테이프가 낡은 정도도 밤마다 다르다
   if (m === 'title') {
     const d = new Date(); office.setClock(d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60); // 타이틀: 실제 현재 시각
     titleVisit(dt); office.setStage(1, 12); office.setMonster(null); office.update(dt, now / 1000); office.render(now);
@@ -1138,7 +1138,7 @@ function goTitle() {
   sfx.cutFx(); sfx.suspendAudio(false);   // 문이 삐걱이는 중에 나와도 그 소리가 타이틀까지 따라오지 않게
   osdOff(); dropPaper(); for (const id of ['end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.opacity = 0; document.body.classList.remove('shaking'); closeMenu();
-  office.reset(); office.updateScreen(drawMini); S.mode = 'end'; setMode('title');
+  office.reset(); office.setTraces(1); office.updateScreen(drawMini); S.mode = 'end'; setMode('title');
   $('title').classList.remove('hidden'); $('t-set').classList.add('hidden'); $('t-stage').classList.add('hidden'); $('menu').classList.remove('hidden'); tmsg('');
   MENU[1].classList.toggle('dim', !hasSave()); menuSel(hasSave() ? 1 : 0); showBest();
 }

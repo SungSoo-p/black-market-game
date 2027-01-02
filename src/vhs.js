@@ -5,7 +5,7 @@ import { dots } from './dot.js';
 const T = FX.TAPE, still = matchMedia('(prefers-reduced-motion:reduce)'), $ = (id) => document.getElementById(id);
 
 // 셰이더(office.js)가 읽는 값. y: 띠의 높이(0 아래 ~ 1 위), a: 띠의 세기, bad: 화면 전체가 밀리는 세기, mv: 움직임(0이면 색 번짐만)
-export const tape = { y: 0, a: 0, bad: 0, mv: 1 };
+export const tape = { y: 0, a: 0, bad: 0, mv: 1, wear: 1 };   // wear: 테이프가 낡은 정도(FX.NIGHT.TAPE, office.js setNight)
 let band, rew, at = null, wait = T.FIRST, drawn = 0, offAt = 0, rewAt = 0, rewFrom = 0, rewText = null, after = null, paused = false;
 const rnd = ([a, b]) => a + Math.random() * (b - a);
 
@@ -21,7 +21,7 @@ function streaks(cv, dense, max = 255) {
   g.putImageData(im, 0, 0);
 }
 function bandAt(y, a) { band.style.display = a > 0 ? 'block' : 'none'; band.style.opacity = a; band.style.bottom = (y - T.BAND / 2) * 100 + '%'; }
-function endBand() { if (at !== null) { at = null; wait = rnd(T.GAP); } tape.a = 0; bandAt(0, 0); }
+function endBand() { if (at !== null) { at = null; wait = rnd(T.GAP) / tape.wear; } tape.a = 0; bandAt(0, 0); }
 
 // VCR 표시. over: 일시정지·결과 창 위에 뜬다 · sec: 떠 있는 시간(0이면 다음 표시까지)
 function show(text, sub = '', over = false, sec = 0) {
