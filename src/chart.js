@@ -44,8 +44,9 @@ export function drawChart(canvas, candles, cur, special, ov = {}) {
     const col = special && up ? SP : up ? UP : DOWN;
     g.strokeStyle = g.fillStyle = col;
     g.beginPath(); g.moveTo(x, y(c.h)); g.lineTo(x, y(c.l)); g.stroke();
-    g.fillRect(x - bw / 2, y(Math.max(c.o, c.c)), bw, Math.max(1, Math.abs(y(c.o) - y(c.c))));
-    const vh = (c.v / vmax) * volH;
+    const by = y(Math.max(c.o, c.c)), bh = Math.max(1, Math.abs(y(c.o) - y(c.c))), vh = (c.v / vmax) * volH, sm = slot * 0.3;
+    for (const [k, a] of [[0, 0.42], [1, 0.2]]) { g.globalAlpha = a; g.fillRect(x + bw / 2 + k * sm, by, sm, bh); g.globalAlpha = a * 0.55; g.fillRect(x + bw / 2 + k * sm, h - 2 - vh, sm, vh); }   // 비디오처럼 색이 오른쪽으로 번진다. 다음 캔들이 위에 덮인다
+    g.globalAlpha = 1; g.fillRect(x - bw / 2, by, bw, bh);
     g.globalAlpha = 0.55; g.fillRect(x - bw / 2, h - 2 - vh, bw, vh); g.globalAlpha = 1;
   });
 

@@ -8,6 +8,7 @@ import { createOffice } from './office.js';
 import { VISIT } from './motion.js';
 import * as sfx from './audio.js';
 import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap, drawBezel } from './crt.js';
+import { initTape, tapeTick, tapePlay, tapePause, tapeStop, tapeRewind, tapeHit, osdOff, dots } from './vhs.js';
 import { initMobile, isPhone, isTouch, tt, fitUi, uiZ } from './mobile.js';
 import { initApp, canFull, isFull, setFull, quitApp, canInstall, install, howTo, sendWays, sendFile, site } from './app.js';
 import { story, develop, print, fill, won } from './paper.js';
@@ -574,7 +575,7 @@ function toggleLook() {
 }
 function pause(v, box = 'pause') {   // box: 멈춘 동안 띄우는 창
   if (!playing()) return;
-  S.paused = v; $(box).classList.toggle('hidden', !v); sfx.suspendAudio(v);
+  S.paused = v; $(box).classList.toggle('hidden', !v); sfx.suspendAudio(v); if (box === 'pause') tapePause(v);
   if (v) { hoverTip(null); if (document.activeElement) document.activeElement.blur(); } // 사무실 이름표가 일시정지 창 위에 남지 않게, 멈춘 동안 친 숫자가 뒤의 수량 칸에 들어가지 않게
   // 은신 중에는 저장하지 않으므로(saveGame) 버튼 문구로 알린다: 이전 저장이 있으면 그대로 남는다
   $('btn-menu').textContent = S.hiding ? '메인 메뉴로 (은신 중 · 저장 안 됨)' : '메인 메뉴로 (진행 상황 저장)';
@@ -641,6 +642,7 @@ function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); }
 addEventListener('beforeunload', saveGame);
 
 function start(loaded, stage = 1, perks = {}, carry = {}) {
+  const again = !loaded && S.mode === 'end' && (S.stage || 1) === stage, last = S;   // 같은 밤에 다시 도전: 테이프를 되감는다
   if (S.mode === 'end') sfx.cutFx();   // 지난 밤의 종소리·비명 꼬리를 새 밤까지 끌고 오지 않게
   stopVisit(); dropPaper();
   sfx.initAudio(); sfx.startSound(); office.setFpsCap(quality.fps);
@@ -660,6 +662,7 @@ function start(loaded, stage = 1, perks = {}, carry = {}) {
   if (!loaded || S.elapsedTime < 1) { S.last = lastNight(); if (!S.last || S.stage > 1) feedAdd('info', 'info', S.elapsedTime, TRACES.log[(S.stage || 1) - 1]); }   // 전임자가 남긴 단말기 기록. 어젯밤에 실패했으면 '마지막 접속'은 47번이 아니라 나다(odd에서 보인다)
   const own = perkText(S.perks); if (own) sysLog(`[보상] ${own}`); if (S.owe) sysLog(`[전화] 어젯밤 담보로 잡힌 ${fe(S.owe)}원이 빠져 있다.`);
   toast('가운데 모니터를 클릭하면 거래 화면, 작은 모니터(C)는 CCTV입니다.');
+  if (again) { sfx.rewind(FX.TAPE.REW); tapeRewind(last.elapsedTime, last.phone.noClock ? null : clockText, stage, CFG.STAGE.COUNT); } else if (!loaded) { sfx.tapeIn(); tapePlay(stage, CFG.STAGE.COUNT); }
   if (loaded) pause(true); // 이어하기는 일시정지로 시작: 괴물이 문 앞에 있어도 화면을 파악하고 ESC로 재개
 }
 // 보상 목록 문자열: "두꺼운 사물함 2 · 비자금 1"
@@ -706,7 +709,7 @@ const secretOpen = () => !$('secret').classList.contains('hidden');
 function closeSecret() { $('secret').classList.add('hidden'); void $('secret').offsetWidth; sfx.blip('order'); docThen(); }   // offsetWidth: 이어서 다른 문서가 떠도 처음부터 차례로 나타나게
 $('btn-sc-ok').onclick = closeSecret;
 function showEnding() {
-  const k = S.ending, m = S.market, sg = S.stage || 1, N = CFG.STAGE.COUNT;
+  const k = S.ending, m = S.market, sg = S.stage || 1, N = CFG.STAGE.COUNT; tapeStop();
   const T = {
     CLEAR: [`STAGE ${sg} CLEAR`, '생존', 'good', `06:00. 현금 2,000만 원을 지키고 아침을 맞았다. 하지만 계약은 끝나지 않았다. 오늘 밤 다시 출근한다.`],
     GOOD: ['GOOD ENDING', '탈출', 'good', `06:00. ${N}번째 밤까지 살아남았다. 마지막 장부를 덮고 사무실 문을 열자, 북소리가 영영 멀어졌다.`],
@@ -1008,7 +1011,7 @@ function music() {
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
-  music();
+  music(); tapeTick(dt, now, S.mode !== 'title' || (!document.body.classList.contains('off') && $('t-story').classList.contains('hidden')) ? S.mode : '');   // 꺼진 화면과 계약서 위로는 띠가 지나가지 않는다
   if (playing() && !S.paused) {
     const d = dt * CFG.TIME_SCALE;
     S.crouch = S.hiding && crouchHeld;
@@ -1042,7 +1045,7 @@ function frame(now) {
     const hits = office.jumpHits, last = hits[hits.length - 1];   // 방망이가 내려치는 순간들 (motion.js HITS)
     const hitNow = hits.findIndex((h) => jumpT <= h && jumpT + dt > h);
     jumpT += dt; office.update(dt, now / 1000); office.render(now);
-    if (hitNow >= 0) { sfx.batHit(hitNow === hits.length - 1); crtShake(hitNow === hits.length - 1 ? 900 : 500); }
+    if (hitNow >= 0) { tapeHit(hitNow === hits.length - 1 ? 1 : 0.7); sfx.batHit(hitNow === hits.length - 1); crtShake(hitNow === hits.length - 1 ? 900 : 500); }
     const f = $('flash'); f.style.transition = 'none';
     const lastHit = hits.filter((h) => jumpT > h).pop();
     if (jumpT > last) { f.style.background = '#000'; f.style.opacity = Math.min(1, 0.55 + (jumpT - last) * 0.5); } // 세 번째에 쓰러지며 서서히 암전
@@ -1131,7 +1134,7 @@ $('btn-restart').onclick = () => start(null, nextStage, nextPerks, nextCarry);
 function goTitle() {
   if (playing()) { S.paused = false; saveGame(); }
   sfx.cutFx(); sfx.suspendAudio(false);   // 문이 삐걱이는 중에 나와도 그 소리가 타이틀까지 따라오지 않게
-  dropPaper(); for (const id of ['end', 'pause']) $(id).classList.add('hidden');
+  osdOff(); dropPaper(); for (const id of ['end', 'pause']) $(id).classList.add('hidden');
   $('flash').style.opacity = 0; document.body.classList.remove('shaking'); closeMenu();
   office.reset(); office.updateScreen(drawMini); S.mode = 'end'; setMode('title');
   $('title').classList.remove('hidden'); $('t-set').classList.add('hidden'); $('t-stage').classList.add('hidden'); $('menu').classList.remove('hidden'); tmsg('');
@@ -1369,7 +1372,7 @@ addEventListener('keydown', (e) => {
 function bendMaps() { if (isPhone()) return; updateBarrelMap(TEXT_BEND, 'crt-barrel', 1.05); updateBarrelMap(SCREEN_BEND, 'crt-bend'); drawBezel($('bezel')); }
 addEventListener('resize', () => { fitUi(); bendMaps(); if (S.mode !== 'trade' && S.mode !== 'end') resize3d(); forceChart = true; });
 
-initCrt();
+initTape(initCrt());
 office = createOffice($('gl'));
 $('title').addEventListener('mousemove', (e) => office.look((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1));
 // 사무실: 클릭할 수 있는 물체 위에서는 손가락 커서와 이름표
@@ -1415,6 +1418,8 @@ bendMaps(); setMtab('order');
 MENU[1].classList.toggle('dim', !hasSave()); installButton();
 // 사이트에 들어오면 꺼진 TV(body.off.boot) 시작 화면: 클릭 또는 Enter로 켜지는 소리와 함께 켜지고 계약서가 나온다
 let recSec = 0;
-setInterval(() => { if (inTitle()) { recSec++; $('rec-time').textContent = [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'); } }, 1000);
+const recTime = () => dots($('rec-time'), 'REC ' + [recSec / 3600, (recSec / 60) % 60, recSec % 60].map((n) => String(Math.floor(n)).padStart(2, '0')).join(':'));
+recTime(); dots($('vcr-ch'), 'VCR CH 03');
+setInterval(() => { if (inTitle()) { recSec++; recTime(); } }, 1000);
 requestAnimationFrame(frame);
 window.__bm = { remapPointer, bendSrc, get state() { return S; }, get office() { return office; }, setMode, setPeep, start, odd: (k) => { oddClear(); ODD[k](); }, visit: (n) => { if (n !== undefined) visitIn = n; return visitT; }, step: (n) => handle(advance(S, n)), call: (k) => { if (S.mode !== 'office') setMode('office'); Object.assign(S.phone, { phase: 'call', offer: k, until: S.elapsedTime + (NO_DEAL.includes(k) ? CFG.PHONE.BREATH : CFG.PHONE.OFFER) }); sfx.handset(true); timers.voice = 0.6; timers.said = false; } }; // 디버그용. call('bet')처럼 부르면 그 전화를 바로 받은 상태가 된다(이름은 config.js CALLS)

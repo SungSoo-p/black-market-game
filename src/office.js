@@ -7,7 +7,8 @@ import { createBaker, halton } from './bake.js';
 import { createMonster, FOOT_RAYS } from './monster.js';
 import { Motion, Hall, ACTS, HITS, LOCKER_X, DOOR_X, HOME_Z, HIP, GATE, VISIT } from './motion.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CFG, TRACES } from './config.js';
+import { CFG, FX, TRACES } from './config.js';
+import { tape } from './vhs.js';
 
 const CAM_HOME = new THREE.Vector3(0, 1.4, HOME_Z);
 const FOOT = [0.3, 0.6], FOOT_MID = 0.075;   // 발자국 판 크기(여백 포함)와 발목에서 판 가운데까지. 두 발 간격 ±0.13과 사물함 앞 자리도 괴물이 들여다볼 때 선 발과 같다
@@ -818,17 +819,36 @@ export function createOffice(canvas) {
   const hallRange = (all) => { for (const l of leaves) l.visible = all; for (const m of hallMeshes) { m.visible = all || m.userData.r[1] > 0; m.geometry.setDrawRange(0, all ? Infinity : m.userData.r[1]); } for (const g of hallFx) g.visible = all; };
   const placeHall = (side) => { hallG.position.x = DOOR_X[side]; hallG.scale.x = side === 'L' ? -1 : 1; leaves.forEach((l, k) => { l.rotation.y = halls[side].door(peep ? 'real' : 'tv', k, mon.T); }); };
 
+  // ── 비디오테이프(config.js FX.TAPE, vhs.js): 색만 오른쪽으로 번지고, 줄마다 떨리고, 맨 아래가 찢기고, 가끔 띠가 지나간다. 타이틀과 사무실 색보정 셰이더가 함께 쓴다
+  const TP = FX.TAPE, tapeU = { tt: { value: 0 }, trk: { value: new THREE.Vector4() }, tp: { value: new THREE.Vector4() } };   // trk: 띠의 높이·폭·세기, 전체 밀림 · tp: 번짐 폭, 떨림, 아래 찢김 높이, 흰 줄 확률
+  const TAPE = `uniform float tt; uniform vec4 trk, tp;
+      float th(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float tapeX(vec2 v){
+        float ln = floor(v.y * 270.0), fr = floor(tt * 24.0), x = (th(vec2(ln, fr)) - 0.5) * tp.y;
+        x += trk.z * smoothstep(trk.y, 0.0, abs(v.y - trk.x)) * ((th(vec2(ln * 1.7, fr)) - 0.5) * 0.04 + 0.015);
+        float e = clamp(1.0 - v.y / tp.z, 0.0, 1.0); x += e * e * (0.05 + 0.03 * th(vec2(ln, fr + 3.0)));
+        vec2 b = vec2(floor(v.y * 16.0 + fr * 0.37), fr); return x + trk.w * (th(b) - 0.5) * 0.14 * step(0.45, th(b + 7.0));
+      }
+      vec3 tapeC(sampler2D t, vec2 uv, vec3 c){
+        const vec3 W = vec3(0.299, 0.587, 0.114); vec3 s = vec3(0.0); float l = dot(c, W), j = th(gl_FragCoord.xy + floor(tt * 24.0));
+        for (int i = 0; i < 5; i++) { vec3 q = min(texture2D(t, uv - vec2(tp.x * (float(i) + j) * 0.2, 0.0)).rgb, vec3(1.6)); s += q - dot(q, W); }
+        float g = clamp(l - dot(texture2D(t, uv - vec2(0.0024, 0.0)).rgb, W), -0.22, 0.22);
+        return max(vec3(l + g * ${TP.GHOST.toFixed(2)}) + s * 0.2, 0.0);
+      }
+      float tapeD(vec2 v){ vec2 q = vec2(floor(v.y * 270.0) * 3.1, floor(tt * 24.0)); float d = v.x - th(q + 5.0); return step(1.0 - tp.w, th(q)) * step(0.0, d) * smoothstep(0.03 + 0.07 * th(q + 9.0), 0.0, d); }`;
+
   // ── 타이틀 전용 CRT 후처리: 배럴 왜곡(볼록 화면) + 가장자리 색수차. 풀스크린 사각형 1장, 패스 1회.
   const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
   const aaMax = () => { const gl = renderer.getContext(); return Math.max(0, ...[...(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) || [])].filter((n) => n <= AA)); };   // 밝기를 실수로 담는 대상은 기기마다 되는 횟수가 다르다(안 되면 0 = 끔)
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), postScene = new THREE.Scene();
   postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { tDiffuse: { value: rt.texture }, k: { value: 0.13 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
+    uniforms: { tDiffuse: { value: rt.texture }, k: { value: 0.13 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, ...tapeU },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `uniform sampler2D tDiffuse; uniform float k; uniform vec2 px; varying vec2 vUv;
+      ${TAPE}
       void main(){
         vec2 c = vUv * 2.0 - 1.0; float r2 = dot(c, c);
-        vec2 uv = c * (1.0 + k * r2) * 0.5 + 0.5;
+        vec2 uv = c * (1.0 + k * r2) * 0.5 + 0.5; uv.x += tapeX(vUv);
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
         vec2 ca = c * 0.006 * r2;                                   // 가장자리 색수차
         vec2 bl = vec2(px.x * 1.6, 0.0);                             // 가로 번짐(형광체 번짐)
@@ -836,6 +856,7 @@ export function createOffice(canvas) {
         col.r = (texture2D(tDiffuse, uv + ca).r * 0.6 + texture2D(tDiffuse, uv + ca + bl).r * 0.2 + texture2D(tDiffuse, uv + ca - bl).r * 0.2);
         col.g = (texture2D(tDiffuse, uv).g * 0.6 + texture2D(tDiffuse, uv + bl).g * 0.2 + texture2D(tDiffuse, uv - bl).g * 0.2);
         col.b = (texture2D(tDiffuse, uv - ca).b * 0.6 + texture2D(tDiffuse, uv - ca + bl).b * 0.2 + texture2D(tDiffuse, uv - ca - bl).b * 0.2);
+        col = tapeC(tDiffuse, uv, col);
         float lum = dot(col, vec3(0.3, 0.59, 0.11));
         col += col * smoothstep(0.35, 0.9, lum) * 0.25;           // 밝은 곳은 살짝 번져 보이게
         col *= mix(0.55, 1.0, smoothstep(1.5, 0.5, length(c)));  // 가장자리 어두워짐(유리 곡면)
@@ -845,15 +866,17 @@ export function createOffice(canvas) {
         gl_FragColor = vec4(col * edge, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb += tapeD(vUv) * 0.45 * edge;
       }`,
     depthTest: false, depthWrite: false,
   })));
 
   // ── 사무실·CCTV 공포 색보정: 렌즈 왜곡·색수차·빛 번짐·탈색·필름 그레인·비네팅 (CCTV는 흑백 야간 카메라). 패스 1회.
   const gradeMat = new THREE.ShaderMaterial({
-    uniforms: { tDiffuse: { value: rt.texture }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, time: { value: 0 }, cctv: { value: 0 }, danger: { value: 0 }, peep: { value: 0 } },
+    uniforms: { tDiffuse: { value: rt.texture }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) }, time: { value: 0 }, cctv: { value: 0 }, danger: { value: 0 }, peep: { value: 0 }, ...tapeU },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 px; uniform float time, cctv, danger, peep; varying vec2 vUv;
+      ${TAPE}
       float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main(){
         vec2 c = vUv * 2.0 - 1.0; float r2 = dot(c, c);
@@ -867,9 +890,11 @@ export function createOffice(canvas) {
         }
         float line = floor(gl_FragCoord.y / 2.0), fr = floor(time * 24.0);
         uv.x += cctv * ((hash(vec2(line, fr)) - 0.5) * 0.0025 + step(0.985, hash(vec2(floor(gl_FragCoord.y / 18.0), fr))) * 0.012); // 영상 흔들림·찢김
+        uv.x += tapeX(vUv);
         if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
         vec2 ca = (peep > 0.5 ? (uv - 0.5) * 0.02 * pd * pd : c * 0.0022 * r2) * (1.0 - cctv); // 렌즈 가장자리 색 번짐
         vec3 col = vec3(texture2D(tDiffuse, uv + ca).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - ca).b);
+        if (cctv < 0.5) col = tapeC(tDiffuse, uv, col);                            // CCTV는 흑백이라 번질 색이 없다
         vec3 bl = vec3(0.0);                                                       // 밝은 곳 번짐 (형광등·모니터·눈)
         for (int i = 0; i < 8; i++) { float a = float(i) * 0.785; vec2 o = vec2(cos(a), sin(a)) * px * 9.0; bl += clamp(texture2D(tDiffuse, uv + o).rgb - 0.55, 0.0, 1.5) + clamp(texture2D(tDiffuse, uv + o * 2.4).rgb - 0.55, 0.0, 1.5); }   // 상한이 없으면 한 점짜리 강한 반사가 점무늬로 번진다
         col += bl * mix(0.05, 0.03, cctv);
@@ -887,13 +912,14 @@ export function createOffice(canvas) {
           g = vec3(l * 0.72, l, l * 0.8);
           g *= mix(1.0, 0.15, smoothstep(0.35, 1.9, r2));
         } else {
-          g = mix(vec3(lum), g, 0.55);                                             // 탈색
+          g = mix(vec3(lum), g, 0.72);                                             // 탈색(번진 색이 보일 만큼만)
           g *= vec3(0.9, 1.0, 0.95);                                               // 차가운 녹회색
           g = pow(max(g, 0.0), vec3(1.15)) * 1.05;                                 // 암부를 눌러 깊은 그림자
           g += grain * 0.07 * (1.0 - lum * 0.6);                                   // 필름 그레인 (어두운 곳에 더)
           float pulse = 0.65 + 0.35 * sin(time * 6.0);
           g = mix(g, g * vec3(1.7, 0.35, 0.3) + vec3(0.05, 0.0, 0.0), danger * pulse * smoothstep(0.2, 1.5, r2)); // 위험: 가장자리 핏빛
           g *= mix(1.0, 0.2, smoothstep(0.45, 2.0, r2));                            // 비네팅
+          g += tapeD(vUv) * 0.4;                                                   // 테이프가 긁힌 흰 줄
           if (peep > 0.5) { g *= mix(1.0, 0.0, smoothstep(0.55, 1.0, pd)); g += vec3(0.035, 0.03, 0.02) * smoothstep(0.85, 0.99, pd) * smoothstep(1.0, 0.97, pd); } // 렌즈 테두리 어둠 + 유리 반사 띠
         }
         gl_FragColor = vec4(max(g, 0.0), 1.0);
@@ -1053,6 +1079,8 @@ export function createOffice(canvas) {
       lastRender = now;
       if (cold) { cold = false; warmUp(); }
       const u = gradeMat.uniforms; u.time.value = t; u.cctv.value = cctv ? 1 : 0; u.danger.value = !hiding && !cctv && !peep && (mon.near >= 3 || fakeSide) ? 1 : 0; u.peep.value = peep ? 1 : 0;
+      // 띠와 흰 줄은 사무실·타이틀만: 문구멍·CCTV·사물함 틈으로 살피는 동안에는 가리지 않는다
+      const look = cctv || peep || hiding, mv = tape.mv; tapeU.tt.value = t; tapeU.trk.value.set(tape.y, TP.BAND, look ? 0 : tape.a, tape.bad); tapeU.tp.value.set(TP.SMEAR * (peep ? 0.5 : 1), cctv ? 0 : TP.JITTER * mv, mv && !peep ? (cctv || titleView ? TP.HEAD_GLASS : TP.HEAD) : 1e-4, look ? 0 : TP.DROP * mv);
       if (visit === null && !cctv && !peep && !hiding && !jumping && now - feedT > (fpsCap > 30 ? (monster.visible && !coarse ? 45 : 85) : 160)) { feedT = now; renderFeed(); }
       camScreen.material.uniforms.time.value = t;
       if (bake.busy) { const gap = now - bakeAt; bakeN = Math.min(32, Math.max(4, bakeN * (gap > 75 ? 0.6 : gap < 50 ? 1.3 : 1))); bake.step(bake.ready ? 3 : Math.round(bakeN)); }   // 첫 굽기는 꺼진 화면 뒤에서 기기가 버티는 만큼 빠르게, 다시 굽기는 조금씩

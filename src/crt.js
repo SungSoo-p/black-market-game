@@ -5,7 +5,7 @@ let root, noiseCv, noiseCtx, noiseImg, noiseU32, tear, app;
 let level = 0, timer = null, burstUntil = 0, tearTimer = null, shakeTimer = null;
 const rs = document.documentElement.style;
 
-export function initCrt() {
+export function initCrt() {   // 만든 오버레이를 돌려준다(vhs.js가 띠를 얹는다)
   app = document.getElementById('app');
   root = document.createElement('div');
   root.id = 'crt';
@@ -16,11 +16,11 @@ export function initCrt() {
   noiseCtx = noiseCv.getContext('2d');
   noiseImg = noiseCtx.createImageData(noiseW, noiseH);
   noiseU32 = new Uint32Array(noiseImg.data.buffer);
-  setRisk(0);
+  setRisk(0); return root;
 }
 
-function drawNoise() {
-  for (let i = 0; i < noiseU32.length; i++) { const v = (Math.random() * 200) | 0; noiseU32[i] = 0xff000000 | (v << 16) | (v << 8) | v; }
+function drawNoise() {   // 비디오테이프 잡음: 같은 밝기가 가로로 몇 칸씩 이어진다
+  for (let i = 0, v = 0; i < noiseU32.length; i++) { if (Math.random() < 0.35) v = (Math.random() * 200) | 0; noiseU32[i] = 0xff000000 | (v << 16) | (v << 8) | v; }
   noiseCtx.putImageData(noiseImg, 0, 0);
 }
 // 노이즈는 필요할 때만 약 12fps로 갱신 (저사양 배려)

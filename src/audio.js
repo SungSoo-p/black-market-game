@@ -556,6 +556,9 @@ export const penSign = guard(() => {
   });
 });
 export const startSound = guard(() => { O('triangle', 330, 0, 0.18, 0.25); O('triangle', 495, 0.14, 0.25, 0.25); });
+// 비디오테이프: 재생(테이프가 걸리고 모터가 돈다) · 되감기(sec초 동안 빨라지다 덜컥 멈춘다)
+export const tapeIn = guard(() => { N(0, 0.06, 0.9, { f: 420, q: 1.1 }); O('square', 92, 0.01, 0.09, 0.42, { to: 58, lp: 420 }); N(0.17, 0.03, 0.45, { f: 1500, q: 1.4 }); O('sawtooth', 58, 0.2, 1.2, 0.1, { to: 104, glide: 0.5, lp: 520, a: 0.2 }); });
+export const rewind = guard((sec) => { O('sawtooth', 210, 0, sec, 0.1, { to: 820, lp: 1700, a: 0.1 }); N(0, sec, 0.26, { f: 2200, to: 5200, q: 0.8, a: 0.08 }); N(sec, 0.06, 0.9, { f: 420, q: 1.1 }); });
 export const blip = guard((kind) => {
   if (kind === 'buy') { O('sine', 659, 0, 0.12, 0.22, { lp: 3000 }); O('sine', 988, 0.07, 0.18, 0.18, { lp: 3000 }); N(0, 0.015, 0.1, { type: 'highpass', f: 5000 }); }
   else if (kind === 'sell') { O('sine', 988, 0, 0.12, 0.2, { lp: 3000 }); O('sine', 587, 0.07, 0.22, 0.2, { lp: 3000 }); N(0, 0.015, 0.1, { type: 'highpass', f: 5000 }); }

@@ -615,3 +615,21 @@ body.knock-tip .ic{opacity:1}
 .tm-tip{padding:9px 12px;font-size:13px;line-height:1.65;text-align:center;background:#0b1015;border:1px solid #1d2a33}
 .tm-tip strong{color:#ffcf6a;white-space:nowrap}
 #btn-tm-ok{position:sticky;bottom:var(--tb);margin:14px 0 var(--tb);box-shadow:0 var(--tb) 0 var(--panel)}   /* 화면이 작아 안내가 스크롤돼도 버튼은 보인다 */
+/* ───── 비디오테이프(VHS, vhs.js) ───── */
+#osd{position:absolute;top:calc(8*var(--vh));right:calc(6.5*var(--vw));z-index:60;display:none;pointer-events:none;color:#f2f6ff;text-align:right;filter:drop-shadow(0 0 3px rgba(190,215,255,.45))}
+#osd svg{display:block;margin-left:auto;height:clamp(26px,calc(4.4*var(--vh)),54px)}
+#osd .sub svg{margin-top:calc(1.6*var(--vh));height:clamp(17px,calc(2.6*var(--vh)),32px)}
+/* 재생 표시는 사무실에서만, 멈춤·결과 표시는 창 위에. 휴대폰에서는 창이 화면을 채워 글을 가리므로 창 위에는 띄우지 않는다 */
+body:not([data-mode="office"]) .tape-rew,body:not([data-mode="office"]) #osd:not(.over),body.m #osd.over{display:none!important}
+body.m #osd{top:104px;right:16px}body.m #osd svg{height:24px}body.m #osd .sub svg{margin-top:8px;height:16px}   /* 안내 글(#h-toast) 아래 */
+body.land #osd{top:40px;right:calc(var(--aw) + 16px)}
+.vcr svg{display:block;height:17px}
+.vcr .rec{display:flex;align-items:center}
+.tape-band,.tape-rew{position:absolute;left:0;width:100%;display:none;mix-blend-mode:screen}
+.tape-band{height:7%}
+.tape-rew{top:0;height:100%;z-index:59;pointer-events:none;background:rgba(0,0,0,.3);mix-blend-mode:normal}
+/* 거래 화면: 큰 숫자만 색이 오른쪽으로 번진다. 작은 글씨와 움직임은 건드리지 않는다 */
+#phead .price,#clock,#assets,#cash,#goalv{text-shadow:0 0 7px var(--glow-w),3px 0 2px rgba(255,40,80,.5),-2px 0 1px rgba(0,190,255,.38)}
+body.m :is(#phead .price,#clock,#assets,#cash,#goalv){text-shadow:0 0 5px var(--glow-w),1px 0 1px rgba(255,40,80,.5),-1px 0 1px rgba(0,190,255,.35)}   /* 글자가 작아 덜 어긋나게 */
+#phead .price.up{text-shadow:0 0 7px var(--glow-g),3px 0 2px rgba(40,120,255,.6),-2px 0 1px rgba(255,200,0,.36)}
+#phead .price.dn{text-shadow:0 0 7px rgba(255,64,64,.4),4px 0 3px rgba(255,40,60,.6),-2px 0 1px rgba(0,190,255,.38)}

@@ -136,7 +136,7 @@
     <div class="tv-ui">
     <div class="tv-left">
       <div class="tv-top">
-        <div class="vcr"><span class="rec"><i></i>REC <b id="rec-time">00:00:00</b></span><span class="ch">VCR CH 03</span></div>
+        <div class="vcr"><span class="rec"><i></i><b id="rec-time"></b></span><span class="ch" id="vcr-ch"></span></div>
         <h1 class="t-main">BLACK MARKET</h1>
         <h2 class="t-sub" data-t="괴물의 비밀">괴물의 비밀</h2>
         <ul id="menu">
@@ -261,6 +261,7 @@
     </div>
   </div>
   <div id="pview" class="overlay hidden"><img alt=""></div>
+  <div id="osd" aria-hidden="true"></div>   <!-- VCR 표시(vhs.js): PLAY, PAUSE, REW, STOP -->
 </div>
 
 <!-- 브라운관 앞틀: 주사선·노이즈(#crt)보다 앞에 있는 실물이라 #app 밖에 둔다 -->
