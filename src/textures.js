@@ -21,13 +21,20 @@ function grain(g, w, h, n, a, size = 2) {
     g.fillRect(R(0, w), R(0, h), R(0.5, size), R(0.5, size));
   }
 }
+// 이어 붙이는 무늬: 장 끝을 넘는 그림을 반대쪽에도 그려 경계에서 잘리지 않게 한다. (x, y)에서 r 안에 드는 그림에 쓴다
+function wrapped(g, w, h, x, y, r, draw) {
+  for (const ox of [0, -w, w]) for (const oy of [0, -h, h]) if (x + ox + r > 0 && x + ox - r < w && y + oy + r > 0 && y + oy - r < h) { g.save(); g.translate(ox, oy); draw(); g.restore(); }
+}
 // 물 얼룩·곰팡이: 테두리가 진한 울퉁불퉁한 번짐. 동그란 원판이면 벽에 붙인 스티커처럼 보인다
-function stains(g, w, h, n, rgb, a, rMin, rMax) {
+function stains(g, w, h, n, rgb, a, rMin, rMax, seamless = false) {
   for (let i = 0; i < n; i++) {
     const x = R(0, w), y = R(0, h), r = R(rMin, rMax), sq = R(0.6, 1.2), rot = R(0, 3);
     const edge = (k) => { g.beginPath(); for (let j = 0; j < 40; j++) { const q = j / 40 * Math.PI * 2, s = r * k * (0.86 + 0.13 * Math.sin(q * 2 + x) + 0.08 * Math.sin(q * 5 + y) + 0.045 * Math.sin(q * 11 + x + y)), u = Math.cos(q) * s, v = Math.sin(q) * s * sq; g.lineTo(x + u * Math.cos(rot) - v * Math.sin(rot), y + u * Math.sin(rot) + v * Math.cos(rot)); } g.closePath(); };
-    g.fillStyle = `rgba(${rgb},${a * 0.1})`; for (let k = 0; k < 6; k++) { edge(1 - k * 0.05); g.fill(); }
-    g.strokeStyle = `rgba(${rgb},${a * 0.14})`; for (let k = 0; k < 3; k++) { g.lineWidth = r * (0.02 + k * 0.03); edge(0.9); g.stroke(); }
+    const draw = () => {
+      g.fillStyle = `rgba(${rgb},${a * 0.1})`; for (let k = 0; k < 6; k++) { edge(1 - k * 0.05); g.fill(); }
+      g.strokeStyle = `rgba(${rgb},${a * 0.14})`; for (let k = 0; k < 3; k++) { g.lineWidth = r * (0.02 + k * 0.03); edge(0.9); g.stroke(); }
+    };
+    if (seamless) wrapped(g, w, h, x, y, r * 1.5, draw); else draw();
   }
 }
 // 위에서 아래로 흘러내린 자국
@@ -175,29 +182,30 @@ function tiles() {
   return { map: tex(c), bump: tex(hc, false), rough: tex(rc, false) };
 }
 
-// ── 복도 바닥: 젖은 콘크리트 + 웅덩이 (rough 맵: 어두울수록 매끈 = 반사광)
+// ── 복도 바닥·천장: 젖은 콘크리트 + 웅덩이 (rough 맵: 어두울수록 매끈 = 반사광)
+// 무늬의 경계가 복도 한가운데(x=0)에 온다. 문구멍은 그 자리를 정면으로 보므로 웅덩이·얼룩·금이 경계에서 잘리면 안 된다
 function wetConcrete() {
   const S = 512, [c, g] = cv(S), [rc, rg] = cv(S);
   g.fillStyle = '#1d1f1c'; g.fillRect(0, 0, S, S);
   grain(g, S, S, 20000, 0.14, 2.5);
-  stains(g, S, S, 10, '5,6,4', 0.5, 30, 120);
+  stains(g, S, S, 10, '5,6,4', 0.5, 30, 120, true);
   rg.fillStyle = '#d8d8d8'; rg.fillRect(0, 0, S, S);
   for (let i = 0; i < 9; i++) { // 웅덩이
     const x = R(0, S), y = R(0, S), r = R(30, 110);
     const gr = rg.createRadialGradient(x, y, r * 0.3, x, y, r);
     gr.addColorStop(0, 'rgba(70,70,70,1)'); gr.addColorStop(1, 'rgba(70,70,70,0)');   // 너무 매끈하면 등이 점으로만 비쳐 고리 모양 무늬가 생긴다
-    rg.fillStyle = gr; rg.beginPath(); rg.ellipse(x, y, r * 1.4, r, R(0, 3), 0, Math.PI * 2); rg.fill();
-    g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(x, y, r, r * 0.7, R(0, 3), 0, Math.PI * 2); g.fill();
+    const a = R(0, 3), b = R(0, 3);
+    wrapped(rg, S, S, x, y, r * 1.4, () => { rg.fillStyle = gr; rg.beginPath(); rg.ellipse(x, y, r * 1.4, r, a, 0, Math.PI * 2); rg.fill(); });
+    wrapped(g, S, S, x, y, r, () => { g.fillStyle = 'rgba(0,0,0,0.25)'; g.beginPath(); g.ellipse(x, y, r, r * 0.7, b, 0, Math.PI * 2); g.fill(); });
   }
   // 요철: 잔 입자 + 움푹 팬 자국 + 갈라진 금 (색에도 금을 그린다)
   const [hc, h] = grayCv(S, 140);
   grain(h, S, S, 26000, 0.25, 2.5);
-  for (let i = 0; i < 120; i++) { const x = R(0, S), y = R(0, S), rr = R(1, 4); h.fillStyle = gray(60); h.beginPath(); h.arc(x, y, rr, 0, 7); h.fill(); g.fillStyle = 'rgba(0,0,0,0.35)'; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); }
+  for (let i = 0; i < 120; i++) { const x = R(0, S), y = R(0, S), rr = R(1, 4); h.fillStyle = gray(60); g.fillStyle = 'rgba(0,0,0,0.35)'; for (const k of [h, g]) wrapped(k, S, S, x, y, rr, () => { k.beginPath(); k.arc(x, y, rr, 0, 7); k.fill(); }); }
   for (let i = 0; i < 6; i++) {
-    let x = R(0, S), y = R(0, S); h.strokeStyle = gray(30); g.strokeStyle = 'rgba(0,0,0,0.7)'; h.lineWidth = 2; g.lineWidth = 1.3;
-    h.beginPath(); g.beginPath(); h.moveTo(x, y); g.moveTo(x, y);
-    for (let k = 0; k < 9; k++) { x += R(-25, 25); y += R(8, 30); h.lineTo(x, y); g.lineTo(x, y); }
-    h.stroke(); g.stroke();
+    let x = R(0, S), y = R(0, S); const line = [[x, y]]; h.strokeStyle = gray(30); g.strokeStyle = 'rgba(0,0,0,0.7)'; h.lineWidth = 2; g.lineWidth = 1.3;
+    for (let k = 0; k < 9; k++) { x += R(-25, 25); y += R(8, 30); line.push([x, y]); }
+    for (const k of [h, g]) wrapped(k, S, S, ...line[0], 360, () => { k.beginPath(); for (const p of line) k.lineTo(...p); k.stroke(); });
   }
   return { map: tex(c), bump: tex(hc, false), rough: tex(rc, false) };
 }
