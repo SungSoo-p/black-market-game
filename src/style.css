@@ -374,9 +374,12 @@ body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
 body.bent-trade #trade{filter:url(#crt-bend) brightness(.92) contrast(1.05);animation-name:dimb}
 body.bent-trade #trade :disabled{pointer-events:none}   /* 꺼진 칸은 클릭을 삼켜서, 그 위로 휘어 보이는 켜진 단추(지정가 등)가 안 눌린다 */
 @keyframes dimb{0%,100%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}60%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}61%{filter:url(#crt-bend) brightness(.6) contrast(1.15)}62%{filter:url(#crt-bend) brightness(.95)}63%{filter:url(#crt-bend) brightness(.7)}64%{filter:url(#crt-bend) brightness(.92) contrast(1.05)}}
-body.bent-cctv #hud{padding:34px 54px}
-body.bent-cctv #h-help{bottom:28px}
-body.bent-cctv #cctv .cc-top{top:80px;left:56px;right:56px}
+/* 앞틀(crt.js drawBezel)은 화면에 비례해 두꺼워지므로 글자도 비례해 들인다. 세로에도 vw가 드는 것은 둥근 모서리가 화면 폭에 비례하기 때문이다 */
+body.bent-cctv{--gx:max(54px,4.9vw);--gy:max(34px,calc(3.4vh + 1.5vw));--gb:max(28px,3.1vh)}
+body.bent-cctv #hud{padding:var(--gy) var(--gx)}
+body.bent-cctv #h-help{bottom:var(--gb)}
+body.bent-cctv #cctv .cc-btns{bottom:calc(var(--gb) + 18px)}
+body.bent-cctv #cctv .cc-top{top:calc(var(--gy) + 46px);left:calc(var(--gx) + 2px);right:calc(var(--gx) + 2px)}
 /* 한밤중의 전화: 통화 창과 꺼진 카메라 */
 #call{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);width:min(620px,92vw);z-index:7;padding:14px 18px;background:rgba(6,9,8,.9);border:1px solid #7a5a1c;box-shadow:0 0 28px rgba(0,0,0,.7)}
 #call .ca-top{display:flex;justify-content:space-between;font-size:12px;color:#d9a441;letter-spacing:.08em}
