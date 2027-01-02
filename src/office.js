@@ -14,6 +14,8 @@ const FOOT = [0.3, 0.6], FOOT_MID = 0.075;   // 발자국 판 크기(여백 포�
 const CAM_LOCKER = new THREE.Vector3(LOCKER_X, 1.5, -3.6); // 사물함 안쪽 (앞면 z=-3.445)
 const CROUCH_Y = 0.25;                          // 사물함에서 숙였을 때 눈높이(아래 환기구)
 const LAMP = 20, BOUNCE = 1.4, MOONLIGHT = 1.1;      // 형광등 밝기, 되튄 빛 배율, 달빛 밝기
+const AA = 4;                                    // 윤곽선 다듬기(MSAA): 가장자리 픽셀을 몇 번 나눠 찍나. 화질 '보통'에서만
+const AA_SLOW = 24, AA_OFF = 2000;                // 한 장에 24ms(초당 42장)보다 오래 걸린 시간이 그렇지 않은 시간보다 2초 넘게 쌓이면 끈다
 const FOG = 0.085, CCTV_FOG = 0.045;             // 안개 밀도. CCTV는 옅게 해 약 17m 떨어진 문 앞 실루엣이 보이게 한다(0.085면 87%, 0.045면 44% 가려짐)
 const CCTV_LAMP_Z = -9, CCTV_LAMP = 2.4;                        // CCTV(IR) 조명 위치: 카메라(문 위) 앞쪽. 복도 끝의 괴물은 setIR의 자체 발광으로 보인다
 // CCTV 카메라: 문 위 천장에서 복도 끝을 본다. 괴물이 다가올수록 커지고, 문 앞에서는 화면을 채운다
@@ -688,7 +690,7 @@ export function createOffice(canvas) {
   let visit = null, visitX = 0, visitTo = 0;   // 타이틀의 방문(motion.js VISIT)이 지금 몇 초째인지(없으면 null) · visitX: 그동안 문이 놓이는 화면 자리(visitTo로 부드럽게 옮겨 간다)
   const litSide = () => mon.side || fakeSide || (visit === null ? null : 'R');   // 붉은 빛이 비치는 문
   const coarse = matchMedia('(pointer:coarse)').matches, still = matchMedia('(prefers-reduced-motion:reduce)'), gaps = [];
-  let fpsCap = 60, lastRender = 0, lastNow = 0, beat = 0, bakeN = 8, bakeAt = 0;   // beat: 모니터가 화면을 한 번 바꾸는 시간(ms)
+  let fpsCap = 60, lastRender = 0, lastNow = 0, beat = 0, bakeN = 8, bakeAt = 0, aaOn = true, slow = 0;   // beat: 모니터가 화면을 한 번 바꾸는 시간(ms)
   const jumpLook = new THREE.Vector3();   // 덮칠 때 카메라가 보는 곳(괴물의 얼굴을 따라간다)
 
   // 지금 화면에 나오는 복도(문구멍, CCTV, 사무실의 작은 TV). sees: 그 복도에 있는 괴물이 지금 눈에 보이는가
@@ -818,6 +820,7 @@ export function createOffice(canvas) {
 
   // ── 타이틀 전용 CRT 후처리: 배럴 왜곡(볼록 화면) + 가장자리 색수차. 풀스크린 사각형 1장, 패스 1회.
   const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType });
+  const aaMax = () => { const gl = renderer.getContext(); return Math.max(0, ...[...(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) || [])].filter((n) => n <= AA)); };   // 밝기를 실수로 담는 대상은 기기마다 되는 횟수가 다르다(안 되면 0 = 끔)
   const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), postScene = new THREE.Scene();
   postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms: { tDiffuse: { value: rt.texture }, k: { value: 0.13 }, px: { value: new THREE.Vector2(1 / 1280, 1 / 720) } },
@@ -935,10 +938,11 @@ export function createOffice(canvas) {
       postScene.children[0].material.uniforms.px.value.set(1 / Math.round(w * scale), 1 / Math.round(h * scale));
       gradeMat.uniforms.px.value.set(1 / Math.round(w * scale), 1 / Math.round(h * scale));
       renderer.setSize(Math.round(w * scale), Math.round(h * scale), false);
+      rt.samples = scale === 1 && aaOn ? aaMax() : 0;   // 크기가 바뀔 때 대상을 새로 만들므로 그 앞에서 정한다
       rt.setSize(Math.round(w * scale), Math.round(h * scale));
       camera.aspect = w / h; fitFov();
     },
-    get stats() { const r = renderer.info.render; return { calls: r.calls, triangles: r.triangles }; }, // 디버그: 마지막 프레임 Draw Call·삼각형
+    get stats() { const r = renderer.info.render; return { calls: r.calls, triangles: r.triangles, aa: rt.samples }; }, // 디버그: 마지막 프레임 Draw Call·삼각형
     setFpsCap(f) { fpsCap = f; },
     // 벽시계 시각(자정부터 지난 분). 초침은 실제 1초마다 한 칸씩 똑딱 움직인다.
     setClock(min) { clockMin = min; },
@@ -1044,6 +1048,7 @@ export function createOffice(canvas) {
     render(now, force = false) {   // force: 간격을 지키지 않고 바로 그린다(snap)
       // 모니터가 화면을 바꾸는 간격을 재서 늘 똑같은 간격으로 그린다: 75·100·144·165Hz에서 초당 37~55장으로 떨어져 끊겨 보이던 것을 72~100장으로 맞춘다(60·120·240Hz는 60장). 휴대폰은 발열 때문에 그대로 둔다
       const gap = now - lastNow; lastNow = now; if (gap > 2 && gap < 60 && gaps.push(gap) > 40) { beat = gaps.sort((a, b) => a - b)[20]; gaps.length = 0; }
+      if (rt.samples && bake.ready && !bake.busy) { slow = Math.max(0, slow + (gap > AA_SLOW ? Math.min(gap, 100) : -gap)); if (slow > AA_OFF) { aaOn = false; rt.samples = 0; rt.dispose(); } }   // 약한 기기: 윤곽선 다듬기를 스스로 끈다(게임을 다시 켤 때까지). 100ms에서 자르는 것은 거래 화면을 오가느라 안 그린 시간을 느린 것으로 세지 않기 위해서다
       if (!force && now - lastRender < (beat && !coarse ? beat * (Math.max(1, Math.floor(1000 / beat / fpsCap + 0.1)) - 0.5) : 1000 / fpsCap - 1)) return;
       lastRender = now;
       if (cold) { cold = false; warmUp(); }
