@@ -8,6 +8,18 @@
 <link rel="manifest" href="/manifest.webmanifest" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black" />
 <title>BLACK MARKET: 괴물의 비밀</title>
+<meta name="description" content="새벽 6시까지 현금 2,000만 원을 만들고 살아서 퇴근하세요. 주식 거래와 생존 공포를 합친 웹 게임. 설치 없이 브라우저에서 바로 플레이합니다." />
+<!-- 링크 미리보기. 주소는 절대 주소여야 해서 빌드할 때 채운다(vite.config.js SITE) -->
+<meta property="og:type" content="website" />
+<meta property="og:locale" content="ko_KR" />
+<meta property="og:url" content="__SITE__" />
+<meta property="og:title" content="BLACK MARKET: 괴물의 비밀" />
+<meta property="og:description" content="새벽 6시까지 현금 2,000만 원을 만들고 살아서 퇴근하세요. 주식 거래와 생존 공포를 합친 웹 게임." />
+<meta property="og:image" content="__SITE__og.jpg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="새벽의 어두운 사무실, 혼자 켜진 거래 모니터와 붉은 빛이 새는 문" />
+<meta name="twitter:card" content="summary_large_image" />
 </head>
 <body class="off boot">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -19,6 +31,7 @@
     <p><span class="po-off">전원이 꺼졌습니다</span><span class="po-boot po-t">BLACK MARKET</span><span class="po-boot po-s">괴물의 비밀</span></p>
     <div id="po-app" hidden><button id="btn-install">앱으로 설치하고 시작</button><small id="po-msg">아이콘으로 켜면 주소창 없이 게임만 나옵니다</small></div>
     <small class="po-off">클릭 또는 ENTER로 다시 켜기</small><small class="po-boot po-go"><span class="po-skip">설치하지 않고 </span>클릭 또는 ENTER로 시작</small>
+    <p class="po-boot po-warn">깜짝 놀라는 장면, 번쩍이는 화면, 큰 소리가 있습니다. <br>빛에 민감하거나 심장이 약한 분은 주의하세요.</p>
   </div>
   <!-- 브라우저가 설치 창을 띄워 주지 않을 때 손으로 하는 차례 -->
   <div id="po-how" class="hidden">
