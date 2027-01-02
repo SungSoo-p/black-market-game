@@ -237,6 +237,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 .sy-h{font-weight:700;letter-spacing:.2em;text-align:center;font-size:15px;color:#c8f5d6}
 .sy-p{word-break:keep-all;font-size:clamp(12px,1.4vw,14px);line-height:1.6;color:#7fa18c;font-style:italic;border-left:2px solid #2c6b44;padding-left:10px}
 .sy-p b{color:#c8f5d6;font-weight:400}
+.sy-p b,.sy-l b{font-family:inherit}   /* 고정폭 글꼴(Consolas)의 굵은 0은 사선 때문에 줄을 그어 지운 글자처럼 보인다 */
 .sy-fine{font-size:12px;letter-spacing:.15em;color:#b07a7a;margin-top:2px}
 .sy-small{font-size:clamp(12px,1.35vw,13px)!important;color:#b89a9a;gap:6px!important}
 .sy-l{word-break:keep-all;margin:4px 0 0 20px;display:flex;flex-direction:column;gap:8px;font-size:clamp(13px,1.6vw,15px);line-height:1.55}
@@ -302,6 +303,7 @@ body.off #app{animation:tvoff .55s ease-in forwards}
 .po-boot,body.boot .po-off{display:none}body.boot .po-boot{display:inline}
 body.boot #poweroff{color:#8fb39c}body.boot .po-t{display:block;font-size:clamp(22px,3.4vw,34px);font-weight:700;letter-spacing:.25em;color:#c8f5d6}body.boot .po-s{display:block;font-size:clamp(14px,1.8vw,18px);letter-spacing:.4em;color:#d9902a;margin-top:2px}
 body.boot #poweroff small.po-go{display:block;font-size:12px;color:#6f8a7a;animation:poblink 1.6s ease-in-out infinite}
+body.boot #poweroff .po-warn{display:block;font-size:13px;line-height:1.7;letter-spacing:.02em;word-break:keep-all;text-wrap:balance;color:#c99a54}   /* 시작 전에 읽어야 하므로 깜빡이지 않는다 */
 /* 첫 화면의 설치 버튼과 안내 */
 #po-main{display:flex;flex-direction:column;align-items:center;gap:18px;padding:0 16px}
 #po-app{display:none;flex-direction:column;align-items:center;gap:6px;margin:8px 0 2px}

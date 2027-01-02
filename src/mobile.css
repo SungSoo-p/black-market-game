@@ -290,6 +290,8 @@ body.land #t-msg{position:absolute;left:24px;bottom:10px;margin:0;max-width:calc
 body.land .tv-left:has(#t-msg:not(:empty)) #best{visibility:hidden}   /* 안내는 최고 기록 자리에 잠깐 나온다 */
 body.land #poweroff{line-height:1.5}
 body.land #po-main{gap:min(12px,3vh)}
+body.land.boot #poweroff .po-warn{font-size:12px;line-height:1.45}
+body.land .po-warn br{display:none}
 body.land #po-app{margin:0;gap:4px}
 body.land #po-how{width:min(560px,100vw - 20px);gap:7px;padding:10px 16px;font-size:14px;line-height:1.45}
 body.land #po-how ol{gap:4px}
