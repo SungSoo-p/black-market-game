@@ -330,9 +330,10 @@ body.land #pause p,body.land #pause .q:nth-of-type(2){grid-row:2}
 body.land #btn-resume,body.land #btn-mute,body.land #btn-music{grid-row:3}
 body.land #btn-mute{grid-column:2}body.land #btn-music{grid-column:3}
 body.land #btn-menu,body.land #pause .q:nth-of-type(3){grid-row:4}
-body.land #pause .card button{min-height:44px;padding:3px 6px;font-size:14px;line-height:1.25;word-break:keep-all}
+body.land #pause button::before,body.land #t-set button::before{display:none}body.land #t-set .mi2{padding-left:12px}
+  body.land #pause .card button{min-height:44px;padding:3px 6px 3px 12px;font-size:14px;line-height:1.25;word-break:keep-all}
 body.land #pause #btn-resume{font-size:17px}
-body.land #pause #btn-full{min-height:32px;padding:0 6px}
+body.land #pause #btn-full{min-height:32px;padding:0 6px 0 12px}
 /* 거래 용어 안내: 네 가지를 두 칸씩, 요령과 버튼은 한 줄에 */
 body.land .tm-card{display:grid;grid-template-columns:auto minmax(0,1fr) 180px;column-gap:12px;width:min(760px,96vw);padding-top:10px}
 body.land .tm-card h2{margin:0;font-size:16px;line-height:1.3;white-space:nowrap}

@@ -611,6 +611,7 @@ function saveSound() { try { localStorage.setItem('bm_sound', JSON.stringify({ f
 function volLabels() {
   const fx = Math.round(sfx.fxVolume() * 100), bg = Math.round(sfx.musicVolume() * 100);
   $('vol-fx').value = $('vol-fx-t').value = fx; $('vol-bg').value = $('vol-bg-t').value = bg;
+  for (const id of ['vol-fx', 'vol-fx-t', 'vol-bg', 'vol-bg-t']) $(id).style.setProperty('--v', `${$(id).value}%`);   // 비디오 메뉴의 음량 막대: 여기까지 칸이 찬다
   document.querySelectorAll('.vn').forEach((el) => { el.value = el.dataset.v === 'fx' ? fx : bg; });
 }
 function setVol(kind, pct) {

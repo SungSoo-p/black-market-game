@@ -284,7 +284,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 #st-list .lock,#st-list .lock:hover{opacity:1;filter:brightness(.6)}
 #st-list .lock .tp-l{flex:0 1 auto;width:46%;margin-right:auto;clip-path:polygon(0 0,71% 0,78% 9%,70% 22%,84% 33%,76% 47%,92% 58%,81% 71%,88% 83%,79% 100%,0 100%)}   /* 라벨이 뜯겨 나갔다 */
 #t-stage .mi2{color:#d9b27a;border-color:#4a3219;background:rgba(0,0,0,.35)}#t-stage .mi2:hover{border-color:#d9b27a}
-.feed #st-list .st.sel{transition:transform .34s cubic-bezier(.5,0,.9,.6);transform:translateX(120vw)}
+.feed #st-list .st.sel{z-index:1;transition:transform .34s cubic-bezier(.5,0,.9,.6);transform:translateX(120vw)}
 .st{display:flex;justify-content:space-between;align-items:center;width:100%;padding:14px 16px;background:#0a1a10;border:2px solid #2c6b44;color:#9bd8ae;font-size:clamp(16px,2vw,20px);font-weight:700;letter-spacing:.06em;cursor:pointer;text-align:left}
 .st:hover{background:#0f2417;border-color:#2c6b44}
 .st.sel{border-color:#7fffb0;color:#f4fff7;box-shadow:0 0 12px rgba(120,255,170,.45)}
@@ -301,6 +301,34 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 .two{display:flex;gap:12px}
 .two>*{flex:1 1 0}
 .mi2{background:#0a1a10;border:1px solid #2c6b44;color:#9bd8ae;padding:9px}
+/* 일시정지·설정: 비디오 기기의 파란 설정 화면. 영문·숫자는 도트 글자, 한글은 검은 그림자를 두른 기본 글꼴. 고른 줄은 노란 띠와 ▶ */
+#pause,#t-set{--vb:#0d1774;--vy:#ffe45c}
+#pause{background:#070c42f2}
+#pause .card,#t-set{background:var(--vb);color:#eef1ff;text-shadow:1px 1px 0 #03062c}
+#pause .card{border-color:#2a37a8;box-shadow:0 0 0 6px #0a1260,0 20px 70px #000}
+#pause h2,#t-set::before{font:22px/29px Dot,ui-monospace,'Malgun Gothic',monospace;letter-spacing:.04em;color:#fff;text-align:left;animation:none}
+#pause h2{margin-bottom:0;font-weight:700;border-bottom:2px solid #5b68d8;padding-bottom:8px}
+#pause h2::before{content:'MENU ';font-weight:400}
+#pause p{text-align:left;color:#aeb7f2;font-size:13px}
+#t-set{padding:14px;max-width:348px;box-shadow:0 0 0 4px #0a1260}
+#t-set::before{content:'SETUP';border-bottom:2px solid #5b68d8;padding-bottom:4px}
+#pause button,#t-set button{position:relative;padding-left:34px;text-align:left;font-weight:700;letter-spacing:0;color:#eef1ff;border:1px solid #3543b8;background:#15208c;text-shadow:inherit}
+#pause button::before,#t-set button::before{content:'▶';position:absolute;left:13px;font:400 1em Dot,ui-monospace,monospace;opacity:0}
+#pause button:hover,#t-set button:hover,#pause button:focus-visible,#t-set button:focus-visible,#pause #btn-resume{color:#0a1150;background:var(--vy);border-color:var(--vy);text-shadow:none;outline:0;box-shadow:none}
+#pause button:hover::before,#t-set button:hover::before,#pause button:focus-visible::before,#t-set button:focus-visible::before,#pause #btn-resume::before{opacity:1}
+#pause .card:has(button:not(#btn-resume):hover) #btn-resume{color:var(--vy);background:#15208c}
+#pause .card:has(button:not(#btn-resume):hover) #btn-resume::before{opacity:0}
+#t-set .two button{padding-left:14px;word-break:keep-all}#t-set .two button::before{display:none}
+#pause .q,#t-set label{font-size:15px;font-weight:700}
+#pause select,#t-set select,#pause .vn,#t-set .vn{color:#fff;background:#070d4c;border:1px solid #5b68d8;text-shadow:none}
+#pause .vv,#t-set .vv,#pause .vn,#t-set .vn{font-family:Dot,ui-monospace,Consolas,monospace}
+/* 음량 막대: 칸칸이 찬다 */
+#pause input[type=range],#t-set input[type=range]{-webkit-appearance:none;appearance:none;height:16px;border-radius:0;background:repeating-linear-gradient(90deg,transparent 0 6px,var(--vb) 6px 9px),linear-gradient(90deg,var(--vy) var(--v,70%),#3442b4 0)}
+#pause input[type=range]::-webkit-slider-thumb,#t-set input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:8px;height:22px;background:#fff;border:0;border-radius:0;box-shadow:0 0 0 2px var(--vb)}
+#pause input[type=range]::-moz-range-thumb,#t-set input[type=range]::-moz-range-thumb{width:8px;height:22px;background:#fff;border:0;border-radius:0;box-shadow:0 0 0 2px var(--vb)}
+#pause input[type=range]:focus-visible,#t-set input[type=range]:focus-visible{outline:2px solid var(--vy);outline-offset:3px}
+#t-set .vol input[type=range]{flex-shrink:1}#t-set select{min-width:0}
+@media (max-height:760px){#t-set{padding:10px 12px;gap:8px}#t-set::before{display:none}}
 #t-msg{min-height:20px;margin-top:8px;font-size:13px;color:#e0952e;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace}
 .tv-bottom{display:flex;flex-direction:column;gap:10px}
 .notice{max-width:410px;padding:12px 16px 12px;background:rgba(2,14,8,.72);border:2px dashed #4aa86c;box-shadow:0 0 0 3px #03100a,0 0 0 5px #2f7a4c,0 0 18px rgba(60,255,130,.18);font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;color:#9fe6b4}
