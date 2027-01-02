@@ -41,14 +41,14 @@ button:disabled{opacity:.4;cursor:not-allowed}
 #side section{flex:1;min-height:0;display:flex;flex-direction:column;border-bottom:1px solid var(--line)}
 #side h3{font-size:12px;padding:6px 10px;color:var(--dim);background:#0d141b;letter-spacing:.06em}
 #side ul{list-style:none;overflow:auto;flex:1;padding:4px 10px}
-#side li{font-size:12.5px;line-height:1.45;padding:5px 0;border-bottom:1px dashed #1a2530;word-break:keep-all}
+#side li{font-size:12.5px;line-height:1.45;padding:5px 0;border-bottom:1px dashed #173d28;word-break:keep-all}
 #side li small{color:var(--dim);font-family:ui-monospace,Consolas,'Malgun Gothic',monospace;margin-right:6px}
 /* 통합 피드: 종류별 글자색과 꼬리표, 거르기(#feed[data-f]) */
 #log li.k-hint{color:#c9b27a}
 #log li.k-sys{color:#e6a97a}
 #log li.k-sys.horror{color:var(--warn);font-weight:700}
 #log li.k-news.horror{color:var(--warn)}
-#log .tg{display:inline-block;min-width:30px;margin-right:6px;padding:0 4px;font-size:10.5px;font-weight:600;text-align:center;border:1px solid;border-radius:2px;line-height:15px}
+#log .tg{display:inline-block;min-width:30px;margin-right:6px;padding:0 4px;font-size:10.5px;font-weight:600;text-align:center;border:1px solid;line-height:15px}
 #log .k-news .tg{color:#cfd8de;border-color:#4a5a66}
 #log .k-hint .tg{color:#e2c27a;border-color:#7a6a3a}
 #log .k-order .tg{color:#5fe39a;border-color:#2f6a4a}
@@ -349,12 +349,14 @@ body.on #app{animation:tvon .95s cubic-bezier(.25,.6,.3,1) both}
 
 .liq{color:#ff6b6b;font-weight:700}
 
-/* ───── 거래 화면: 불 꺼진 사무실의 낡은 단말기 ───── */
+/* ───── 거래 화면: 90년대 증권 단말기 ─────
+   칸 사이는 초록 선, 이름표는 호박색, 숫자와 영문은 도트 글꼴(dot.js). 글자와 버튼의 자리는 그대로이고 움직이는 것은 더하지 않는다 */
 :root{--bg:#030405;--panel:#080b0d;--line:#141a1f;--txt:#aeb8bf;--dim:#56626b;--up:#1fd673;--down:#e83a3a}
-#trade{background:#000}
-#top,#list,#center,#side,#bottom{background:linear-gradient(180deg,#0a0d10 0%,#070909 100%)}
-#side h3{background:#060809;color:#4e5a62}
-.stock.sel{background:#10161b}
+#trade{--panel:#040906;--line:#1b4a30;--down:#ff5348;--txt:#c2dccb;--dim:#7d9f8a;--amb:#dd9c33;--on:#0e2c1b;--edge:#2f7a4c;background:#256b45;color:var(--txt)}
+#trade :is(#clock,#assets,#cash,#goalv,.stagetag,#clock-left,#phead>:not(.pos),.stock .nm>span:first-child,.stock .pr,#pos-total,.posrow b,.posrow .pl2,.segs,.pcts,input,#preview dd,#log small,#mt-pos){font-family:Dot,ui-monospace,Consolas,'Malgun Gothic',monospace}
+#trade :is(.stock .nm>span:first-child,.seg,.pct){line-height:1.33}   /* 원래 글꼴(맑은 고딕)의 줄 높이 */
+:where(#trade) button{background:#08150d;border-color:#245c3d}:where(#trade) button:hover{background:#123222;border-color:#4fbf80}
+.stock.sel{background:var(--on)}.stock:hover{background:#0a1d12}
 #trade::before,#trade::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:6}
 /* 필름 그레인(SVG 난수 무늬, 외부 파일 없음) + 더러운 유리 얼룩 + 깊은 비네팅 */
 #trade::after{
@@ -442,7 +444,7 @@ body.zooming #hud,body.zooming #h-hover,body.zooming #h-tips{visibility:hidden}
 #feed li em{font-style:normal;font-size:10px;border:1px solid #6a5a3a;color:#d8b46a;padding:0 3px}
 #log-pend button{float:right;padding:1px 7px;font-size:11px;background:#2a1010;border-color:#6a2a2a;color:#ffb0b0}
 #chart{cursor:crosshair}
-#cmenu{position:absolute;z-index:8;width:200px;background:#0b0f12f2;border:1px solid #3a4a55;box-shadow:0 6px 24px #000;display:flex;flex-direction:column;gap:4px;padding:8px}
+#cmenu{position:absolute;z-index:8;width:200px;background:#06100af2;border:3px double var(--edge);box-shadow:0 6px 24px #000;display:flex;flex-direction:column;gap:4px;padding:8px}
 #cmenu.hidden{display:none}
 #cmenu .cm-h{font-size:12px;color:#aeb8bf;margin-bottom:4px}#cmenu .cm-h b{color:#fff;font-size:14px}#cmenu .cm-h span{display:block;color:var(--dim);font-size:11px}
 #cmenu button{text-align:left;padding:6px 9px;font-weight:700}
@@ -465,26 +467,27 @@ body.zooming #hud,body.zooming #h-hover,body.zooming #h-tips{visibility:hidden}
 /* ───── 거래 화면 v3: 주문 티켓 · 내 포지션 · 알림 탭 ───── */
 #trade{grid-template-columns:236px minmax(0,1fr) 330px;grid-template-rows:64px minmax(0,1fr)}
 #top .cell{padding:6px 14px}
-#top .lb{font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#top .lb em{font-style:normal;color:#8a7a55}
+#top .lb{font-size:11px;color:var(--amb);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#top .lb em{font-style:normal}
 #top .lb em.urgent{color:#ff6b6b;animation:blink .8s infinite}
-#top .lb .stagetag{color:#cfd8e3;font-weight:700}
+#top .lb .stagetag{color:var(--txt);font-weight:700}
 #top .lb .stagetag.hunt{color:#ff4040;animation:blink .8s infinite}
-#top .gauge{height:4px;margin-top:4px;border:0;background:#141c22}
-.timebar i{background:#4f6b7d}
+#top .gauge{height:4px;margin-top:4px;border:0;background:#10271a}
+#top .gauge::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 5px,#040906 5px 7px)}   /* 칸칸이 켜지는 막대 */
+.timebar i{background:#3f9f68}
 #top .goal{min-width:260px;flex:1.4}
 #top .clockcell{flex:1.35}   /* STAGE n/5 · 사냥 · 남은 시간이 잘리지 않게 */
 #top .acts{flex:0 0 auto;flex-direction:row;align-items:center;gap:6px;border-right:0}
 #top .acts button{padding:8px 10px;font-size:13px;white-space:nowrap}
-kbd{font:11px ui-monospace,Consolas,'Malgun Gothic',monospace;border:1px solid #3a4a55;border-bottom-width:2px;padding:0 4px;margin-left:5px;color:#9fb0bc;background:#0b1015}
+kbd{font:11px ui-monospace,Consolas,'Malgun Gothic',monospace;border:1px solid #2f7a4c;border-bottom-width:2px;padding:0 4px;margin-left:5px;color:#9fd6b3;background:#07140d}
 #list{display:flex;flex-direction:column;min-height:0}
-#list h3{font-size:11px;padding:7px 12px;color:#5d6d78;background:#060809;letter-spacing:.08em;border-bottom:1px solid var(--line)}
+#list h3{font-size:11px;padding:7px 12px;color:#ffb83d;background:#1c1304;letter-spacing:.08em;border-bottom:1px solid var(--line)}
 #list h3 small{float:right;font:12px ui-monospace,Consolas,'Malgun Gothic',monospace}
 #stocks{flex:0 0 auto}
 #positions{flex:1;overflow:auto;min-height:0}
-.posrow{padding:8px 10px 8px 12px;border-left:3px solid transparent;border-bottom:1px dashed #1a2530;cursor:pointer}
-.posrow:hover{background:#0e1419}
-.posrow.long{border-left-color:#1d6f8a}.posrow.short{border-left-color:#6b3fa0}.posrow.sel{background:#10161b}
+.posrow{padding:8px 10px 8px 12px;border-left:3px solid transparent;border-bottom:1px dashed var(--line);cursor:pointer}
+.posrow:hover{background:#0a1d12}
+.posrow.long{border-left-color:#1d6f8a}.posrow.short{border-left-color:#6b3fa0}.posrow.sel{background:var(--on)}
 .posrow .pl1,.posrow .pl2{display:flex;justify-content:space-between;align-items:center;gap:6px}
 .posrow .side{font-size:12px}.posrow.long .side{color:#4fd1ff}.posrow.short .side{color:#d9b8ff}
 .posrow .pl2{font:13px ui-monospace,Consolas,'Malgun Gothic',monospace;margin-top:4px}
@@ -494,31 +497,31 @@ kbd{font:11px ui-monospace,Consolas,'Malgun Gothic',monospace;border:1px solid #
 #side{overflow:hidden}
 #side #ticket{flex:0 1 auto;overflow:auto;padding:10px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:7px}
 #ticket .tabs{display:grid;grid-template-columns:1fr 1fr}
-.tab{padding:9px;font-weight:700;font-size:15px;color:var(--dim);background:#0b1015}
+.tab{padding:9px;font-weight:700;font-size:15px;color:var(--dim);background:#07120b}
 .tab.buy.on{color:#04140b;background:#1fc46a;border-color:#1fc46a}
 .tab.sell.on{color:#1a0505;background:#ff5a5a;border-color:#ff5a5a}
 .tab small{font-size:11px;font-weight:500;margin-left:6px;opacity:.75}
 #ticket .acts{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px}
-.act{padding:6px 4px;font-size:12.5px;color:#8a98a2;background:#0b1015}
-.act.on{color:#e8eef2;background:#16222c;border-color:#5a7a8a;font-weight:700}
+.act{padding:6px 4px;font-size:12.5px;color:var(--dim);background:#07120b}
+.act.on{color:#f0fff5;background:#154429;border-color:#59d08c;font-weight:700}
 .act.has:not(.on){color:#d8b46a}
 .t-top{display:flex;gap:4px}
-.what{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;padding:6px 8px;background:#0b1015;border-left:3px solid;line-height:1.4}
-.q-btn{flex:0 0 28px;padding:0;font-size:14px;font-weight:700;color:#8fd0ff;background:#0b1015;border-color:#2a5a7a}
+.what{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;padding:6px 8px;background:#07120b;border-left:3px solid;line-height:1.4}
+.q-btn{flex:0 0 28px;padding:0;font-size:14px;font-weight:700;color:#ffb83d;background:#1c1304;border-color:#7a5a1c}
 .what.buy{border-color:#1fc46a}.what.short{border-color:#a855f7}.what.sell{border-color:#ff5a5a}.what.cover{border-color:#4fd1ff}
 #ticket .row{display:flex;align-items:center;gap:6px}
-#ticket .lb{width:56px;flex:0 0 56px;font-size:12px;color:var(--dim)}
+#ticket .lb{width:56px;flex:0 0 56px;font-size:12px;color:var(--amb)}
 .segs{display:flex;flex:1}.segs .seg{flex:1;padding:6px 4px;font-size:13px}
-.seg.on{background:#1d3b4a;border-color:#4fd1ff;color:#e8f8ff;font-weight:700}
+.seg.on{background:#154429;border-color:#59d08c;color:#f0fff5;font-weight:700}
 .stepper{display:flex;flex:1;min-width:0}
 .stepper button{width:30px;flex:0 0 30px;padding:6px 0;font-size:15px}
-.stepper input{flex:1;min-width:0;width:0;background:#0b1218;color:var(--txt);border:1px solid var(--line);border-left:0;border-right:0;padding:6px 8px;font-size:15px;text-align:right}
-.stepper input:disabled{color:#5d6d78}
+.stepper input{flex:1;min-width:0;width:0;background:#020503;color:#ffcf6a;border:1px solid #245c3d;border-left:0;border-right:0;padding:6px 8px;font-size:15px;text-align:right}
+.stepper input:disabled{color:#7d9f8a}
 .mini{padding:6px 8px;font-size:12px;flex:0 0 50px}
 .unit{font-size:12px;color:var(--dim);flex:0 0 50px}
 .pcts button{flex:1;padding:4px 0;font-size:12px}
 #lev-row.off{opacity:.3;pointer-events:none}
-#preview{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12.5px;padding:7px 9px;background:#0a0e12;border:1px solid #182129}
+#preview{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;font-size:12.5px;padding:5px 7px;background:#020503;border:3px double var(--edge)}
 #preview dt{color:var(--dim)}
 #preview dd{text-align:right;font-family:ui-monospace,Consolas,'Malgun Gothic',monospace}
 #preview .err{color:#ffb000;font-family:Malgun Gothic,system-ui,sans-serif}
@@ -529,8 +532,8 @@ kbd{font:11px ui-monospace,Consolas,'Malgun Gothic',monospace;border:1px solid #
 #ticket .panic{padding:6px;font-size:12px;color:#ff9a9a;border-color:#4a1a1a;background:#140808}
 #side #feed{flex:1 1 140px;min-height:120px;display:flex;flex-direction:column;border-bottom:0}
 .ftabs{display:flex}
-.ftabs button{flex:1;padding:7px 2px;font-size:12px;border-width:0 0 2px;border-color:transparent;background:#060809;color:#6d7a83;position:relative}
-.ftabs button.on{color:#e8eef2;border-bottom-color:var(--warn)}
+.ftabs button{flex:1;padding:7px 2px;font-size:12px;border-width:0 0 2px;border-color:transparent;background:#1c1304;color:#a98a4e;position:relative}
+.ftabs button.on{color:#ffcf6a;border-bottom-color:var(--warn)}
 .ftabs button.new::after{content:"";position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:#4fd1ff}
 .ftabs button.alert::after{background:#ff4040;box-shadow:0 0 6px #ff4040}
 #fee-total{font-size:11px;color:#7a6a4a;padding:3px 10px;text-align:right}
@@ -543,7 +546,7 @@ kbd{font:11px ui-monospace,Consolas,'Malgun Gothic',monospace;border:1px solid #
   .what{font-size:11.5px;padding:3px 7px}
   .stepper button,.stepper input,.segs .seg,.mini{padding-top:4px;padding-bottom:4px}
   .pcts button{padding:2px 0}
-  #preview{gap:0 10px;padding:4px 8px;font-size:12px}
+  #preview{gap:0 10px;padding:2px 6px;font-size:12px}
   .submit{padding:8px}
   #ticket .panic{padding:4px}
   #ticket #status{min-height:0}
@@ -560,7 +563,7 @@ kbd{font:11px ui-monospace,Consolas,'Malgun Gothic',monospace;border:1px solid #
 #side #feed{min-height:150px}
 #btn-resume{background:#0d3a22;border-color:#22a05a;color:#d6ffe6}#btn-resume:hover{background:#125230}
 .keys{font-size:13px;color:#7fb393}
-#chint{font-size:12px;color:#74838d}
+#chint{font-size:12px;color:var(--dim)}
 #end-desc{word-break:keep-all}
 .big.go{background:#0d3a22;border-color:#22a05a;color:#d6ffe6}.big.go:hover{background:#125230}
 .st-d{display:block;margin-top:3px;font-size:11.5px;font-weight:400;letter-spacing:0;color:#6fa585}
@@ -579,7 +582,7 @@ body.lowfx #center::after{animation:none!important}
 @keyframes near{0%,100%{opacity:1}50%{opacity:.8}}
 /* 안내 줄은 오른쪽 아래에 겹쳐 띄운다: 떴다 사라질 때 비상 청산 버튼과 피드를 밀지 않게 */
 #side{position:relative}
-#ticket #status{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:7px 14px 12px;background:#0d151b;border-top:1px solid #35506a;color:#c4d0d8}
+#ticket #status{position:absolute;left:0;right:0;bottom:0;z-index:2;padding:7px 14px 12px;background:#0a1d12;border-top:1px solid #4fbf80;color:#d6f2e0}
 /* 문구멍·CCTV 아이콘: 평소엔 흐리게, 첫 노크 동안 한 번만 밝힌다 */
 .ic{width:15px;height:15px;margin-right:5px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round;opacity:.55}
 body.knock-tip #btn-look,body.knock-tip #btn-cctv{opacity:1;color:#fff3cf;border-color:#ffcf6a;box-shadow:0 0 12px rgba(255,200,90,.55)}
@@ -599,12 +602,12 @@ body.knock-tip .ic{opacity:1}
 
 /* 거래 용어 안내(main.js openTerms): 왼쪽 표식은 주문 칸의 실제 버튼과 같은 모양. 뒤의 거래 화면이 비쳐 어느 버튼 이야기인지 보인다 */
 #terms{background:#040609a0;--tb:20px}   /* --tb: 카드 아래 여백 */
-.tm-card{width:min(560px,92vw);max-height:96vh;overflow-y:auto;padding:20px 28px 0;word-break:keep-all}
+.tm-card{--panel:#040906;width:min(560px,92vw);max-height:96vh;overflow-y:auto;padding:18px 26px 0;border:3px double #2f7a4c;word-break:keep-all}
 .tm-card h2{margin:0 0 4px;font-size:19px;text-align:center}
 .tm-sub{font-size:12.5px;text-align:center;color:#74838d}
 .tm-card dl{display:grid;gap:12px;margin:16px 0 14px}
 .tm-card dl>div{display:grid;grid-template-columns:100px minmax(0,1fr);gap:16px;align-items:center}
-.tm-k{display:block;padding:2px 0;text-align:center;font-size:13.5px;font-weight:700;color:#e8f8ff;background:#1d3b4a;border:1px solid #4fd1ff}
+.tm-k{display:block;padding:2px 0;text-align:center;font-size:13.5px;font-weight:700;color:#f0fff5;background:#154429;border:1px solid #59d08c}
 .tm-k.up1{color:#04140b;background:#1fc46a;border-color:#1fc46a}.tm-k.dn1{color:#1a0505;background:#ff5a5a;border-color:#ff5a5a}
 .tm-card svg{display:block;width:100%;margin-top:5px;fill:none;stroke-width:1.8;stroke-linejoin:round}
 .tm-card text{fill:#8fa0ac;font-size:10.5px}

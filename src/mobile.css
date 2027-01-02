@@ -83,7 +83,7 @@ body.m #trade{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:a
 body.m #trade::after{opacity:.18;animation:none}
 body.m #top,body.m #list,body.m #side{display:contents}
 body.m #list h3{display:none}
-body.m #top .cell{background:#0a0d10;padding:3px 10px;border:0;min-width:0}
+body.m #top .cell{background:var(--panel);padding:3px 10px;border:0;min-width:0}
 body.m #top .cell:not(.acts){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:6px}
 body.m #top .cell b{font-size:14px}
 body.m #top .lb{font-size:10.5px}
@@ -93,13 +93,13 @@ body.m #top .goal{grid-area:goal;gap:0 6px!important}
 body.m #top .cell:nth-child(2){grid-area:assets}
 body.m #top .cell:nth-child(3){grid-area:cash}
 body.m #top .cell:nth-child(3) em,body.m .goal .lb .gw{display:none}
-body.m #stocks{grid-area:stocks;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#141a1f}
-body.m .stock{padding:5px 6px;border:0;border-bottom:2px solid transparent;background:#0a0d10;min-height:46px}
-body.m .stock.sel{border-bottom-color:var(--warn);background:#141c23}
+body.m #stocks{grid-area:stocks;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#256b45}
+body.m .stock{padding:5px 6px;border:0;border-bottom:2px solid transparent;background:var(--panel);min-height:46px}
+body.m .stock.sel{border-bottom-color:var(--warn);background:var(--on)}
 body.m .stock .kd,body.m .stock .tag{display:none}
 body.m .stock .nm{font-size:11.5px;white-space:nowrap;overflow:hidden}
 body.m .stock .nm span{overflow:hidden;text-overflow:ellipsis}
-body.m .stock .ptag{position:absolute;right:3px;top:3px;margin:0;font-size:9px;background:#0a0d10}
+body.m .stock .ptag{position:absolute;right:3px;top:3px;margin:0;font-size:9px;background:var(--panel)}
 body.m .stock{position:relative}
 body.m .stock .pr{font-size:11px;flex-direction:column;line-height:1.3}
 body.m #center{grid-area:center;padding:4px 8px 2px}
@@ -114,19 +114,19 @@ body.m #cmenu.hidden{display:none}
 body.m #cmenu .cm-h,body.m #cmenu .cm-x{grid-column:1/3}
 body.m #cmenu button{min-height:38px;font-size:13px}
 
-body.m #mticker{grid-area:ticker;display:block;height:35px;padding:3px 10px;overflow:hidden;background:#080b0d;font-size:11.5px;line-height:14.5px;color:#9aa7b0;word-break:keep-all;text-align:left;border:0}
+body.m #mticker{grid-area:ticker;display:block;height:35px;padding:3px 10px;overflow:hidden;background:#1c1304;font-size:11.5px;line-height:14.5px;color:#a9bdb0;word-break:keep-all;text-align:left;border:0}
 body.m #mticker.k-hint{color:#e2c27a}body.m #mticker.k-news{color:#cfd8de}body.m #mticker.k-order{color:#5fe39a}body.m #mticker.k-sys{color:#ff9a6a}
-body.m #mticker.k-toast{color:#fff3cf;background:#16222c}
-body.m #mtabs{grid-area:tabs;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr) 42px;background:#060809}
-body.m #mtabs button{position:relative;padding:0 4px;min-height:32px;font-size:12.5px;white-space:nowrap;overflow:hidden;border-width:0 0 2px;border-color:transparent;background:#060809;color:#7d8b95}
-body.m #mtabs button.on{color:#fff;border-bottom-color:var(--warn);background:#10161b}
-body.m #mtabs small{font:11px ui-monospace,Consolas,'Malgun Gothic',monospace}
-body.m #mtabs .q-btn{font-size:14px;color:#8fd0ff}
+body.m #mticker.k-toast{color:#fff3cf;background:#0e2c1b}
+body.m #mtabs{grid-area:tabs;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr) 42px;background:#07120b}
+body.m #mtabs button{position:relative;padding:0 4px;min-height:32px;font-size:12.5px;white-space:nowrap;overflow:hidden;border-width:0 0 2px;border-color:transparent;background:#07120b;color:var(--dim)}
+body.m #mtabs button.on{color:#ffcf6a;border-bottom-color:var(--warn);background:#1c1304}
+body.m #mtabs small{font:11px Dot,ui-monospace,Consolas,'Malgun Gothic',monospace}
+body.m #mtabs .q-btn{font-size:14px;color:#ffb83d}
 body.m #mtabs button.new::after{content:"";position:absolute;top:6px;right:10px;width:7px;height:7px;border-radius:50%;background:#4fd1ff}
 body.m #mtabs button.alert::after{background:#ff4040;box-shadow:0 0 6px #ff4040}
 
 /* 세 칸이 같은 자리를 쓴다. 높이는 늘 주문 칸이 정해서, 탭을 바꿔도 차트와 버튼이 움직이지 않는다 */
-body.m #side #ticket,body.m #positions,body.m #side #feed{grid-area:panel;visibility:hidden;min-height:0;background:#080a0c}
+body.m #side #ticket,body.m #positions,body.m #side #feed{grid-area:panel;visibility:hidden;min-height:0;background:var(--panel)}
 body.m #positions,body.m #side #feed{height:0;min-height:100%;overflow:auto}
 body.m[data-mt="order"] #side #ticket,body.m[data-mt="pos"] #positions,body.m[data-mt="feed"] #side #feed{visibility:visible;z-index:1}
 body.m #side #ticket{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:5px 4px;padding:6px 8px;align-content:start;overflow-y:auto}
@@ -151,7 +151,7 @@ body.m .stepper button{flex:0 0 38px;font-size:18px}
 body.m .stepper input{padding:2px 6px}
 body.m #ticket .pcts{gap:3px}
 body.m .pcts button{font-size:11.5px}
-body.m #preview{grid-template-columns:auto 1fr auto 1fr;gap:0 6px;min-height:55px;align-content:center;padding:4px 7px;font-size:10.5px;line-height:15px}
+body.m #preview{grid-template-columns:auto 1fr auto 1fr;gap:0 6px;min-height:55px;align-content:center;padding:2px 5px;font-size:10.5px;line-height:15px}
 body.m #preview dt,body.m #preview dd{white-space:nowrap}
 body.m #preview dd:nth-of-type(odd):last-child{grid-column:2/5}
 body.m #preview .err{white-space:normal}
@@ -213,7 +213,7 @@ body.m[data-mode="hide"] #h-help,body.touch[data-mode="hide"] #h-help,body.m[dat
   body.m #mtabs button{min-height:28px}
   body.m .tab{min-height:34px}
   body.m #side #ticket{gap:4px;padding:4px 8px}
-  body.m #preview{padding:2px 7px;min-height:49px}
+  body.m #preview{padding:0 5px;min-height:49px}
   body.m #ticket .submit{min-height:38px}
   body.m .segs .seg,body.m .stepper button,body.m .mini,body.m .pcts button{min-height:30px}
 }
@@ -396,7 +396,7 @@ body.land #secret .big{grid-row:5;position:sticky;bottom:0;margin:8px 0 0;paddin
   body.land #ticket .pcts{gap:1px}
   body.land #ticket .tab small{font-size:9px;letter-spacing:-.04em;white-space:nowrap}
   body.land #ticket .submit{font-size:13px}
-  body.land #preview{grid-template-columns:auto 1fr;padding:3px 7px;line-height:13px}
+  body.land #preview{grid-template-columns:auto 1fr;padding:1px 5px;line-height:13px}
   body.land #preview dd:nth-of-type(odd):last-child{grid-column:auto}
   body.land:has(iframe[title^="Powered by Netlify"]) #mticker{height:var(--nb);padding:4px calc(10px + var(--bw) - var(--aw)) 4px 10px;line-height:14px;white-space:normal}
 }

@@ -8,7 +8,9 @@ import { createOffice } from './office.js';
 import { VISIT } from './motion.js';
 import * as sfx from './audio.js';
 import { initCrt, setRisk as crtRisk, burst as crtBurst, shake as shakeScreen, titleMode, updateBarrelMap, drawBezel } from './crt.js';
-import { initTape, tapeTick, tapePlay, tapePause, tapeStop, tapeRewind, tapeHit, osdOff, dots } from './vhs.js';
+import { initTape, tapeTick, tapePlay, tapePause, tapeStop, tapeRewind, tapeHit, osdOff } from './vhs.js';
+import { dots, installDot } from './dot.js';
+installDot();
 import { initMobile, isPhone, isTouch, tt, fitUi, uiZ } from './mobile.js';
 import { initApp, canFull, isFull, setFull, quitApp, canInstall, install, howTo, sendWays, sendFile, site } from './app.js';
 import { story, develop, print, fill, won } from './paper.js';
@@ -415,32 +417,32 @@ function renderHud() {
 }
 // 사무실 큰 CRT 모니터에 비치는 축소판 거래 화면(512×360): 상단 지표 · 종목 목록 · 선택 종목 캔들 · 주문 패널. 3D 화면에서 0.25초마다 다시 그린다.
 function drawMini(g, W, H) {
-  const m = S.market, UPc = '#00E676', DNc = '#FF4040', DIMc = '#6f8294';
-  g.fillStyle = '#05080b'; g.fillRect(0, 0, W, H);
+  const m = S.market, UPc = '#00E676', DNc = '#FF4040', DIMc = '#7d9f8a', AMB = '#dd9c33';
+  g.fillStyle = '#040906'; g.fillRect(0, 0, W, H);
   const r = profitRate(m), cd = hideCooldownLeft(S);
-  g.fillStyle = '#0c1319'; g.fillRect(0, 0, W, 44);
-  [[`STAGE ${S.stage || 1}/${CFG.STAGE.COUNT}`, clock(), '#e6ecef'], ['총자산', fe(totalAssets(m)), '#e6ecef'], ['현금', fe(m.cash), '#e6ecef'],
+  g.fillStyle = '#256b45'; g.fillRect(0, 44, W, 2); g.fillRect(112, 46, 2, H); g.fillRect(W - 128, 46, 2, H);
+  [[`STAGE ${S.stage || 1}/${CFG.STAGE.COUNT}`, clock(), '#c2dccb'], ['총자산', fe(totalAssets(m)), '#c2dccb'], ['현금', fe(m.cash), '#c2dccb'],
     ['수익률', (r >= 0 ? '+' : '') + r.toFixed(2) + '%', r >= 0 ? UPc : DNc], ['목표', goalRate(m).toFixed(1) + '%', '#FFB000']].forEach(([a, b, c], i) => {
-    const x = 10 + i * 100; g.fillStyle = DIMc; g.font = '11px sans-serif'; g.fillText(a, x, 16); g.fillStyle = c; g.font = 'bold 15px monospace'; g.fillText(b, x, 36);
+    const x = 10 + i * 100; g.fillStyle = AMB; g.font = '11px sans-serif'; g.fillText(a, x, 16); g.fillStyle = c; g.font = '15px Dot, monospace'; g.fillText(b, x, 36);
   });
   g.fillStyle = '#FFB000'; g.fillRect(410, 40, Math.min(1, goalRate(m) / 100) * 92, 3);
-  const LW = 112; g.fillStyle = '#0a1016'; g.fillRect(0, 46, LW, H - 46);
+  const LW = 112;
   STOCKS.forEach((s, i) => {
     const y = 50 + i * 56, on = s.sym === sel;
-    if (on) { g.fillStyle = '#132029'; g.fillRect(0, y, LW, 52); g.fillStyle = '#FFB000'; g.fillRect(0, y, 3, 52); }
-    g.fillStyle = s.special ? '#A855F7' : '#dfe6ea'; g.font = 'bold 12px sans-serif'; g.fillText(s.name, 8, y + 17);
+    if (on) { g.fillStyle = '#0e2c1b'; g.fillRect(0, y, LW, 52); g.fillStyle = '#FFB000'; g.fillRect(0, y, 3, 52); }
+    g.fillStyle = s.special ? '#A855F7' : '#c2dccb'; g.font = '12px Dot, sans-serif'; g.fillText(s.name, 8, y + 17);
     if (!m.listed[s.sym]) { g.fillStyle = DIMc; g.font = '11px sans-serif'; g.fillText('상장 대기 03:00', 8, y + 40); return; }
     const pct = (m.prices[s.sym] / m.ref[s.sym] - 1) * 100;
-    g.font = '12px monospace'; g.fillStyle = '#cfd8e3'; g.fillText(fe(m.prices[s.sym]), 8, y + 40);
+    g.font = '12px Dot, monospace'; g.fillStyle = '#c2dccb'; g.fillText(fe(m.prices[s.sym]), 8, y + 40);
     g.fillStyle = pct >= 0 ? UPc : DNc; g.textAlign = 'right'; g.fillText((pct >= 0 ? '+' : '') + pct.toFixed(2) + '%', LW - 6, y + 40); g.textAlign = 'left';
   });
   const CX = LW + 6, CW = W - LW - 6 - 130, st = STOCKS.find((x) => x.sym === sel);
   const pct = m.listed[sel] ? (m.prices[sel] / m.ref[sel] - 1) * 100 : 0;
-  g.fillStyle = '#e6ecef'; g.font = 'bold 14px sans-serif'; g.fillText(st.name, CX + 4, 66);
-  g.fillStyle = pct >= 0 ? UPc : DNc; g.font = 'bold 17px monospace'; g.fillText(m.listed[sel] ? fe(m.prices[sel]) : '—', CX + 10 + g.measureText(st.name).width * 1.25, 66);
+  g.fillStyle = '#c2dccb'; g.font = '14px Dot, sans-serif'; g.fillText(st.name, CX + 4, 66);
+  g.fillStyle = pct >= 0 ? UPc : DNc; g.font = '17px Dot, monospace'; g.fillText(m.listed[sel] ? fe(m.prices[sel]) : '—', CX + 10 + g.measureText(st.name).width * 1.25, 66);
   const cur = m.cur[sel], list = (cur && cur.n > 0 ? m.candles[sel].concat([cur]) : m.candles[sel]).slice(-36);
   const top = 78, ph = H - top - 60, vh = 40;
-  g.strokeStyle = '#1b2631'; g.lineWidth = 1;
+  g.strokeStyle = '#173d28'; g.lineWidth = 1;
   for (let k = 0; k <= 4; k++) { const y = top + (ph * k) / 4 + 0.5; g.beginPath(); g.moveTo(CX, y); g.lineTo(CX + CW, y); g.stroke(); }
   if (list.length) {
     let hi = -Infinity, lo = Infinity, vmax = 1;
@@ -454,11 +456,11 @@ function drawMini(g, W, H) {
       const vv = (c.v / vmax) * vh; g.globalAlpha = 0.6; g.fillRect(Math.round(x - bw * 0.35), H - 8 - vv, Math.max(1, Math.round(bw * 0.7)), vv); g.globalAlpha = 1;
     });
   } else { g.fillStyle = DIMc; g.font = '13px sans-serif'; g.fillText('상장 대기 중…', CX + 10, top + 30); }
-  const RX = W - 126; g.fillStyle = '#0a1016'; g.fillRect(RX, 46, 126, H - 46);
-  g.fillStyle = '#0d6b3c'; g.fillRect(RX + 6, 54, 56, 22); g.fillStyle = '#1a2128'; g.fillRect(RX + 64, 54, 56, 22);
+  const RX = W - 126;
+  g.fillStyle = '#0d6b3c'; g.fillRect(RX + 6, 54, 56, 22); g.fillStyle = '#08150d'; g.fillRect(RX + 64, 54, 56, 22);
   g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillStyle = '#eafff0'; g.fillText('매수', RX + 34, 70); g.fillStyle = '#ff9a9a'; g.fillText('매도', RX + 92, 70);
   const h = m.holdings[sel], pos = h.qty ? `롱 ${fe(h.qty)}주` : h.sq ? `숏 ${fe(h.sq)}주` : '포지션 없음';
-  g.fillStyle = '#aeb8bf'; g.font = '11px sans-serif'; g.fillText(pos, RX + 63, 100);
+  g.fillStyle = '#c2dccb'; g.font = '11px sans-serif'; g.fillText(pos, RX + 63, 100);
   g.fillStyle = '#0f5a32'; g.fillRect(RX + 6, 112, 114, 30); g.fillStyle = '#eafff0'; g.font = 'bold 12px sans-serif'; g.fillText(st.name.split(' ')[0] + ' 매수', RX + 63, 132);
   g.fillStyle = '#3a1414'; g.fillRect(RX + 6, 150, 114, 22); g.fillStyle = '#ff7a7a'; g.font = '11px sans-serif'; g.fillText('⚠ 비상 전량 청산', RX + 63, 165);
   g.fillStyle = cd > 0 ? '#FFB000' : '#5fe39a'; g.font = 'bold 12px monospace'; g.fillText(cd > 0 ? `은신 대기 ${Math.ceil(cd)}s` : '은신 가능', RX + 63, 196);

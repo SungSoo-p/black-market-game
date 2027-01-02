@@ -1,6 +1,6 @@
 // Canvas 2D 캔들스틱 + 거래량. 최근 100개만 그린다.
 import { uiZ } from './mobile.js';
-const UP = '#00E676', DOWN = '#FF4040', SP = '#A855F7', GRID = '#1b2631', DIM = '#6f8294', WARN = '#FFB000';
+const UP = '#00E676', DOWN = '#FF4040', SP = '#A855F7', GRID = '#1f5238', DIM = '#7d9f8a', WARN = '#FFB000', NUM = '11px Dot, ui-monospace, Consolas, "Malgun Gothic", monospace';
 
 const SIDE_COL = { buy: '#1fd673', sell: '#ff5a5a', short: '#c08cff', cover: '#7fc8ff' };
 const SIDE_TXT = { buy: '매수', sell: '매도', short: '공매도', cover: '환매' };
@@ -31,10 +31,10 @@ export function drawChart(canvas, candles, cur, special, ov = {}) {
   const pad = (hi - lo) * 0.08; hi += pad; lo -= pad;
   const y = (v) => TOP + ((hi - v) / (hi - lo)) * plotH;
 
-  g.font = '11px ui-monospace, Consolas, "Malgun Gothic", monospace'; g.textBaseline = 'middle';
+  g.font = NUM; g.textBaseline = 'middle';
   for (let i = 0; i <= 4; i++) {
     const v = lo + ((hi - lo) * i) / 4, yy = y(v);
-    g.strokeStyle = GRID; g.lineWidth = 1; g.beginPath(); g.moveTo(0, yy + 0.5); g.lineTo(plotW, yy + 0.5); g.stroke();
+    g.setLineDash([2, 4]); g.strokeStyle = GRID; g.lineWidth = 1; g.beginPath(); g.moveTo(0, yy + 0.5); g.lineTo(plotW, yy + 0.5); g.stroke(); g.setLineDash([]);
     g.fillStyle = DIM; g.fillText(Math.round(v).toLocaleString('ko-KR'), plotW + 6, yy);
   }
 
@@ -80,10 +80,10 @@ export function drawChart(canvas, candles, cur, special, ov = {}) {
     let yy = y(v), arrow = '';
     if (yy < TOP) { yy = TOP; arrow = ' ↑'; } else if (yy > TOP + plotH) { yy = TOP + plotH; arrow = ' ↓'; }
     g.setLineDash(dash); g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(0, yy + 0.5); g.lineTo(plotW, yy + 0.5); g.stroke(); g.setLineDash([]);
-    g.font = 'bold 11px system-ui'; const tw = g.measureText(label + arrow).width;
+    g.font = 'bold 11px Dot, system-ui'; const tw = g.measureText(label + arrow).width;
     g.fillStyle = 'rgba(0,0,0,.75)'; g.fillRect(6, yy - 9, tw + 8, 17);
     g.fillStyle = col; g.fillText(label + arrow, 10, yy);
-    g.font = '11px ui-monospace, Consolas, "Malgun Gothic", monospace';
+    g.font = NUM;
   };
   for (const o of ov.orders || []) hline(o.limit, SIDE_COL[o.side], `지정 ${SIDE_TXT[o.side]} ${fmt(o.qty)}주 @ ${fmt(o.limit)}`, [2, 3]);
   if (ov.avg) hline(ov.avg, ov.posSide === 'short' ? '#c08cff' : '#4fd1ff', `${ov.posSide === 'short' ? '숏 진입가' : '롱 평균가'} ${fmt(ov.avg)}`, []);
@@ -92,7 +92,7 @@ export function drawChart(canvas, candles, cur, special, ov = {}) {
   const last = list[list.length - 1].c, yl = y(last);
   g.setLineDash([4, 4]); g.strokeStyle = WARN; g.beginPath(); g.moveTo(0, yl + 0.5); g.lineTo(plotW, yl + 0.5); g.stroke(); g.setLineDash([]);
   g.fillStyle = WARN; g.fillRect(plotW + 1, yl - 9, AXIS - 2, 18);
-  g.fillStyle = '#080C10'; g.fillText(last.toLocaleString('ko-KR'), plotW + 5, yl);
+  g.font = NUM; g.fillStyle = '#080C10'; g.fillText(last.toLocaleString('ko-KR'), plotW + 5, yl);
 
   // 마우스 십자선: 그 높이의 가격 표시 (클릭하면 그 가격으로 주문 메뉴)
   const toPrice = (yy) => Math.max(1, Math.round(hi - ((yy - TOP) / plotH) * (hi - lo)));
