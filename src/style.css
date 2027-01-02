@@ -230,7 +230,7 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 .mi.dim{opacity:.5}
 #t-set{display:flex;flex-direction:column;gap:12px;max-width:320px;color:#9bd8ae;font-size:16px}
 #t-set.hidden{display:none}
-#t-stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:min(380px,84vw);display:flex;flex-direction:column;gap:10px;padding:18px;background:rgba(0,0,0,.78);border:1px solid #2c6b44}
+#t-stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:4;width:min(560px,90vw);display:flex;flex-direction:column;gap:10px;padding:14px 16px 16px;background:repeating-linear-gradient(91deg,rgba(0,0,0,.28) 0 1px,transparent 1px 5px,rgba(255,190,120,.02) 5px 6px,transparent 6px 13px),linear-gradient(180deg,#1d130b,#120b06);border:1px solid #3a2716;box-shadow:0 18px 60px #000,inset 0 1px 0 rgba(255,210,150,.12)}   /* 나무 꽂이 */
 #t-stage.hidden{display:none}
 /* 스토리 안내(고용 계약서): 줄마다 차례로 나타남 */
 #t-story{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;width:min(600px,92vw);max-height:90vh;overflow:auto;scroll-padding-bottom:104px;display:flex;flex-direction:column;gap:10px;padding:20px 24px 0;background:rgba(0,0,0,.86);border:1px solid #2c6b44;color:#9bd8ae}   /* scroll-padding: 치는 줄과 서명란이 아래에 붙은 버튼 칸에 가리지 않게 */
@@ -262,8 +262,29 @@ select{background:#0b1218;color:var(--txt);border:1px solid var(--line);padding:
 .sy-cur{display:inline-block;width:.55em;height:1.05em;margin-left:1px;vertical-align:-.15em;background:#9bd8ae;animation:sycur .9s steps(1) infinite}
 @keyframes sycur{50%{opacity:0}}
 @keyframes syin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-.st-h{color:#9bd8ae;font-weight:700;letter-spacing:.2em;text-align:center;font-size:14px;margin-bottom:4px}
-#st-list{display:flex;flex-direction:column;gap:10px}
+.st-h{color:#d9b27a;letter-spacing:.2em;text-align:center;font:16px Dot,ui-monospace,Consolas,monospace;margin:2px 0}
+#st-list{display:flex;flex-direction:column;gap:9px}
+/* 비디오테이프의 등: 검은 플라스틱 위에 종이 라벨. --c: 그 밤의 불빛 색(config.js FX.NIGHT), --pg: 종이가 바랜 정도 */
+#title #t-stage *{text-shadow:none}
+#st-list .st{position:relative;padding:5px 12px 5px 0;gap:12px;border:0;border-radius:3px;color:#a8a296;letter-spacing:0;background:repeating-linear-gradient(90deg,transparent 0 3px,rgba(255,255,255,.035) 3px 4px) 0 0/58px 100% no-repeat,linear-gradient(180deg,#34332f 0,#1b1b19 14%,#141412 82%,#070707 100%);box-shadow:0 7px 0 -3px #0a0603,0 9px 10px -2px #000,inset 0 0 0 1px #000;transition:transform .16s ease-out}
+#st-list .st:hover{border:0}
+#st-list .n1{--c:#8fd8bd;--pg:#e6dfca}#st-list .n2{--c:#b9c24a;--pg:#dfd6b8}#st-list .n3{--c:#dd9c33;--pg:#d6c9a2}#st-list .n4{--c:#5f8fd6;--pg:#c9bd98}#st-list .n5{--c:#b3261a;--pg:#b8ab88}
+.tp-no{flex:0 0 58px;display:flex;flex-direction:column;align-items:center;gap:3px;font:24px/1 Dot,ui-monospace,Consolas,monospace;color:#cfc9bb}
+.tp-no small{font-size:11px;color:#7d776a}
+.tp-l{flex:1;min-width:0;padding:5px 12px 9px;color:#1d2440;background:linear-gradient(0deg,var(--c) 0 4px,transparent 4px 6px,var(--c) 6px 7px,transparent 7px),radial-gradient(ellipse 30% 60% at 86% 20%,rgba(90,60,20,calc(.1*var(--w,1))),transparent),linear-gradient(90deg,rgba(0,0,0,.12),transparent 4% 96%,rgba(0,0,0,.14)),var(--pg)}
+#st-list .n3,#st-list .n4{--w:2}#st-list .n5{--w:4}
+.tp-l b{display:block;font:700 clamp(19px,2.3vw,23px)/1.25 'Malgun Gothic','Apple SD Gothic Neo',sans-serif;white-space:nowrap;filter:url(#pen)}
+.tp-l i{display:inline-block;font-style:normal}
+#st-list .st-d{margin-top:0;font-size:12px;color:#322c1f}
+#st-list .st-s{flex:0 0 auto;min-width:58px;text-align:center;color:#a8a296}
+#st-list .st-s.ok{padding:2px 5px;border:2px solid #c23a2a;color:#e0503c;font:13px/1.2 Dot,ui-monospace,Consolas,monospace;transform:rotate(-7deg)}   /* 깬 밤: 붉은 도장 */
+#st-list .st.sel{box-shadow:0 7px 0 -3px #0a0603,0 12px 18px -2px #000,inset 0 0 0 1px #000,0 0 18px rgba(255,200,110,.3);transform:translateX(-14px)}
+#st-list .st.sel .tp-no{color:#ffcf6a}#st-list .st.sel .st-s:not(.ok){color:#ffcf6a}
+#st-list .st:not(.sel):not(.lock){filter:brightness(.72)}
+#st-list .lock,#st-list .lock:hover{opacity:1;filter:brightness(.6)}
+#st-list .lock .tp-l{flex:0 1 auto;width:46%;margin-right:auto;clip-path:polygon(0 0,71% 0,78% 9%,70% 22%,84% 33%,76% 47%,92% 58%,81% 71%,88% 83%,79% 100%,0 100%)}   /* 라벨이 뜯겨 나갔다 */
+#t-stage .mi2{color:#d9b27a;border-color:#4a3219;background:rgba(0,0,0,.35)}#t-stage .mi2:hover{border-color:#d9b27a}
+.feed #st-list .st.sel{transition:transform .34s cubic-bezier(.5,0,.9,.6);transform:translateX(120vw)}
 .st{display:flex;justify-content:space-between;align-items:center;width:100%;padding:14px 16px;background:#0a1a10;border:2px solid #2c6b44;color:#9bd8ae;font-size:clamp(16px,2vw,20px);font-weight:700;letter-spacing:.06em;cursor:pointer;text-align:left}
 .st:hover{background:#0f2417;border-color:#2c6b44}
 .st.sel{border-color:#7fffb0;color:#f4fff7;box-shadow:0 0 12px rgba(120,255,170,.45)}

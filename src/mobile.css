@@ -33,6 +33,7 @@ body.m .sy-foot{padding-bottom:12px}
 body.m #t-story.forced .sy-sign{margin-top:auto}
 body.m #t-stage{top:calc(50% - var(--nb) / 2);width:min(380px,90vw);max-height:calc(100% - var(--nb) - 16px);overflow-y:auto}
 body.m #t-stage .mi2{min-height:44px}
+body.m #st-list .st{gap:8px;padding-right:8px}body.m .tp-no{flex-basis:44px;font-size:20px}body.m .tp-no small{font-size:9px}body.m .tp-l{padding:4px 9px 8px}body.m #st-list .st-d{font-size:10.5px;word-break:keep-all}body.m #st-list .st-s{min-width:48px;max-width:48px;font-size:11px;word-break:keep-all}body.m #t-stage.feed{overflow:visible}body.m #st-list .st.sel{transform:translateX(-7px)}body.m .feed #st-list .st.sel{transform:translateX(120vw)}
 /* 검은망고 배지가 '종료'와 안내를 덮지 않게: 세로에서는 최고 기록(네 줄까지) 바로 위로 내리고, 안내가 나온 동안은 숨긴다 */
 @media (min-height:481px){body.m:not(.land) #mango-badge{bottom:calc(var(--nb) + 80px)}}
 body.m:has(#t-msg:not(:empty)) #mango-badge,body.land:has(#t-msg:not(:empty)) #mango-badge{visibility:hidden}
@@ -223,6 +224,7 @@ body.m[data-mode="hide"] #h-help,body.touch[data-mode="hide"] #h-help,body.m[dat
   body.m #t-stage{padding:10px 12px;gap:6px}
   body.m #st-list{gap:6px}
   body.m .st{padding:8px 12px;font-size:15px}
+  body.m #st-list .st{padding:3px 8px 3px 0}
 }
 #touchbar [data-tb="crouch"]{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #touchbar [data-tb="crouch"].on{background:#5a3a08;color:#fff}

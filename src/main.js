@@ -1225,20 +1225,30 @@ function storyOk() {
 $('btn-sy-ok').onclick = () => { if (!storyTyping()) storyOk(); };
 $('btn-sy-back').onclick = () => openStory(false);
 function openStages(open) {
+  if (feeding) return;
   $('t-stage').classList.toggle('hidden', !open); $('menu').classList.toggle('hidden', open); tmsg('');
   if (open) { si = unlockedStage() - 1; renderStages(); }
 }
+// 비디오테이프 꽂이: 밤마다 테이프 하나. 라벨은 손으로 쓴 글씨이고, 아직 못 여는 밤은 라벨이 뜯겨 있다
+const TAPES = ['첫째 밤', '둘째 밤', '셋째 밤', '넷째 밤', '마지막 밤'];
+const hand = (s, n) => [...s].map((ch, i) => { const a = Math.sin(n * 7.3 + i * 4.1), b = Math.sin(n * 3.7 + i * 9.2); return `<i style="transform:rotate(${(a * 5).toFixed(1)}deg) translateY(${(b * 1.3).toFixed(1)}px)">${ch === ' ' ? '&nbsp;' : ch}</i>`; }).join('');
 function renderStages() {
   const u = unlockedStage(), done = bestStage();
   $('st-list').innerHTML = Array.from({ length: CFG.STAGE.COUNT }, (_, i) => {
     const n = i + 1, lock = n > u;
     const s = lock ? '<span class="st-s"><i class="lk"></i>잠김</span>' : n <= done ? '<span class="st-s ok">CLEAR</span>' : '<span class="st-s">도전 가능</span>';
     const G = CFG.STAGE, d = `출현 ×${G.P[i]} · 숨을 시간 ${(CFG.MON.DOOR_CUE * G.CUE[i] * (1 - CFG.MON.HUSH_K)).toFixed(1)}초 · 강탈 ${+(CFG.STEAL[i] * 100).toFixed(1)}%`; // 단계별 난이도 한 줄
-    return `<button class="st${lock ? ' lock' : ''}${i === si ? ' sel' : ''}" data-st="${n}"${lock ? ' disabled' : ''}><span>STAGE ${n}<small class="st-d">${d}</small></span>${s}</button>`;
+    return `<button class="st n${n}${lock ? ' lock' : ''}${i === si ? ' sel' : ''}" data-st="${n}"${lock ? ' disabled' : ''}><span class="tp-no"><small>STAGE</small>${n}</span><span class="tp-l"><b>${hand(TAPES[i], n)}</b><small class="st-d">${lock ? '' : d.split(' · ').map((x) => x.replaceAll(' ', '&nbsp;')).join('&nbsp;· ')}</small></span>${s}</button>`;
   }).join('');
 }
-function stageSel(i) { const u = unlockedStage(); si = ((i % u) + u) % u; renderStages(); }
-$('st-list').addEventListener('click', (e) => { const b = e.target.closest('.st'); if (!b || b.disabled) return; start(null, Number(b.dataset.st)); });
+function stageSel(i) { if (feeding) return; const u = unlockedStage(); si = ((i % u) + u) % u; document.querySelectorAll('#st-list .st').forEach((b, k) => b.classList.toggle('sel', k === si)); }   // 다시 그리지 않아야 테이프가 미끄러져 나온다
+// 고른 테이프를 뽑아 기기에 넣는다: 그림은 TAPE_IN 동안이고, 철컥 소리와 'PLAY ▶'는 밤이 시작될 때 난다
+const TAPE_IN = 340; let feeding = 0;
+function feedTape(n) {
+  if (feeding) return; stageSel(n - 1); if (still.matches) return start(null, n);
+  $('t-stage').classList.add('feed'); feeding = setTimeout(() => { feeding = 0; $('t-stage').classList.remove('feed'); start(null, n); }, TAPE_IN);
+}
+$('st-list').addEventListener('click', (e) => { const b = e.target.closest('.st'); if (!b || b.disabled) return; feedTape(Number(b.dataset.st)); });
 $('st-list').addEventListener('mouseover', (e) => { const b = e.target.closest('.st'); if (b && !b.disabled && Number(b.dataset.st) - 1 !== si) stageSel(Number(b.dataset.st) - 1); });
 $('btn-st-back').onclick = () => openStages(false);
 function menuAct(act) {
@@ -1341,7 +1351,7 @@ addEventListener('keydown', (e) => {
     if (stageOpen()) {
       if (k === 'ArrowDown' || k === 'KeyS') { sfx.blip('buy'); stageSel(si + 1); }
       else if (k === 'ArrowUp' || k === 'KeyW') { sfx.blip('buy'); stageSel(si - 1); }
-      else if (k === 'Enter' || k === 'Space') { if (!(e.target && e.target.id === 'btn-st-back')) { e.preventDefault(); start(null, si + 1); } }
+      else if (k === 'Enter' || k === 'Space') { if (!(e.target && e.target.id === 'btn-st-back')) { e.preventDefault(); if (!e.repeat) feedTape(si + 1); } }
       else if (k === 'Escape') openStages(false);
       return;
     }
